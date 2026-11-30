@@ -157,6 +157,9 @@ test_that("a select-mode bootstrap counts replicates whose candidate refits fail
   expect_length(hit, 1L)
   expect_match(hit, paste0("^", n_ok, " of ", n_ok, " successful replicates"))
   expect_match(hit, paste0("(", n_ok, " stopped on it)"), fixed = TRUE)
+  # Stored, not only warned (#606).
+  expect_identical(b$value$n_refit_failed_replicates, n_ok)
+  expect_identical(b$value$n_refit_stopped_replicates, n_ok)
 })
 
 .bs_exp_data <- function() {
@@ -206,6 +209,9 @@ test_that("hzr_bootstrap() counts replicates stopped on nlm() code 4 with a fail
   # #531's count leaves codes 4 and 5 out, so it must stay silent here.
   expect_false(any(grepl("may not be a maximum, in the base fit",
                          b$msgs, fixed = TRUE)))
+  # Stored, not only warned (#606).
+  expect_identical(b$value$n_gradient_fail_replicates, n_ok)
+  expect_identical(b$value$n_possible_false_max_replicates, 0L)
 })
 
 test_that("a select-mode bootstrap counts a code-5 stop in the BASE refit", {

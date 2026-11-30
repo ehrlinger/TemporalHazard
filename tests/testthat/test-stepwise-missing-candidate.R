@@ -83,4 +83,5 @@ test_that("hzr_bootstrap() counts replicates that declined a candidate holding N
   expect_equal(sum(hit), 1L)
   expect_match(warned[hit], "^2 of 2 successful replicates")
   expect_match(warned[hit], "missing value", fixed = TRUE)
+  expect_identical(boot$n_declined_replicates, 2L)                 # #606
 })

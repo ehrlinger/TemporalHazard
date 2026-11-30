@@ -253,6 +253,10 @@ test_that("hzr_bootstrap() counts replicates that meet the rule, and warns once"
                paste0("^", n_ok, " of ", n_ok, " successful replicates"))
   # Still pooled: no replicate was turned into a failure by the rule.
   expect_identical(b$value$n_failed, 0L)
+  # Stored, not only warned (#606): a saved or warning-suppressed result
+  # still carries the count.
+  expect_identical(b$value$n_possible_false_max_replicates, n_ok)
+  expect_identical(b$value$n_gradient_fail_replicates, 0L)
 })
 
 pfm_select_data <- function() {

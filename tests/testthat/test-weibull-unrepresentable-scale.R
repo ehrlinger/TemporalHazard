@@ -342,10 +342,12 @@ test_that("hzr_bootstrap() counts replicates whose mu cannot be represented (#56
   n_ok <- bs$value$n_success
   expect_gt(n_ok, 0L)
   expect_match(hit, paste0("^", n_ok, " of ", n_ok, " successful"))
+  expect_identical(bs$value$n_unrep_scale_replicates, n_ok)       # #606
   # Known negative: the centred fit's replicates are all representable.
   ctr <- .w566_fit(survival::Surv(time, dead) ~ xc, d, c(1, 0.2, -0.2))$fit
   bs_ctr <- collect(hzr_bootstrap(ctr, n_boot = 3, seed = 3))
   expect_false(any(grepl(pattern, bs_ctr$msgs, fixed = TRUE)))
+  expect_identical(bs_ctr$value$n_unrep_scale_replicates, 0L)
   # Warn only (#566, decision B): the result has the same shape as the
   # centred fit's, with no column or element added for log(mu).
   expect_identical(names(bs$value), names(bs_ctr$value))
