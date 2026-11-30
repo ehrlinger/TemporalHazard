@@ -343,6 +343,51 @@ the one requested, which matters most here: these entries drive the
 pooled selection frequencies on the same footing as every other.
 Always <code>0</code> in refit mode.</p></dd>
 
+<dt>n_unrep_scale_replicates</dt>
+<dd><p>Number of successful replicates that
+reported a Weibull scale <code>mu</code> that cannot be represented (<code>Inf</code>, <code>0</code>
+or a subnormal number), so the summary of <code>mu</code> is not usable. <code>0</code> for
+any other distribution.</p></dd>
+
+<dt>n_possible_false_max_replicates</dt>
+<dd><p>Number of successful replicates
+with a fit, the base fit or a refit, that reported convergence with a
+relative gradient above 1e-3, where a fit can stop well below its best
+log-likelihood. Their estimates are pooled with the others.</p></dd>
+
+<dt>n_gradient_fail_replicates</dt>
+<dd><p>Number of successful replicates with a
+fit that stopped on <code><a href="https://rdrr.io/r/stats/nlm.html" class="external-link">nlm()</a></code> code 4 or 5 and failed the
+relative-gradient test, so its estimates may not be at the maximum.
+Pooled with the others.</p></dd>
+
+<dt>n_refit_failed_replicates, n_refit_stopped_replicates</dt>
+<dd><p>Select mode
+only: the number of successful replicates whose screen had a candidate
+refit fail, so that candidate was never tested, and how many of those
+screens stopped on it. Always <code>0</code> in refit mode.</p></dd>
+
+<dt>n_wald_untested_replicates</dt>
+<dd><p>Select mode only: number of successful
+replicates that decided a variable without a Wald test, because its
+variance was unavailable. Always <code>0</code> in refit mode.</p></dd>
+
+<dt>n_declined_replicates</dt>
+<dd><p>Select mode only: number of successful
+replicates that completed after declining a candidate entry without
+testing it, so its selection frequency may be understated. Always <code>0</code>
+in refit mode.</p></dd>
+
+<dt>n_flagged_replicates</dt>
+<dd><p>Number of successful replicates that meet
+at least one of the conditions counted by
+<code>n_unrep_scale_replicates</code>, <code>n_possible_false_max_replicates</code>,
+<code>n_gradient_fail_replicates</code>, <code>n_uncomputable_replicates</code>,
+<code>n_refit_failed_replicates</code>, <code>n_wald_untested_replicates</code>,
+<code>n_declined_replicates</code> or <code>n_nonmonotone_replicates</code>, each replicate
+counted once. A replicate can meet several, so this is not their sum.
+<code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> reports it.</p></dd>
+
 <dt>mode</dt>
 <dd><p><code>"refit"</code> (fixed-formula bootstrap) or <code>"select"</code>
 (embedded stepwise selection).</p></dd>
@@ -359,7 +404,10 @@ character <code>scope</code> that matched nothing and were ignored. <code><a hre
 shows a line when any is non-empty.</p></dd>
 
 
-</dl></div>
+</dl><p>Each <code>n_*_replicates</code> count also draws a warning when it is above 0. The
+fields keep that record when the warning is suppressed or the result is
+saved.</p>
+    </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>When <code>scope</code> is supplied, each replicate instead runs a fresh
@@ -428,6 +476,7 @@ procedure used when <code>scope</code> is supplied.</p></div>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Bootstrap inference for hazard model</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Mode: fixed refit </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Replicates: 10 successful, 0 failed</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Flagged replicates (pooled with the others): none</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  parameter  n pct    mean     sd     min     max ci_lower ci_upper</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>         mu 10 100  0.0005 0.0004  0.0001  0.0013   0.0001   0.0012</span>
@@ -442,6 +491,7 @@ procedure used when <code>scope</code> is supplied.</p></div>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Bootstrap inference for hazard model</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Mode: fixed refit </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Replicates: 50 successful, 0 failed</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Flagged replicates (pooled with the others): none</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  parameter  n pct    mean     sd     min     max ci_lower ci_upper</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>         mu 50 100  0.0004 0.0004  0.0000  0.0023   0.0000   0.0012</span>
@@ -467,6 +517,7 @@ procedure used when <code>scope</code> is supplied.</p></div>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Bootstrap inference for hazard model</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Mode: embedded stepwise selection </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Replicates: 20 successful, 0 failed</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Flagged replicates (pooled with the others): none</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  parameter  n pct    mean     sd     min     max ci_lower ci_upper</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>        age 20 100 -0.0067 0.0030 -0.0120 -0.0022  -0.0114  -0.0027</span>

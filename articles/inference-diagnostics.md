@@ -337,6 +337,7 @@ print(boot)
 #> Bootstrap inference for hazard model
 #> Mode: fixed refit 
 #> Replicates: 30 successful, 0 failed
+#> Flagged replicates (pooled with the others): none
 #> 
 #>  parameter  n pct    mean     sd     min     max ci_lower ci_upper
 #>         mu 30 100  0.0000 0.0000  0.0000  0.0000   0.0000   0.0000

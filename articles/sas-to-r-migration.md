@@ -472,6 +472,7 @@ hzr_bootstrap(fit, n_boot = 20)  # small for vignette build
 #> Bootstrap inference for hazard model
 #> Mode: fixed refit 
 #> Replicates: 20 successful, 0 failed
+#> Flagged replicates (pooled with the others): none
 #> 
 #>  parameter  n pct    mean     sd     min    max ci_lower ci_upper
 #>         mu 20 100  0.0000 0.0000  0.0000 0.0000   0.0000   0.0000

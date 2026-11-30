@@ -292,6 +292,55 @@ A list with class `"hzr_bootstrap"` containing:
   entries drive the pooled selection frequencies on the same footing as
   every other. Always `0` in refit mode.
 
+- n_unrep_scale_replicates:
+
+  Number of successful replicates that reported a Weibull scale `mu`
+  that cannot be represented (`Inf`, `0` or a subnormal number), so the
+  summary of `mu` is not usable. `0` for any other distribution.
+
+- n_possible_false_max_replicates:
+
+  Number of successful replicates with a fit, the base fit or a refit,
+  that reported convergence with a relative gradient above 1e-3, where a
+  fit can stop well below its best log-likelihood. Their estimates are
+  pooled with the others.
+
+- n_gradient_fail_replicates:
+
+  Number of successful replicates with a fit that stopped on
+  [`nlm()`](https://rdrr.io/r/stats/nlm.html) code 4 or 5 and failed the
+  relative-gradient test, so its estimates may not be at the maximum.
+  Pooled with the others.
+
+- n_refit_failed_replicates, n_refit_stopped_replicates:
+
+  Select mode only: the number of successful replicates whose screen had
+  a candidate refit fail, so that candidate was never tested, and how
+  many of those screens stopped on it. Always `0` in refit mode.
+
+- n_wald_untested_replicates:
+
+  Select mode only: number of successful replicates that decided a
+  variable without a Wald test, because its variance was unavailable.
+  Always `0` in refit mode.
+
+- n_declined_replicates:
+
+  Select mode only: number of successful replicates that completed after
+  declining a candidate entry without testing it, so its selection
+  frequency may be understated. Always `0` in refit mode.
+
+- n_flagged_replicates:
+
+  Number of successful replicates that meet at least one of the
+  conditions counted by `n_unrep_scale_replicates`,
+  `n_possible_false_max_replicates`, `n_gradient_fail_replicates`,
+  `n_uncomputable_replicates`, `n_refit_failed_replicates`,
+  `n_wald_untested_replicates`, `n_declined_replicates` or
+  `n_nonmonotone_replicates`, each replicate counted once. A replicate
+  can meet several, so this is not their sum.
+  [`print()`](https://rdrr.io/r/base/print.html) reports it.
+
 - mode:
 
   `"refit"` (fixed-formula bootstrap) or `"select"` (embedded stepwise
@@ -310,6 +359,10 @@ A list with class `"hzr_bootstrap"` containing:
   a character `scope` that matched nothing and were ignored.
   [`print()`](https://rdrr.io/r/base/print.html) shows a line when any
   is non-empty.
+
+Each `n_*_replicates` count also draws a warning when it is above 0. The
+fields keep that record when the warning is suppressed or the result is
+saved.
 
 ## Details
 
@@ -386,6 +439,7 @@ print(bs_small)
 #> Bootstrap inference for hazard model
 #> Mode: fixed refit 
 #> Replicates: 10 successful, 0 failed
+#> Flagged replicates (pooled with the others): none
 #> 
 #>  parameter  n pct    mean     sd     min     max ci_lower ci_upper
 #>         mu 10 100  0.0005 0.0004  0.0001  0.0013   0.0001   0.0012
@@ -400,6 +454,7 @@ print(bs)
 #> Bootstrap inference for hazard model
 #> Mode: fixed refit 
 #> Replicates: 50 successful, 0 failed
+#> Flagged replicates (pooled with the others): none
 #> 
 #>  parameter  n pct    mean     sd     min     max ci_lower ci_upper
 #>         mu 50 100  0.0004 0.0004  0.0000  0.0023   0.0000   0.0012
@@ -425,6 +480,7 @@ print(bs_sel)
 #> Bootstrap inference for hazard model
 #> Mode: embedded stepwise selection 
 #> Replicates: 20 successful, 0 failed
+#> Flagged replicates (pooled with the others): none
 #> 
 #>  parameter  n pct    mean     sd     min     max ci_lower ci_upper
 #>        age 20 100 -0.0067 0.0030 -0.0120 -0.0022  -0.0114  -0.0027
