@@ -224,6 +224,37 @@ means much of the selection was decided by a different criterion from
 the one requested, which matters most here: these entries drive the
 pooled selection frequencies on the same footing as every other.
 Always \code{0} in refit mode.}
+\item{n_unrep_scale_replicates}{Number of successful replicates that
+reported a Weibull scale \code{mu} that cannot be represented (\code{Inf}, \code{0}
+or a subnormal number), so the summary of \code{mu} is not usable. \code{0} for
+any other distribution.}
+\item{n_possible_false_max_replicates}{Number of successful replicates
+with a fit, the base fit or a refit, that reported convergence with a
+relative gradient above 1e-3, where a fit can stop well below its best
+log-likelihood. Their estimates are pooled with the others.}
+\item{n_gradient_fail_replicates}{Number of successful replicates with a
+fit that stopped on \code{nlm()} code 4 or 5 and failed the
+relative-gradient test, so its estimates may not be at the maximum.
+Pooled with the others.}
+\item{n_refit_failed_replicates, n_refit_stopped_replicates}{Select mode
+only: the number of successful replicates whose screen had a candidate
+refit fail, so that candidate was never tested, and how many of those
+screens stopped on it. Always \code{0} in refit mode.}
+\item{n_wald_untested_replicates}{Select mode only: number of successful
+replicates that decided a variable without a Wald test, because its
+variance was unavailable. Always \code{0} in refit mode.}
+\item{n_declined_replicates}{Select mode only: number of successful
+replicates that completed after declining a candidate entry without
+testing it, so its selection frequency may be understated. Always \code{0}
+in refit mode.}
+\item{n_flagged_replicates}{Number of successful replicates that meet
+at least one of the conditions counted by
+\code{n_unrep_scale_replicates}, \code{n_possible_false_max_replicates},
+\code{n_gradient_fail_replicates}, \code{n_uncomputable_replicates},
+\code{n_refit_failed_replicates}, \code{n_wald_untested_replicates},
+\code{n_declined_replicates} or \code{n_nonmonotone_replicates}, each replicate
+counted once. A replicate can meet several, so this is not their sum.
+\code{print()} reports it.}
 \item{mode}{\code{"refit"} (fixed-formula bootstrap) or \code{"select"}
 (embedded stepwise selection).}
 \item{scope}{Only present when \code{mode == "select"}: the candidate
@@ -234,6 +265,9 @@ the original data, the names in \code{force_in}, \code{force_out} and a
 character \code{scope} that matched nothing and were ignored. \code{print()}
 shows a line when any is non-empty.}
 }
+Each \verb{n_*_replicates} count also draws a warning when it is above 0. The
+fields keep that record when the warning is suppressed or the result is
+saved.
 }
 \description{
 Resample data with replacement, refit the hazard model on each

@@ -300,6 +300,7 @@ test_that("hzr_bootstrap() warns when replicates decide a variable untested", {
            " successful replicates decided a variable without a Wald test"),
     w
   )))
+  expect_identical(boot$n_wald_untested_replicates, boot$n_success) # #606
 })
 
 test_that("a forward candidate whose refit failed is a refit failure, not untested", {

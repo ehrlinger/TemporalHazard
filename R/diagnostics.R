@@ -2228,6 +2228,37 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 #'     the one requested, which matters most here: these entries drive the
 #'     pooled selection frequencies on the same footing as every other.
 #'     Always `0` in refit mode.}
+#'   \item{n_unrep_scale_replicates}{Number of successful replicates that
+#'     reported a Weibull scale `mu` that cannot be represented (`Inf`, `0`
+#'     or a subnormal number), so the summary of `mu` is not usable. `0` for
+#'     any other distribution.}
+#'   \item{n_possible_false_max_replicates}{Number of successful replicates
+#'     with a fit, the base fit or a refit, that reported convergence with a
+#'     relative gradient above 1e-3, where a fit can stop well below its best
+#'     log-likelihood. Their estimates are pooled with the others.}
+#'   \item{n_gradient_fail_replicates}{Number of successful replicates with a
+#'     fit that stopped on `nlm()` code 4 or 5 and failed the
+#'     relative-gradient test, so its estimates may not be at the maximum.
+#'     Pooled with the others.}
+#'   \item{n_refit_failed_replicates, n_refit_stopped_replicates}{Select mode
+#'     only: the number of successful replicates whose screen had a candidate
+#'     refit fail, so that candidate was never tested, and how many of those
+#'     screens stopped on it. Always `0` in refit mode.}
+#'   \item{n_wald_untested_replicates}{Select mode only: number of successful
+#'     replicates that decided a variable without a Wald test, because its
+#'     variance was unavailable. Always `0` in refit mode.}
+#'   \item{n_declined_replicates}{Select mode only: number of successful
+#'     replicates that completed after declining a candidate entry without
+#'     testing it, so its selection frequency may be understated. Always `0`
+#'     in refit mode.}
+#'   \item{n_flagged_replicates}{Number of successful replicates that meet
+#'     at least one of the conditions counted by
+#'     `n_unrep_scale_replicates`, `n_possible_false_max_replicates`,
+#'     `n_gradient_fail_replicates`, `n_uncomputable_replicates`,
+#'     `n_refit_failed_replicates`, `n_wald_untested_replicates`,
+#'     `n_declined_replicates` or `n_nonmonotone_replicates`, each replicate
+#'     counted once. A replicate can meet several, so this is not their sum.
+#'     `print()` reports it.}
 #'   \item{mode}{`"refit"` (fixed-formula bootstrap) or `"select"`
 #'     (embedded stepwise selection).}
 #'   \item{scope}{Only present when `mode == "select"`: the candidate
@@ -2238,6 +2269,9 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 #'     character `scope` that matched nothing and were ignored. `print()`
 #'     shows a line when any is non-empty.}
 #' }
+#' Each `n_*_replicates` count also draws a warning when it is above 0. The
+#' fields keep that record when the warning is suppressed or the result is
+#' saved.
 #'
 #' @examples
 #' # A quick run: ten resamples of a two-covariate Weibull fit.
@@ -2910,6 +2944,10 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
   # this.
   n_wald_fallback_reps <- 0L
   n_wald_fallbacks <- 0L
+  # Successful replicates meeting at least one of the flag counts above,
+  # counted once each (#606): the counts overlap, so no sum or max of them
+  # gives this number.
+  n_flagged_reps <- 0L
 
   # Progress bar over replicates (verbose only). Closed after the loop.
   pb <- if (verbose) utils::txtProgressBar(min = 0, max = n_boot, style = 3)
@@ -3090,6 +3128,16 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
           stats::setNames(1L, paste0("limit: ",
                                      .hzr_limit_describe(lim$trigger))))
       }
+      # Every count below that marks a replicate as flagged, summed before
+      # and after, so a replicate meeting several conditions is one flagged
+      # replicate (#606). The Wald-fallback count is left out: it records
+      # which criterion decided an entry, not a defect in the replicate.
+      flag_total <- function() {
+        n_unrep_scale_reps + n_possible_false_max_reps + n_gradient_fail_reps +
+          n_uncomputable_reps + n_refit_failed_reps + n_wald_untested_reps +
+          n_declined_reps + n_nonmonotone_reps
+      }
+      flags_before <- flag_total()
       if (identical(object$spec$dist, "weibull")) {
         mu_rep <- boot_fit$fit$theta[[1L]]
         if (.hzr_unrepresentable(mu_rep) || mu_rep == 0) {
@@ -3157,6 +3205,9 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
           n_wald_fallback_reps <- n_wald_fallback_reps + 1L
           n_wald_fallbacks <- n_wald_fallbacks + n_fb
         }
+      }
+      if (flag_total() > flags_before) {
+        n_flagged_reps <- n_flagged_reps + 1L
       }
       theta_b <- boot_fit$fit$theta
       names_b <- if (select_mode) {
@@ -3464,7 +3515,17 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
     n_nonmonotone_replicates  = n_nonmonotone_reps,
     n_wald_fallback_replicates = n_wald_fallback_reps,
     n_wald_fallbacks          = n_wald_fallbacks,
-    mode       = if (select_mode) "select" else "refit"
+    # Each of these was reported only by a warning, so a saved result or one
+    # returned under suppressWarnings() carried no record of it (#606).
+    n_unrep_scale_replicates        = n_unrep_scale_reps,
+    n_possible_false_max_replicates = n_possible_false_max_reps,
+    n_gradient_fail_replicates      = n_gradient_fail_reps,
+    n_refit_failed_replicates       = n_refit_failed_reps,
+    n_refit_stopped_replicates      = n_refit_stopped_reps,
+    n_wald_untested_replicates      = n_wald_untested_reps,
+    n_declined_replicates           = n_declined_reps,
+    n_flagged_replicates            = n_flagged_reps,
+    mode      = if (select_mode) "select" else "refit"
   )
   if (select_mode) {
     result$scope <- scope
@@ -3495,6 +3556,45 @@ print.hzr_bootstrap <- function(x, digits = 4, ...) {
   if (!is.null(x$n_restarted) && !is.na(x$n_restarted)) {
     cat("Restarted replicates:", x$n_restarted, "of", x$n_success,
         "successful\n")
+  }
+  # Flagged replicates (#606): pooled as successes, so the line above alone
+  # reads as clean. Shown even when none is flagged, as n_restarted is: a
+  # line printed only on bad news cannot be told from a version that never
+  # counted. Refit-mode results carry the select-only counts as 0L.
+  # n_refit_stopped_replicates is a subset of n_refit_failed_replicates.
+  flag_labels <- c(
+    n_possible_false_max_replicates = "possible false maximum",
+    n_gradient_fail_replicates      = "stopped on a failed gradient test",
+    n_unrep_scale_replicates        = "Weibull mu not representable",
+    n_nonmonotone_replicates        = "a forward step lowered the log-likelihood",
+    n_uncomputable_replicates       = "screen stopped: no candidate testable",
+    n_refit_failed_replicates       = "a candidate refit failed",
+    n_wald_untested_replicates      = "a variable decided without a Wald test",
+    n_declined_replicates           = "a candidate entry declined untested"
+  )
+  # A result saved by an earlier version lacks some or all of these fields.
+  flags <- vapply(names(flag_labels), function(f) {
+    as.integer(x[[f]] %||% 0L)
+  }, integer(1))
+  # The counts overlap, so only the stored union is exact. A result saved by
+  # an earlier version has no union, and most counts were never stored, so
+  # zero there is not "none": the largest stored count is a lower bound,
+  # and with none above zero the answer is unknown.
+  n_flagged <- x$n_flagged_replicates
+  cat("Flagged replicates (pooled with the others): ",
+      if (is.null(n_flagged)) {
+        if (any(flags > 0L)) {
+          paste0("at least ", max(flags), " of ", x$n_success, " successful")
+        } else {
+          "not recorded (result saved by an earlier version)"
+        }
+      } else if (n_flagged > 0L) {
+        paste0(n_flagged, " of ", x$n_success, " successful")
+      } else {
+        "none"
+      }, "\n", sep = "")
+  for (f in names(flags)[flags > 0L]) {
+    cat("  ", flags[[f]], ": ", flag_labels[[f]], "\n", sep = "")
   }
   for (arg in names(x$unresolved)) {
     if (length(x$unresolved[[arg]]) > 0L) {
