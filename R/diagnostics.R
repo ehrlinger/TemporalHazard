@@ -3576,14 +3576,20 @@ print.hzr_bootstrap <- function(x, digits = 4, ...) {
   flags <- vapply(names(flag_labels), function(f) {
     as.integer(x[[f]] %||% 0L)
   }, integer(1))
-  # The counts overlap, so only the stored union is exact. Without it, the
-  # largest count is a lower bound and is printed as one.
+  # The counts overlap, so only the stored union is exact. A result saved by
+  # an earlier version has no union, and most counts were never stored, so
+  # zero there is not "none": the largest stored count is a lower bound,
+  # and with none above zero the answer is unknown.
   n_flagged <- x$n_flagged_replicates
   cat("Flagged replicates (pooled with the others): ",
-      if (!is.null(n_flagged) && n_flagged > 0L) {
+      if (is.null(n_flagged)) {
+        if (any(flags > 0L)) {
+          paste0("at least ", max(flags), " of ", x$n_success, " successful")
+        } else {
+          "not recorded (result saved by an earlier version)"
+        }
+      } else if (n_flagged > 0L) {
         paste0(n_flagged, " of ", x$n_success, " successful")
-      } else if (is.null(n_flagged) && any(flags > 0L)) {
-        paste0("at least ", max(flags), " of ", x$n_success, " successful")
       } else {
         "none"
       }, "\n", sep = "")

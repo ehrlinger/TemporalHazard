@@ -7,5 +7,6 @@
   each counted once. Under `suppressWarnings()`, in a knitted chunk or from a
   saved `.rds`, a bootstrap whose every replicate was flagged could not be
   told from a clean one. `print()` now shows a "Flagged replicates" line,
-  which reads "none" when no replicate is flagged, and names each count above
-  zero (#606).
+  which reads "none" when no replicate is flagged ("not recorded" for a
+  result saved by an earlier version) and names each count above zero
+  (#606).

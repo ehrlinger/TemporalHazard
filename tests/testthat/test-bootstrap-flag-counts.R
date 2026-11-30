@@ -80,8 +80,11 @@ test_that("print() shows the flag line at none, and on a result with no fields",
   old[.flag_fields] <- NULL
   expect_false(any(.flag_fields %in% names(old)))           # the premise
   out_old <- capture.output(print(old))
-  expect_true(any(grepl("Flagged replicates (pooled with the others): none",
-                        out_old, fixed = TRUE)))
+  # Unknown, not clean: the warnings such a result drew were never stored.
+  expect_true(any(grepl(
+    "Flagged replicates (pooled with the others): not recorded",
+    out_old, fixed = TRUE)))
+  expect_false(any(grepl("others): none", out_old, fixed = TRUE)))
 })
 
 # A stub optimizer: the real fit, its stop overridden per call by `code_for`.
