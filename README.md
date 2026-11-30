@@ -85,7 +85,7 @@ install.packages("TemporalHazard")
 remotes::install_github("ehrlinger/TemporalHazard")
 ```
 
-TemporalHazard requires R >= 4.1.0 and imports the
+TemporalHazard requires R >= 4.2.0 and imports the
 [survival](https://CRAN.R-project.org/package=survival) package. It does not
 attach it, which is why the examples below call `survival::Surv()`.
 Optional packages for visualization and vignettes include ggplot2, numDeriv,
