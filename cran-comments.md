@@ -25,7 +25,7 @@ TO FILL before submitting, from the logs of this tarball's checks:
 * **GitHub Actions, `R CMD check --as-cran` with the manual:** the
   `check-release.yaml` run on `main` after this bump.
 * **GitHub Actions, on every merge:** ubuntu-latest (R-devel, R-release,
-  R-oldrel-1 and R 4.1.0, the declared minimum), macos-latest (R-release) and
+  R-oldrel-1 and R 4.2, the declared minimum), macos-latest (R-release) and
   windows-latest (R-release).
 
 ## Check time
