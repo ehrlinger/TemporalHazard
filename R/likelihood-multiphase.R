@@ -2397,7 +2397,8 @@
   # A fixed parameter takes its value from its phase; a theta that says
   # otherwise is refused, not silently preferred (#743).
   if (theta_supplied) {
-    .hzr_check_fixed_theta(theta_start, phases, covariate_counts)
+    theta_start <- .hzr_check_fixed_theta(theta_start, phases,
+                                          covariate_counts)
   }
   # A derived shape (hzr_phase(constraint = )) starts at its rule's value
   # whatever theta supplied. Applied before the CoE setup below, which scales

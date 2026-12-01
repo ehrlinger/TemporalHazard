@@ -158,7 +158,10 @@
 #'   four).  Fixed parameters are held at the values given here; only `mu`
 #'   (and covariates) are estimated.  When [hazard()] is also given `theta`,
 #'   the phase is still the source of a fixed value, and a `theta` entry that
-#'   contradicts it stops the fit.  Ignored for `"constant"` phases.
+#'   contradicts it stops the fit (class `hzr_fixed_theta_conflict`).  With
+#'   `alpha` fixed at 1, `tau` is folded into `mu` and only the product
+#'   `gamma * eta` is a parameter, so a `theta` agrees when its product does:
+#'   a fixed `tau` in it is not compared.  Ignored for `"constant"` phases.
 #'   This mirrors the SAS/C HAZARD workflow where shapes are typically fixed
 #'   and only scale parameters are estimated.
 #' @param constraint For `"g3"` phases, a rule that *derives* one shape from
@@ -777,17 +780,23 @@ hzr_theta_names <- function(phases, covariates = NULL) {
 #' A parameter named in `hzr_phase(fixed = )` is held at its phase's value.
 #' With `theta` supplied there are two values for it; the fit held theta's
 #' and never read the phase's. Stops, naming every disagreeing parameter and
-#' both values, rather than choose one. A shape derived by a `constraint` is
-#' not a fixed value (`.hzr_constrain_supplied_theta()` replaces it), and is
-#' left alone. A g3 phase with alpha fixed at 1 is compared after the hold
-#' PROC HAZARD applies (`.hzr_g3_alpha_one_hold()`): there tau is folded into
-#' mu and only gamma * eta is a parameter, so a fit's own theta, whose tau
-#' the hold set to 1, agrees with a phase that says tau = 5.
+#' both values, rather than choose one. A missing or infinite value in a
+#' fixed slot disagrees with any phase value. A shape derived by a
+#' `constraint` is not a fixed value (`.hzr_constrain_supplied_theta()`
+#' replaces it), and is left alone.
+#'
+#' A g3 phase whose alpha is fixed at 1 on both sides is compared after the
+#' hold PROC HAZARD applies (`.hzr_g3_alpha_one_hold()`): there tau is folded
+#' into mu and only gamma * eta is a parameter, so a fit's own theta, whose
+#' tau the hold set to 1, agrees with a phase that says tau = 5. That choice
+#' is made phase by phase. A conflict found after the hold is reported by
+#' the raw gamma and eta that differ, with their products beside them.
 #'
 #' @param theta Named full theta vector, as supplied.
 #' @param phases Named list of validated `hzr_phase` objects.
 #' @param covariate_counts Named integer vector of per-phase covariate counts.
-#' @return `invisible(NULL)`; signals class `hzr_fixed_theta_conflict`.
+#' @return `theta`, invisibly, with each fixed slot that agrees set to its
+#'   phase's value; signals class `hzr_fixed_theta_conflict` otherwise.
 #' @keywords internal
 #' @noRd
 .hzr_check_fixed_theta <- function(theta, phases, covariate_counts) {
@@ -798,20 +807,50 @@ hzr_theta_names <- function(phases, covariates = NULL) {
     ph
   })
   fixed <- !.hzr_phase_free_mask(plain, covariate_counts)
-  ref <- stats::setNames(unlist(lapply(names(phases), function(nm) {
+  starts <- lapply(names(phases), function(nm) {
     .hzr_phase_start(phases[[nm]], n_covariates = covariate_counts[[nm]])
-  }), use.names = FALSE), names(theta))
-  differ <- function(x, y) !(abs(x - y) <= 1e-8 * pmax(1, abs(y)))
-  bad <- fixed & differ(theta, ref)
-  # The hold applies to both sides alike only when their fixed alphas agree;
-  # where an alpha differs, that is the conflict, and the raw values say it.
-  if (!any(bad & grepl("\\.alpha$", names(theta)))) {
-    bad <- fixed & differ(.hzr_g3_alpha_one_hold(theta, phases)$theta,
-                          .hzr_g3_alpha_one_hold(ref, phases)$theta)
+  })
+  ref <- stats::setNames(unlist(starts, use.names = FALSE), names(theta))
+  slot_phase <- rep(names(phases), lengths(starts))
+  # NA, NaN and Inf compare as different.
+  differ <- function(x, y) {
+    ok <- abs(x - y) <= 1e-8 * pmax(1, abs(y))
+    !(ok %in% TRUE)
   }
-  bad <- which(bad)
-  if (!length(bad)) return(invisible(NULL))
+  raw <- stats::setNames(fixed & differ(theta, ref), names(theta))
+  key <- function(nm, p) paste0(nm, ".", p)
+  # Phases the hold applies to on both sides: alpha fixed, agreeing, and 1.
+  held_phases <- Filter(function(nm) {
+    a <- key(nm, "alpha")
+    a %in% names(theta)[fixed] && !raw[[a]] && isTRUE(unname(theta[[a]]) == 1)
+  }, names(phases))
+  in_held <- slot_phase %in% held_phases
+  held <- fixed & differ(.hzr_g3_alpha_one_hold(theta, phases)$theta,
+                         .hzr_g3_alpha_one_hold(ref, phases)$theta)
+  report <- (raw & !in_held) | (fixed & !is.finite(theta))
   num <- function(v) vapply(v, function(x) format(signif(x, 7)), "")
+  notes <- character(0)
+  for (nm in held_phases) {
+    sl <- slot_phase == nm
+    if (!any(held[sl])) next
+    ge <- key(nm, c("gamma", "eta"))
+    report <- report | (sl & raw & names(theta) %in% ge)
+    # Guard: a held conflict must name something.
+    if (!any(report[sl])) report <- report | (sl & held)
+    notes <- c(notes, paste0(
+      "  (", nm, ": with alpha fixed at 1 only gamma * eta is a parameter; ",
+      "theta ", num(prod(theta[ge])), ", hzr_phase() ", num(prod(ref[ge])),
+      ")"))
+  }
+  bad <- which(report)
+  if (!length(bad)) {
+    # Agreeing within tolerance: hold the phase's value exactly. A slot that
+    # differs raw but agrees after the hold keeps theta's value, which the
+    # hold has already accounted for.
+    snap <- fixed & !raw
+    theta[snap] <- ref[snap]
+    return(invisible(theta))
+  }
   shown <- function(nm, v) {
     out <- num(v)
     is_log <- grepl("\\.log_(t_half|tau)$", nm)
@@ -824,7 +863,7 @@ hzr_theta_names <- function(phases, covariates = NULL) {
                   ", hzr_phase() ", shown(nms, ref[bad]))
   stop(errorCondition(
     paste0("hazard(): `theta` contradicts a value fixed in hzr_phase():\n",
-           paste(lines, collapse = "\n"),
+           paste(c(lines, notes), collapse = "\n"),
            "\nA fixed parameter is held at one value. Make `theta` agree ",
            "with hzr_phase(), or change the value in hzr_phase(), or take ",
            "the parameter out of `fixed`."),

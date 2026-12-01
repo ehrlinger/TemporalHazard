@@ -167,8 +167,9 @@ Required when \code{fit = TRUE} with a single-distribution \code{dist}; optional
 \code{dist = "multiphase"}, which assembles its own starting values from
 \code{phases} when \code{theta} is \code{NULL}. For a multiphase fit, a parameter named
 in \code{hzr_phase(fixed = )} takes its value from the phase: its entry in
-\code{theta} must agree, or the fit stops, naming the parameter and both
-values.}
+\code{theta} must agree, or the fit stops with an error of class
+\code{hzr_fixed_theta_conflict} whose \code{parameters} field lists the
+disagreeing names; the message gives both values.}
 
 \item{dist}{Character baseline distribution label (default \code{"weibull"}).
 One of \code{"weibull"}, \code{"exponential"}, \code{"loglogistic"}, \code{"lognormal"}, or

@@ -107,3 +107,68 @@ test_that("under the alpha = 1 hold a real conflict is still refused", {
     class = "hzr_fixed_theta_conflict")
   expect_identical(err$parameters, "late.alpha")
 })
+
+test_that("under the hold a conflict names the raw parameter that differs", {
+  # With alpha fixed at 1 only gamma * eta is a parameter, so the comparison
+  # is made on the product. The message still names what the user wrote:
+  # eta 4.5 against 3, not a held gamma shown equal on both sides.
+  ph <- list(late = hzr_phase("g3", tau = 5, gamma = 2, alpha = 1, eta = 3,
+                              fixed = c("alpha", "gamma", "eta")))
+  err <- expect_error(
+    suppressWarnings(fixed_fit(ph, c(log(0.1), log(5), 2, 1, 4.5))),
+    class = "hzr_fixed_theta_conflict")
+  expect_identical(err$parameters, "late.eta")
+  msg <- conditionMessage(err)
+  expect_match(msg, "late.eta: theta 4.5, hzr_phase() 3", fixed = TRUE)
+  expect_match(msg, "gamma * eta is a parameter; theta 9, hzr_phase() 6",
+               fixed = TRUE)
+})
+
+test_that("a missing value in a fixed slot is a conflict", {
+  # hazard() refuses a non-finite theta before this check is reached; the
+  # check must still not wave one through for a caller that skips that.
+  ph <- list(early = hzr_phase("cdf", t_half = 1, nu = 1, m = 1,
+                               fixed = "shapes"),
+             constant = hzr_phase("constant"))
+  th <- c(log(0.48), 0, NA, 1, log(0.1))
+  expect_error(suppressWarnings(fixed_fit(ph, th)), "finite")
+  check <- function(theta, phases) {
+    phases <- .hzr_validate_phases(phases)
+    counts <- stats::setNames(rep(0L, length(phases)), names(phases))
+    names(theta) <- unlist(.hzr_theta_names_list(
+      phases, lapply(phases, function(p) character())))
+    .hzr_check_fixed_theta(theta, phases, counts)
+  }
+  err <- expect_error(check(th, ph), class = "hzr_fixed_theta_conflict")
+  expect_identical(err$parameters, "early.nu")
+  # A fixed alpha, which also decides whether the hold applies.
+  ph <- list(late = hzr_phase("g3", tau = 5, gamma = 2, alpha = 0.5, eta = 3,
+                              fixed = "alpha"))
+  err <- expect_error(check(c(log(0.1), log(5), 2, NA, 3), ph),
+                      class = "hzr_fixed_theta_conflict")
+  expect_identical(err$parameters, "late.alpha")
+})
+
+test_that("a value within the tolerance is held at the phase's value", {
+  # Agreeing to 1e-8 is agreeing; the value held is the phase's, exactly.
+  fit <- suppressWarnings(fixed_fit(g3_fixed_eta(1.242),
+                                    g3_theta(1.242 + 1e-10)))
+  expect_identical(unname(fit$fit$theta[["late.eta"]]), 1.242)
+})
+
+test_that("the hold is decided phase by phase", {
+  # Phase a carries a fit's own held theta (tau folded into mu, log_tau 0),
+  # which agrees with its phase after the hold. Phase b's fixed alpha is a
+  # real conflict, and it alone is named: it does not switch phase a back to
+  # a raw comparison that would call a's log_tau a conflict too.
+  ph <- list(
+    a = hzr_phase("g3", tau = 5, gamma = 1.5, alpha = 1, eta = 1,
+                  fixed = c("alpha", "tau")),
+    b = hzr_phase("g3", tau = 2, gamma = 1, alpha = 0.5, eta = 1,
+                  fixed = "alpha"))
+  th <- c(log(0.1) - 1.5 * log(5), 0, 1.5, 1, 1,
+          log(0.05), log(2), 1, 0.7, 1)
+  err <- expect_error(suppressWarnings(fixed_fit(ph, th)),
+                      class = "hzr_fixed_theta_conflict")
+  expect_identical(err$parameters, "b.alpha")
+})
