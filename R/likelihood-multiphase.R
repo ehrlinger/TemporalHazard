@@ -2421,6 +2421,7 @@
   x_design         <- built_designs$x_design
   rows_used        <- built_designs$rows_used
 
+  theta_supplied <- !is.null(theta_start)
   # --- Assemble starting values if not provided ------------------------------
   if (is.null(theta_start)) {
     theta_start <- unlist(lapply(names(phases), function(nm) {
@@ -2435,6 +2436,12 @@
     phases, .hzr_phase_cov_names(phases, covariate_counts, x_list))
 
   names(theta_start) <- theta_names
+  # A fixed parameter takes its value from its phase; a theta that says
+  # otherwise is refused, not silently preferred (#743).
+  if (theta_supplied) {
+    theta_start <- .hzr_check_fixed_theta(theta_start, phases,
+                                          covariate_counts)
+  }
   # A derived shape (hzr_phase(constraint = )) starts at its rule's value
   # whatever theta supplied. Applied before the CoE setup below, which scales
   # and selects the conserved phase from this start; the fixed-parameter mask
