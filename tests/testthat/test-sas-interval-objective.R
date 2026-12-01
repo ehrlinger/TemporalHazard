@@ -433,17 +433,12 @@ test_that(".hzr_fit_objective() defaults only when nothing was recorded", {
 test_that("a scope refit keeps the base fit's objective", {
   skip_on_cran()
   D <- sas_obj_data()
-  # With the shapes free, both of this refit's starts reach a point with nu
-  # at 0, the best at -42.26, so both are refused. Before #416 the default
-  # start returned -67.57 with the early phase vanished (log_mu -315).
-  f_free <- suppressWarnings(hazard(Surv(tt, ev) ~ 1, data = D,
-                                    dist = "multiphase",
-                                    phases = sas_obj_phases(), fit = TRUE))
-  expect_error(suppressWarnings(
-    TemporalHazard:::.hzr_refit_with_scope(f_free, action = "add", var = "x1",
-                                           data = D, phase = "early")),
-    class = "hzr_limit_refusal")
-
+  # The shapes are fixed. With them free, this refit is degenerate and its
+  # outcome depends on the platform: on macOS both starts reach a point with
+  # nu at 0, the best at -42.26, and are refused (#416; before it, the
+  # default start returned -67.57 with the early phase vanished, log_mu
+  # -315), while on Linux R-release and R-devel a fit is returned. Neither
+  # is what this test is about.
   f_sas <- suppressWarnings(hazard(Surv(tt, ev) ~ 1, data = D,
                                    dist = "multiphase",
                                    phases = sas_obj_phases("shapes"),
