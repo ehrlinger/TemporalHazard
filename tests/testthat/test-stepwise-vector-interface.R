@@ -13,8 +13,8 @@
 # The single-distribution path genuinely does mutate the global formula, so it
 # still requires one. That difference is asserted here so it stays deliberate.
 
-vec_phases <- function() {
-  list(early = hzr_phase("cdf", t_half = 1, nu = 1.5, m = 0),
+vec_phases <- function(fixed = NULL) {
+  list(early = hzr_phase("cdf", t_half = 1, nu = 1.5, m = 0, fixed = fixed),
        const = hzr_phase("constant"))
 }
 
@@ -26,9 +26,9 @@ vec_data <- function(n = 300, seed = 3, beta = 0) {
              x1 = x1, x2 = stats::rnorm(n))
 }
 
-vec_fit <- function(D, ...) {
+vec_fit <- function(D, ..., phases = vec_phases()) {
   suppressWarnings(hazard(time = D$tt, status = D$ev, dist = "multiphase",
-                          phases = vec_phases(), fit = TRUE, ...))
+                          phases = phases, fit = TRUE, ...))
 }
 
 test_that("the blocker refuses by distribution, not by interface alone", {
@@ -175,10 +175,15 @@ test_that("a stepwise screen over a vector base fit TAKES a step", {
   # predictive they are) and the run depends on the Wald fallback instead.
   # That machinery is tested in test-score-wald-fallback.R; this test is about
   # the refit INTERFACE, so it uses an effect the score can test directly.
-  # Measured here: p = 1.8e-08 against slentry = 0.05.
+  # Measured here: p = 6.5e-10 against slentry = 0.05.
+  # The early phase's shapes are fixed: these data are exponential, so free
+  # shapes are degenerate (the base fit's t_half is a weak direction), and
+  # the x1 refit's best points, -693.70 and -731.99, have nu at 0. Both are
+  # refused (#416), where before it the refit returned -754.17. This test is
+  # about the refit interface, so it uses a model whose refit returns.
   D <- vec_data(n = 400, seed = 7, beta = 0.4)   # x1 planted, x2 noise
   sw <- suppressWarnings(hzr_stepwise(
-    fit = vec_fit(D), scope = list(const = ~ x1 + x2), data = D,
+    fit = vec_fit(D, phases = vec_phases("shapes")), scope = list(const = ~ x1 + x2), data = D,
     direction = "both", criterion = "score", slentry = 0.05, trace = FALSE))
 
   steps <- as.data.frame(sw)

@@ -71,10 +71,19 @@ test_that("public-corpus jobs that translate also render", {
   # for exactly these, with its message, so a new refusal, or one of these
   # starting to render, fails here. Measured at 1906f75b against the hazard
   # commit CI pins (dad7978), whose .sas files match the local checkout.
-  limit_refused <- c("hm.death.AVC.deciles.sas" = "fit",
-                     "hm.death.AVC.sas" = "fit_2",
-                     "hzr.J24407.X32.sas" = "fit",
-                     "hzr.J24407.X38.sas" = "fit")
+  #
+  # One more since #416, whose search on rescaled covariates reaches a higher
+  # log-likelihood than the raw search alone did, and reaches it at a limit:
+  # hm.dead.n1surg's fit_4 at t_half -> Inf (-1.118, against -6.618 returned
+  # before). A fit below one at a limit is not returned (#448), so it now
+  # refuses. Measured at the #416 branch against the pinned hazard commit.
+  # (hm.death.patient's fit also reached a limit on an earlier version of the
+  # branch; it now restarts to -28.825 and renders.)
+  limit_refused <- list("hm.death.AVC.deciles.sas" = "fit",
+                        "hm.death.AVC.sas" = "fit_2",
+                        "hzr.J24407.X32.sas" = "fit",
+                        "hzr.J24407.X38.sas" = "fit",
+                        "hm.dead.n1surg.sas" = "fit_4")
   # A job on the edge of that limit: its early phase has nothing to fit here
   # either, and whether the optimizer goes far enough for the check to call
   # it a limit depends on the platform. On macOS fit_3 stops at log t_half
@@ -133,22 +142,24 @@ test_that("public-corpus jobs that translate also render", {
     }
 
     n_eligible <- n_eligible + 1L
-    refused <- limit_refused[basename(f)]
+    refused <- limit_refused[[basename(f)]]
     edge <- limit_may_refuse[basename(f)]
-    if (is.na(refused) && !is.na(edge) &&
-          !identical(sim$results[[edge]], "ok")) {
-      refused <- edge
+    if (!is.na(edge) && !identical(sim$results[[edge]], "ok")) {
+      refused <- c(refused, unname(edge))
     }
-    if (!is.na(refused)) {
-      res <- sim$results[[refused]]
-      expect_true("hzr_limit_refusal" %in% sim$error_class[[refused]],
-                  info = basename(f))
-      expect_match(res, "^ERROR: hazard\\(\\): phase_1\\.t_half ran to Inf ",
-                   info = basename(f))
-      expect_match(res, "The drifted estimate is not returned.", fixed = TRUE,
-                   info = basename(f))
-      expect_identical(setdiff(names(sim$results)[sim$results != "ok"],
-                               shape$refusals), unname(refused),
+    if (length(refused)) {
+      for (nm in refused) {
+        res <- sim$results[[nm]]
+        expect_true("hzr_limit_refusal" %in% sim$error_class[[nm]],
+                    info = paste(basename(f), nm))
+        expect_match(res,
+                     "^ERROR: hazard\\(\\): phase_1\\.t_half ran to Inf ",
+                     info = paste(basename(f), nm))
+        expect_match(res, "The drifted estimate is not returned.", fixed = TRUE,
+                     info = paste(basename(f), nm))
+      }
+      expect_identical(sort(setdiff(names(sim$results)[sim$results != "ok"],
+                                    shape$refusals)), sort(refused),
                        info = basename(f))
       refused_seen <- c(refused_seen, basename(f))
       next

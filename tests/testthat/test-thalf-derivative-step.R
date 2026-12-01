@@ -160,7 +160,9 @@ test_that("the multiphase score for log_t_half is right at the issue's point (#5
   # What the optimizer is handed, captured without fitting.
   seen <- NULL
   local_mocked_bindings(.hzr_optim_generic = function(...) {
-    seen <<- list(...)
+    # The first call is the raw search. A fit with covariates also runs a
+    # standardised search (#416), whose start is theta / scale.
+    if (is.null(seen)) seen <<- list(...)
     stop("captured")
   })
   theta <- c(2.524, -23.28, 0.2931, 120, 0.58, -1.5, 0.40)

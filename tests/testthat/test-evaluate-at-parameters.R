@@ -235,7 +235,9 @@ test_that("hzr_evaluate() scores the window-expanded design (#144)", {
   expect_equal(hzr_evaluate(mp, theta = mp$fit$theta)$logLik,
                mp$fit$objective, tolerance = 1e-8)
   # #735: the limit layer restarts this fixture; a change in that fails here.
-  expect_limit(mp, "restarted", "phase_beyond_data")
+  # Since #416 the fit reaches -91.63, where t_half is a weak direction; the
+  # raw search alone stopped at -93.20 with t_half past the data.
+  expect_limit(mp, "restarted", "weak_na")
 })
 
 test_that("hzr_evaluate() counts the rows it scored (#144)", {

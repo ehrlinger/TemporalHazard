@@ -96,6 +96,16 @@ NULL
 #'   \code{NULL} (e.g. a censoring branch it does not cover analytically), or
 #'   when it errors.  A non-NULL, non-conformant return raises a warning and
 #'   also falls back to the numerical Hessian.
+#' @param hessian_scale `NULL`, or a numeric vector, one entry per
+#'   parameter: the Hessian is inverted as `H * outer(s, s)` and the inverse
+#'   scaled back, so `rcond`, `pd` and the inverse's accuracy describe the
+#'   model in those coordinates rather than the parameters' raw units (#416).
+#' @param coord_scale `NULL`, or a numeric vector, one entry per parameter,
+#'   when the optimizer works in standardised coordinates `u = theta / s`
+#'   (#416). SAS/C's acceptance test, and so the decision to polish with
+#'   `nlm()`, is then computed in theta, as `theta = s * u` and
+#'   `d/dtheta = (d/du) / s`, so a fit is held to one test whichever
+#'   coordinates found it.
 #' @param gradient_exact Logical; `TRUE` (the default) when `gradient_fn` is
 #'   the gradient of the objective being maximised. When `FALSE`, SAS/C's
 #'   acceptance test is computed from finite differences of the objective
@@ -138,6 +148,8 @@ NULL
     use_bounds = FALSE,
     lower_bounds = NULL,
     hessian_fn = NULL,
+    hessian_scale = NULL,
+    coord_scale = NULL,
     gradient_exact = TRUE,
     sign_bounded = integer(0),
     mark_infeasible = TRUE) {
@@ -402,6 +414,11 @@ NULL
                "penalty at a point the finite-difference score needs")
       }, zeroed = gradient_exact))
     }
+    if (!is.null(coord_scale)) {
+      # The test is SAS's in theta, whatever coordinates the search used.
+      g <- g / coord_scale
+      theta <- theta * coord_scale
+    }
     list(value = max(abs(g) * pmax(abs(theta), 1)) / max(abs(value), 1),
          reason = NA_character_, zeroed = FALSE)
   }
@@ -565,7 +582,12 @@ NULL
   }
 
   # Hardened inversion + conditioning diagnostics (Layer 1).
-  inv <- if (is.matrix(hess_result)) {
+  inv <- if (is.matrix(hess_result) && !is.null(hessian_scale)) {
+    ss <- outer(hessian_scale, hessian_scale)
+    inv_s <- .hzr_safe_solve(hess_result * ss)
+    if (is.matrix(inv_s$vcov)) inv_s$vcov <- inv_s$vcov * ss
+    inv_s
+  } else if (is.matrix(hess_result)) {
     .hzr_safe_solve(hess_result)
   } else {
     # Reached only when no Hessian could be produced at all.

@@ -23,34 +23,72 @@ sas_ll_729 <- -1792.07   # hm.death.patient.lst, asserted in test-sas-parity.R
 
 for (ns in c(1L, 5L)) {
   test_that(paste0("#729 blind start, n_starts = ", ns, ", reaches SAS's optimum"), {
-    expect_warning(fit <- fit_729(ns), class = "hzr_limit_restarted")
+    # Before #416 the raw search drifted (-2036.66, a weak trigger) and the
+    # restart grid recovered. The search on rescaled covariates now reaches
+    # SAS's optimum from the blind start, so the limit layer has nothing to do.
+    fit <- suppressWarnings(fit_729(ns))
     expect_equal(fit$fit$objective / sas_ll_729, 1, tolerance = 1e-5)
-    lim <- fit$fit$limit
-    expect_type(lim, "list")
-    expect_identical(lim$outcome, "restarted")
-    # The drift it recovered from is on the record, and is the bad one.
-    expect_lt(lim$original$objective, sas_ll_729 - 10)
-    expect_true(any(vapply(lim$trigger, `[[`, "", "phase") == "early"))
-    # The grid ran, varied, and the winner is a grid row.
-    expect_gte(nrow(lim$grid), 2L)
-    expect_gt(length(unique(round(lim$grid$objective[is.finite(lim$grid$objective)], 4))), 1L)
-    expect_false(lim$grid$triggered[[lim$winner]])
-    expect_equal(lim$grid$objective[[lim$winner]], fit$fit$objective)
-    # A rescued fit is an ordinary fit, and is not itself at a limit.
+    expect_null(fit$fit$limit)
     expect_null(.hzr_limit_trigger(fit))
     expect_true(isTRUE(fit$fit$converged))
-    # The fixed shape (m) has no variance; every free parameter does.
+    expect_identical(fit$fit$starts$coords[fit$fit$starts$best], "standardised")
     free <- !as.logical(fit$fit$fixed_mask)
     expect_true(any(free))
     expect_true(all(is.finite(sqrt(diag(vcov(fit))[free]))))
-    # Its call is the user's, so hzr_bootstrap() refits from the user's start.
-    expect_null(fit$call$theta)
-    # The grid forces n_starts = 1; the stored control is the user's, which
-    # hzr_bootstrap() and hzr_stepwise() refit from.
     expect_identical(fit$spec$control$n_starts, ns)
-    expect_identical(.hzr_inherit_control(list(), fit)$control$n_starts, ns)
   })
 }
+
+# A fit the grid rescues. The #729 blind start no longer needs the grid
+# (#416), so the restart is asserted on the #408 theta-length fixture, which
+# restarts the same way before and after #416: from `theta_ok` the fit stops
+# at -361.82 with a weak_na trigger, and grid start 4 reaches -357.34.
+restart_data <- function() {
+  withr::local_seed(11)
+  n <- 200
+  d <- data.frame(f1 = factor(sample(c("a", "b", "c"), n, TRUE)),
+                  age = stats::rnorm(n))
+  d$time <- stats::rexp(n, 0.3)
+  d$dead <- stats::rbinom(n, 1, 0.7)
+  d
+}
+restart_phases <- list(
+  early = hzr_phase("cdf", t_half = 0.5, nu = 1, m = 1, fixed = "m"),
+  constant = hzr_phase("constant"))
+theta_ok <- c(0, log(0.5), 1, 1, 0, 0, log(0.3), 0, 0)
+restart_ctl <- list(n_starts = 1L, conserve = FALSE)
+
+test_that("a weak_na trigger restarts and returns the grid's best clean fit", {
+  expect_warning(
+    withCallingHandlers(
+      fit <- hazard(survival::Surv(time, dead) ~ f1, data = restart_data(),
+                    dist = "multiphase", phases = restart_phases,
+                    theta = theta_ok, fit = TRUE, control = restart_ctl),
+      warning = function(w) {
+        if (!inherits(w, "hzr_limit_restarted")) invokeRestart("muffleWarning")
+      }),
+    class = "hzr_limit_restarted")
+  lim <- fit$fit$limit
+  expect_type(lim, "list")
+  expect_identical(lim$outcome, "restarted")
+  expect_true(all(vapply(lim$trigger, `[[`, "", "source") == "weak_na"))
+  # The fit it recovered from is on the record, and is the worse one.
+  expect_lt(lim$original$objective, fit$fit$objective - 1)
+  # The grid ran, varied, and the winner is a grid row.
+  expect_gte(nrow(lim$grid), 2L)
+  expect_gt(length(unique(round(lim$grid$objective[is.finite(lim$grid$objective)], 4))), 1L)
+  expect_false(lim$grid$triggered[[lim$winner]])
+  expect_equal(lim$grid$objective[[lim$winner]], fit$fit$objective)
+  # A rescued fit is an ordinary fit, and is not itself at a limit.
+  expect_null(.hzr_limit_trigger(fit))
+  expect_true(isTRUE(fit$fit$converged))
+  free <- !as.logical(fit$fit$fixed_mask)
+  expect_true(any(free))
+  expect_true(all(is.finite(sqrt(diag(vcov(fit))[free]))))
+  # Its call is the user's, not the winning grid start, so hzr_bootstrap()
+  # refits from the user's start.
+  expect_identical(fit$call$theta, quote(theta_ok))
+})
 
 # Where n_starts = 5 drifted on macOS: early.t_half at e^275.8, a rise past
 # the data. Starting there puts the fit on that limit on any platform; where
@@ -88,19 +126,6 @@ test_that("limit_restart = FALSE refuses at once, naming the parameter", {
                "Limit check: REFUSED", fixed = TRUE)
 })
 
-test_that("limit_restart = FALSE never refits a weak-only trigger", {
-  fit <- suppressWarnings(fit_729(1L, limit_restart = FALSE))
-  expect_lt(fit$fit$objective, sas_ll_729 - 100)   # the drifted fit, about -2036.66
-  # Not refitted, but not clean either: the trigger is on the record and the
-  # line says the restart was not tried.
-  lim <- fit$fit$limit
-  expect_identical(lim$outcome, "skipped")
-  expect_true(all(vapply(lim$trigger, `[[`, "", "source") == "weak"))
-  expect_null(lim$grid)
-  expect_match(paste(utils::capture.output(print(fit)), collapse = "\n"),
-               "Limit check: restart not tried (", fixed = TRUE)
-})
-
 weak_only_fit <- function(limit_restart = TRUE, fit = TRUE) {
   set.seed(42)
   n <- 100
@@ -112,6 +137,19 @@ weak_only_fit <- function(limit_restart = TRUE, fit = TRUE) {
          phases = phases, fit = fit,
          control = list(n_starts = 5, maxit = 500, limit_restart = limit_restart))
 }
+
+test_that("limit_restart = FALSE never refits a weak-only trigger", {
+  # Was the #729 blind start, which no longer drifts (#416).
+  fit <- suppressWarnings(weak_only_fit(limit_restart = FALSE))
+  # Not refitted, but not clean either: the trigger is on the record and the
+  # line says the restart was not tried.
+  lim <- fit$fit$limit
+  expect_identical(lim$outcome, "skipped")
+  expect_true(all(vapply(lim$trigger, `[[`, "", "source") == "weak"))
+  expect_null(lim$grid)
+  expect_match(paste(utils::capture.output(print(fit)), collapse = "\n"),
+               "Limit check: restart not tried (", fixed = TRUE)
+})
 
 test_that("a weak-only trigger tries the grid and keeps the original", {
   # A ridge (weak flag only): the grid finds nothing better, so the original
@@ -293,31 +331,35 @@ test_that("a hard trigger through a `...` wrapper refuses as the direct call", {
                tolerance = 1e-10)
 })
 
-test_that("a #729 restart through a `...` wrapper returns the direct call's fit", {
-  d <- valves_729()
+test_that("a restart through a `...` wrapper returns the direct call's fit", {
+  # Was the #729 blind start, which no longer restarts (#416).
+  d <- restart_data()
   d$one <- 1
-  ph <- list(early = hzr_phase("cdf", t_half = 10, nu = 0.2, m = 1, fixed = "m",
-                               formula = ~ age_cop + nyha + mv_nyha + double_ +
-                                 ao_pinc),
-             constant = hzr_phase("constant", formula = ~ age_cop + black + i_path))
-  ctl <- list(n_starts = 1L, maxit = 2000, conserve = TRUE)
-  wrap_729 <- function(...) {
-    hazard(..., dist = "multiphase", phases = ph, fit = TRUE, control = ctl)
+  wrap <- function(...) {
+    hazard(..., dist = "multiphase", phases = restart_phases, fit = TRUE,
+           control = restart_ctl)
+  }
+  only_restart <- function(expr) {
+    withCallingHandlers(expr, warning = function(w) {
+      if (!inherits(w, "hzr_limit_restarted")) invokeRestart("muffleWarning")
+    })
   }
   # Weights named as a column, so every grid start re-evaluates it too.
-  expect_warning(direct <- hazard(survival::Surv(int_dead, dead) ~ 1, data = d,
-                                  weights = one, dist = "multiphase",
-                                  phases = ph, fit = TRUE, control = ctl),
-                 class = "hzr_limit_restarted")
-  expect_warning(wrapped <- wrap_729(survival::Surv(int_dead, dead) ~ 1,
-                                     data = d, weights = one),
-                 class = "hzr_limit_restarted")
+  expect_warning(only_restart(
+    direct <- hazard(survival::Surv(time, dead) ~ f1, data = d,
+                     weights = one, dist = "multiphase",
+                     phases = restart_phases, theta = theta_ok, fit = TRUE,
+                     control = restart_ctl)),
+    class = "hzr_limit_restarted")
+  expect_warning(only_restart(
+    wrapped <- wrap(survival::Surv(time, dead) ~ f1, data = d,
+                    weights = one, theta = theta_ok)),
+    class = "hzr_limit_restarted")
   expect_identical(direct$fit$limit$outcome, "restarted")
   expect_identical(wrapped$fit$limit$outcome, "restarted")
   expect_identical(wrapped$fit$limit$winner, direct$fit$limit$winner)
   expect_equal(wrapped$fit$objective / direct$fit$objective, 1,
                tolerance = 1e-10)
-  expect_equal(direct$fit$objective / sas_ll_729, 1, tolerance = 1e-5)
 })
 
 # #683 review: the layer used to re-evaluate the user's call for every inner

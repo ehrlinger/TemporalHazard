@@ -44,8 +44,10 @@ test_that("hazard() accepts dist='multiphase' with phases", {
   expect_true(!is.null(fit$spec$phases))
   expect_equal(length(fit$spec$phases), 2)
   expect_equal(names(fit$spec$phases), c("early", "bg"))
-  # #735: the limit layer restarts this fixture; a change in that fails here.
-  expect_limit(fit, "restarted", "weak_na")
+  # #735: the limit layer examines this fixture; a change in that fails here.
+  # Since #416 the search itself reaches -84.025, above the -84.205 the
+  # restart reached before, so the grid finds nothing better and keeps it.
+  expect_limit(fit, "kept", "weak_na")
 })
 
 test_that("hazard() errors when dist='multiphase' without phases", {
