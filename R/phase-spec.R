@@ -155,8 +155,10 @@
 #'   optimization.  Valid names for `"cdf"`/`"hazard"`: `"t_half"`, `"nu"`,
 #'   `"m"`, or `"shapes"` (shorthand for all three).  Valid names for `"g3"`:
 #'   `"tau"`, `"gamma"`, `"alpha"`, `"eta"`, or `"shapes"` (shorthand for all
-#'   four).  Fixed parameters are held at their starting values; only `mu`
-#'   (and covariates) are estimated.  Ignored for `"constant"` phases.
+#'   four).  Fixed parameters are held at the values given here; only `mu`
+#'   (and covariates) are estimated.  When [hazard()] is also given `theta`,
+#'   the phase is still the source of a fixed value, and a `theta` entry that
+#'   contradicts it stops the fit.  Ignored for `"constant"` phases.
 #'   This mirrors the SAS/C HAZARD workflow where shapes are typically fixed
 #'   and only scale parameters are estimated.
 #' @param constraint For `"g3"` phases, a rule that *derives* one shape from
@@ -767,6 +769,66 @@ hzr_theta_names <- function(phases, covariates = NULL) {
   }
 
   vals
+}
+
+
+#' Refuse a supplied theta that contradicts a fixed value (#743)
+#'
+#' A parameter named in `hzr_phase(fixed = )` is held at its phase's value.
+#' With `theta` supplied there are two values for it; the fit held theta's
+#' and never read the phase's. Stops, naming every disagreeing parameter and
+#' both values, rather than choose one. A shape derived by a `constraint` is
+#' not a fixed value (`.hzr_constrain_supplied_theta()` replaces it), and is
+#' left alone. A g3 phase with alpha fixed at 1 is compared after the hold
+#' PROC HAZARD applies (`.hzr_g3_alpha_one_hold()`): there tau is folded into
+#' mu and only gamma * eta is a parameter, so a fit's own theta, whose tau
+#' the hold set to 1, agrees with a phase that says tau = 5.
+#'
+#' @param theta Named full theta vector, as supplied.
+#' @param phases Named list of validated `hzr_phase` objects.
+#' @param covariate_counts Named integer vector of per-phase covariate counts.
+#' @return `invisible(NULL)`; signals class `hzr_fixed_theta_conflict`.
+#' @keywords internal
+#' @noRd
+.hzr_check_fixed_theta <- function(theta, phases, covariate_counts) {
+  # Only the names in each phase's `fixed`: dropping the constraint leaves
+  # the derived shape free in this mask.
+  plain <- lapply(phases, function(ph) {
+    ph$constraint <- NULL
+    ph
+  })
+  fixed <- !.hzr_phase_free_mask(plain, covariate_counts)
+  ref <- stats::setNames(unlist(lapply(names(phases), function(nm) {
+    .hzr_phase_start(phases[[nm]], n_covariates = covariate_counts[[nm]])
+  }), use.names = FALSE), names(theta))
+  differ <- function(x, y) !(abs(x - y) <= 1e-8 * pmax(1, abs(y)))
+  bad <- fixed & differ(theta, ref)
+  # The hold applies to both sides alike only when their fixed alphas agree;
+  # where an alpha differs, that is the conflict, and the raw values say it.
+  if (!any(bad & grepl("\\.alpha$", names(theta)))) {
+    bad <- fixed & differ(.hzr_g3_alpha_one_hold(theta, phases)$theta,
+                          .hzr_g3_alpha_one_hold(ref, phases)$theta)
+  }
+  bad <- which(bad)
+  if (!length(bad)) return(invisible(NULL))
+  num <- function(v) vapply(v, function(x) format(signif(x, 7)), "")
+  shown <- function(nm, v) {
+    out <- num(v)
+    is_log <- grepl("\\.log_(t_half|tau)$", nm)
+    out[is_log] <- paste0(out[is_log], " (", sub("^.*\\.log_", "", nm[is_log]),
+                          " = ", num(exp(v[is_log])), ")")
+    out
+  }
+  nms <- names(theta)[bad]
+  lines <- paste0("  ", nms, ": theta ", shown(nms, theta[bad]),
+                  ", hzr_phase() ", shown(nms, ref[bad]))
+  stop(errorCondition(
+    paste0("hazard(): `theta` contradicts a value fixed in hzr_phase():\n",
+           paste(lines, collapse = "\n"),
+           "\nA fixed parameter is held at one value. Make `theta` agree ",
+           "with hzr_phase(), or change the value in hzr_phase(), or take ",
+           "the parameter out of `fixed`."),
+    class = "hzr_fixed_theta_conflict", parameters = nms, call = NULL))
 }
 
 

@@ -66,8 +66,10 @@ interface.}
 optimization.  Valid names for \code{"cdf"}/\code{"hazard"}: \code{"t_half"}, \code{"nu"},
 \code{"m"}, or \code{"shapes"} (shorthand for all three).  Valid names for \code{"g3"}:
 \code{"tau"}, \code{"gamma"}, \code{"alpha"}, \code{"eta"}, or \code{"shapes"} (shorthand for all
-four).  Fixed parameters are held at their starting values; only \code{mu}
-(and covariates) are estimated.  Ignored for \code{"constant"} phases.
+four).  Fixed parameters are held at the values given here; only \code{mu}
+(and covariates) are estimated.  When \code{\link[=hazard]{hazard()}} is also given \code{theta},
+the phase is still the source of a fixed value, and a \code{theta} entry that
+contradicts it stops the fit.  Ignored for \code{"constant"} phases.
 This mirrors the SAS/C HAZARD workflow where shapes are typically fixed
 and only scale parameters are estimated.}
 

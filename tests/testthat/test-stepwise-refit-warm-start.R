@@ -309,22 +309,28 @@ test_that("fixed shapes stay fixed and start 1 is the warm start (#551)", {
 
 test_that("both starts hold a fixed shape at the base's value (#551)", {
   skip_on_cran()
-  # A fixed shape is held at its start value. This base was fitted with a
-  # user theta whose t_half (0.5) differs from the spec's (0.15), so a start
-  # taking the spec's value fits another model -- one that won by about 15
-  # log-likelihood units on the moved shape, credited to the candidate.
+  # A fixed shape is held at its start value. This base used to be fitted
+  # with a user theta whose t_half (0.5) differed from the spec's (0.15), so
+  # a start taking the spec's value fitted another model -- one that won by
+  # about 15 log-likelihood units on the moved shape, credited to the
+  # candidate. Since #743 a fixed value comes from its phase, and that base
+  # is refused; the spec a refit reads is then the base's own values.
   a <- stats::na.omit(.ws_avc)
-  base <- suppressWarnings(hazard(
-    survival::Surv(int_dead, dead) ~ 1, data = a, dist = "multiphase",
-    phases = list(
-      early = hzr_phase("cdf", t_half = 0.15, nu = 1, m = 1,
-                        fixed = "shapes"),
-      constant = hzr_phase("constant")),
-    theta = c(log(0.1), log(0.5), 1, 1, log(0.1)),
-    control = list(n_starts = 1L), fit = TRUE
-  ))
+  base_fit <- function(t_half) {
+    hazard(
+      survival::Surv(int_dead, dead) ~ 1, data = a, dist = "multiphase",
+      phases = list(
+        early = hzr_phase("cdf", t_half = t_half, nu = 1, m = 1,
+                          fixed = "shapes"),
+        constant = hzr_phase("constant")),
+      theta = c(log(0.1), log(0.5), 1, 1, log(0.1)),
+      control = list(n_starts = 1L), fit = TRUE
+    )
+  }
+  expect_error(suppressWarnings(base_fit(0.15)),
+               class = "hzr_fixed_theta_conflict")
+  base <- suppressWarnings(base_fit(0.5))
   fixed <- c("early.log_t_half", "early.nu", "early.m")
-  # The premise: the base holds t_half at 0.5, not the spec's 0.15.
   expect_equal(coef(base)[["early.log_t_half"]], log(0.5), tolerance = 1e-12)
   out <- .ws_starts_handed(suppressWarnings(.hzr_refit_with_scope(
     base, action = "add", var = "age", phase = "constant", data = a,
@@ -337,8 +343,8 @@ test_that("both starts hold a fixed shape at the base's value (#551)", {
   cand <- out$value
   expect_equal(unname(coef(cand)[fixed]), unname(coef(base)[fixed]),
                tolerance = 0)
-  # age's own gain, whichever start won, is small here (0.016 on this data);
-  # the moved shape was worth about 15.
+  # age's own gain is small here (0.016 on this data); the moved shape was
+  # worth about 15.
   expect_lt(cand$fit$objective - base$fit$objective, 1)
 })
 

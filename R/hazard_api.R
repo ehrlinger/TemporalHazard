@@ -488,7 +488,10 @@ NULL
 #'   parameters, then one coefficient per column of the design matrix.
 #'   Required when `fit = TRUE` with a single-distribution `dist`; optional for
 #'   `dist = "multiphase"`, which assembles its own starting values from
-#'   `phases` when `theta` is `NULL`.
+#'   `phases` when `theta` is `NULL`. For a multiphase fit, a parameter named
+#'   in `hzr_phase(fixed = )` takes its value from the phase: its entry in
+#'   `theta` must agree, or the fit stops, naming the parameter and both
+#'   values.
 #' @param dist Character baseline distribution label (default `"weibull"`).
 #'   One of `"weibull"`, `"exponential"`, `"loglogistic"`, `"lognormal"`, or
 #'   `"multiphase"`.  The single-distribution families differ in the *shape* the
