@@ -200,7 +200,11 @@ hazard(
   one coefficient per column of the design matrix. Required when
   `fit = TRUE` with a single-distribution `dist`; optional for
   `dist = "multiphase"`, which assembles its own starting values from
-  `phases` when `theta` is `NULL`.
+  `phases` when `theta` is `NULL`. For a multiphase fit, a parameter
+  named in `hzr_phase(fixed = )` takes its value from the phase: its
+  entry in `theta` must agree, or the fit stops with an error of class
+  `hzr_fixed_theta_conflict` whose `parameters` field lists the
+  disagreeing names; the message gives both values.
 
 - dist:
 
@@ -851,10 +855,10 @@ summary(fit2)
 #> Coefficients:
 #>          estimate   std_error     z_stat      p_value
 #> mu    0.121938323 0.062299561  1.9572902 5.031335e-02
-#> nu    1.143693956 0.084297244 13.5673944 6.250475e-42
+#> nu    1.143693955 0.084297244 13.5673944 6.250475e-42
 #> beta1 0.001710112 0.008807807  0.1941586 8.460517e-01
 #> beta2 0.156102262 0.090593058  1.7231151 8.486772e-02
-#> beta3 0.017258366 0.362941256  0.0475514 9.620738e-01
+#> beta3 0.017258365 0.362941256  0.0475514 9.620738e-01
 
 # \donttest{
 # -- Parametric survival with Kaplan-Meier overlay -----------------

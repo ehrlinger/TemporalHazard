@@ -156,8 +156,13 @@ interface.</p></dd>
 optimization.  Valid names for <code>"cdf"</code>/<code>"hazard"</code>: <code>"t_half"</code>, <code>"nu"</code>,
 <code>"m"</code>, or <code>"shapes"</code> (shorthand for all three).  Valid names for <code>"g3"</code>:
 <code>"tau"</code>, <code>"gamma"</code>, <code>"alpha"</code>, <code>"eta"</code>, or <code>"shapes"</code> (shorthand for all
-four).  Fixed parameters are held at their starting values; only <code>mu</code>
-(and covariates) are estimated.  Ignored for <code>"constant"</code> phases.
+four).  Fixed parameters are held at the values given here; only <code>mu</code>
+(and covariates) are estimated.  When <code><a href="hazard.html">hazard()</a></code> is also given <code>theta</code>,
+the phase is still the source of a fixed value, and a <code>theta</code> entry that
+contradicts it stops the fit (class <code>hzr_fixed_theta_conflict</code>).  With
+<code>alpha</code> fixed at 1, <code>tau</code> is folded into <code>mu</code> and only the product
+<code>gamma * eta</code> is a parameter, so a <code>theta</code> agrees when its product does:
+a fixed <code>tau</code> in it is not compared.  Ignored for <code>"constant"</code> phases.
 This mirrors the SAS/C HAZARD workflow where shapes are typically fixed
 and only scale parameters are estimated.</p></dd>
 

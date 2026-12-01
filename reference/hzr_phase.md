@@ -96,10 +96,17 @@ print(x, ...)
   optimization. Valid names for `"cdf"`/`"hazard"`: `"t_half"`, `"nu"`,
   `"m"`, or `"shapes"` (shorthand for all three). Valid names for
   `"g3"`: `"tau"`, `"gamma"`, `"alpha"`, `"eta"`, or `"shapes"`
-  (shorthand for all four). Fixed parameters are held at their starting
-  values; only `mu` (and covariates) are estimated. Ignored for
-  `"constant"` phases. This mirrors the SAS/C HAZARD workflow where
-  shapes are typically fixed and only scale parameters are estimated.
+  (shorthand for all four). Fixed parameters are held at the values
+  given here; only `mu` (and covariates) are estimated. When
+  [`hazard()`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md)
+  is also given `theta`, the phase is still the source of a fixed value,
+  and a `theta` entry that contradicts it stops the fit (class
+  `hzr_fixed_theta_conflict`). With `alpha` fixed at 1, `tau` is folded
+  into `mu` and only the product `gamma * eta` is a parameter, so a
+  `theta` agrees when its product does: a fixed `tau` in it is not
+  compared. Ignored for `"constant"` phases. This mirrors the SAS/C
+  HAZARD workflow where shapes are typically fixed and only scale
+  parameters are estimated.
 
 - constraint:
 
