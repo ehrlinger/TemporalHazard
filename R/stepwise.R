@@ -247,11 +247,11 @@
 #'       left gives a zero-row table. `not_in_model` is `NULL` where no
 #'       forward step was scored against that model: under
 #'       `direction = "both"`, a model the same iteration's backward step
-#'       replaced; a model a freeze then relabelled, whose table is the
+#'       replaced; a model a freeze then relabeled, whose table is the
 #'       freeze's; the final model of a run that stopped on `max_steps`; and
 #'       every model of a backward run. SAS's "Moves
 #'       Remaining" column is not reproduced. At about 400 candidate rows a
-#'       step, each element is some 50 kB.}
+#'       step, each element is some 50 kilobytes.}
 #'     \item{\code{scope}}{Record of the candidate scope, plus
 #'       `force_in`, `force_out`, and the frozen set.  Four fields answer
 #'       four different questions about the pins, and none substitutes for

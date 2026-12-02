@@ -204,11 +204,11 @@ with \code{NA} statistics and a \code{reason}, and a step with no candidate
 left gives a zero-row table. \code{not_in_model} is \code{NULL} where no
 forward step was scored against that model: under
 \code{direction = "both"}, a model the same iteration's backward step
-replaced; a model a freeze then relabelled, whose table is the
+replaced; a model a freeze then relabeled, whose table is the
 freeze's; the final model of a run that stopped on \code{max_steps}; and
 every model of a backward run. SAS's "Moves
 Remaining" column is not reproduced. At about 400 candidate rows a
-step, each element is some 50 kB.}
+step, each element is some 50 kilobytes.}
 \item{\code{scope}}{Record of the candidate scope, plus
 \code{force_in}, \code{force_out}, and the frozen set.  Four fields answer
 four different questions about the pins, and none substitutes for
