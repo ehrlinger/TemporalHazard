@@ -699,7 +699,7 @@ fit_3ph <- hazard(
   ),
   fit = TRUE, control = list(n_starts = 5, maxit = 1000)
 )
-#> Warning in .hzr_safe_solve(H_unc): Hessian is ill-conditioned (rcond =
+#> Warning in .hzr_safe_solve(H_unc * ss_unc): Hessian is ill-conditioned (rcond =
 #> 1.03e-10); standard errors may be unreliable
 #> Warning: Phase 'constant' contributes at most 7.5e-10 of the cumulative hazard
 #> at any observed time. Such a phase has not started by the end of follow-up, so

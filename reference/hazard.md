@@ -295,37 +295,42 @@ a point where the likelihood is defined, and recorded as the optimizer
 returned it, before any Conservation of Events adjustment to the
 conserved phase's scale), `convergence` (the
 [`optim`](https://rdrr.io/r/stats/optim.html) code, `0` for success),
-whether it was the `best` and so the reported fit, and the `message` of
-any error. A start that stops at `maxit` has a finite `objective` and
-can win the selection, so `status` distinguishes it from one that
-converged. Every fit carries `weak`, which takes one of three values: a
-list, when the likelihood is near-flat along a parameter combination,
-giving the `params` spanning that direction, their squared loadings
-(`weights`), the strongest pairwise `correlation` among them, the
-Hessian `rcond` and `n_directions`, the number of near-flat directions
-found (when a single parameter carries the direction on its own, the
-list has one `params` entry, `single = TRUE`, its `estimate`, and
-`correlation = NA`, and `se_metric`, its standard error on the log
-scale; only a g3 shape, `gamma`, `alpha` or `eta`, or a multiphase
-phase's `log_mu`, `log_t_half` or `log_tau`, is named this way, the last
-three when their standard error exceeds 10 log units, and with
-`weights = NA`); `NULL` when the fit was examined and is well
-identified; and `NA` when the check could not run because no usable
-Hessian was available, which includes an unfitted object, an install
-without the suggested numDeriv, a Hessian that is not positive-definite
-(unless a ridge was found, which is reported), and an ill-conditioned
-fit in which an estimated parameter has no finite variance and no ridge
-was found among the others, since that parameter was not examined. Test
-with `is.list(fit$fit$weak)`, not `!is.null()`: the `NA` case has not
-been examined and must not be read as a clean result), `engine`
-(implementation tag, `"native-r-m2"`), and two fields recording what the
-fit did not do: `degraded`, a character vector of the steps not
-performed, in the fixed order `"fitting"`, `"standard_errors"`,
-`"conserved_phase_variance"`, `"weak_direction_check"`,
-`"boundary_check"`, `"conservation_of_events"`, and empty when nothing
-was lost; and `degraded_causes`, a character vector with the same names
-giving the reason for each.
-[`print()`](https://rdrr.io/r/base/print.html) and
+whether it was the `best` and so the reported fit, the `message` of any
+error, and `coords`: each start is searched twice when the fit has
+covariates, on the raw parameters and with each covariate coefficient
+measured per standard deviation of its covariate, and `coords` names the
+search kept, `"raw"` or `"standardised"`. The standardised search is
+kept only when it reaches a higher objective by more than `1e-6`
+relative; a tie goes to the raw search. A start that stops at `maxit`
+has a finite `objective` and can win the selection, so `status`
+distinguishes it from one that converged. Every fit carries `weak`,
+which takes one of three values: a list, when the likelihood is
+near-flat along a parameter combination, giving the `params` spanning
+that direction, their squared loadings (`weights`), the strongest
+pairwise `correlation` among them, the Hessian `rcond` and
+`n_directions`, the number of near-flat directions found (when a single
+parameter carries the direction on its own, the list has one `params`
+entry, `single = TRUE`, its `estimate`, and `correlation = NA`, and
+`se_metric`, its standard error on the log scale; only a g3 shape,
+`gamma`, `alpha` or `eta`, or a multiphase phase's `log_mu`,
+`log_t_half` or `log_tau`, is named this way, the last three when their
+standard error exceeds 10 log units, and with `weights = NA`); `NULL`
+when the fit was examined and is well identified; and `NA` when the
+check could not run because no usable Hessian was available, which
+includes an unfitted object, an install without the suggested numDeriv,
+a Hessian that is not positive-definite (unless a ridge was found, which
+is reported), and an ill-conditioned fit in which an estimated parameter
+has no finite variance and no ridge was found among the others, since
+that parameter was not examined. Test with `is.list(fit$fit$weak)`, not
+`!is.null()`: the `NA` case has not been examined and must not be read
+as a clean result), `engine` (implementation tag, `"native-r-m2"`), and
+two fields recording what the fit did not do: `degraded`, a character
+vector of the steps not performed, in the fixed order `"fitting"`,
+`"standard_errors"`, `"conserved_phase_variance"`,
+`"weak_direction_check"`, `"boundary_check"`,
+`"conservation_of_events"`, and empty when nothing was lost; and
+`degraded_causes`, a character vector with the same names giving the
+reason for each. [`print()`](https://rdrr.io/r/base/print.html) and
 [`summary()`](https://rdrr.io/r/base/summary.html) always show them as a
 "Not done in this run" block, which reads "none" when nothing was lost.
 `fit$fit$weak` is `NA` exactly when `"weak_direction_check"` is listed.

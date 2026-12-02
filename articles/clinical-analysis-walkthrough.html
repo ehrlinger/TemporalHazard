@@ -78,7 +78,7 @@
       <h1>Complete Clinical Analysis Walkthrough</h1>
       <p class="subtitle">From Kaplan-Meier baseline to validated multivariable model</p>
       <p class="author">John Ehrlinger</p>
-      <p class="date">2026-12-01</p>
+      <p class="date">2026-12-02</p>
 
       <small class="dont-index">Source: <a href="https://github.com/ehrlinger/TemporalHazard/blob/main/vignettes/clinical-analysis-walkthrough.qmd" class="external-link"><code>vignettes/clinical-analysis-walkthrough.qmd</code></a></small>
       <div class="d-none name"><code></code></div>
@@ -476,18 +476,14 @@ Figure 5: Decile calibration: age vs. logit(P(death))
 <span>  fit     <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>n_starts <span class="op">=</span> <span class="fl">5</span>, maxit <span class="op">=</span> <span class="fl">1000</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning in .hzr_safe_solve(hess_result): Hessian is ill-conditioned (rcond =</span></span>
-<span><span class="co">#&gt; 2.05e-13); standard errors may be unreliable</span></span>
-<span><span class="co">#&gt; Warning in .hzr_safe_solve(hess_result): Hessian is ill-conditioned (rcond =</span></span>
-<span><span class="co">#&gt; 1.17e-14); standard errors may be unreliable</span></span>
-<span><span class="co">#&gt; Warning in .hzr_safe_solve(hess_result): Hessian is ill-conditioned (rcond =</span></span>
-<span><span class="co">#&gt; 1.59e-11); standard errors may be unreliable</span></span>
-<span><span class="co">#&gt; Warning in .hzr_safe_solve(hess_result): Hessian is ill-conditioned (rcond =</span></span>
-<span><span class="co">#&gt; 1.4e-13); standard errors may be unreliable</span></span>
-<span><span class="co">#&gt; Warning in .hzr_safe_solve(hess_result): Hessian is ill-conditioned (rcond =</span></span>
-<span><span class="co">#&gt; 1.32e-12); standard errors may be unreliable</span></span>
-<span><span class="co">#&gt; Warning in .hzr_safe_solve(H_unc): Hessian is ill-conditioned (rcond =</span></span>
-<span><span class="co">#&gt; 8.64e-15); standard errors may be unreliable</span></span>
+<span><span class="co">#&gt; Warning in .hzr_safe_solve(hess_result * ss): Hessian is ill-conditioned (rcond</span></span>
+<span><span class="co">#&gt; = 3.49e-09); standard errors may be unreliable</span></span>
+<span><span class="co">#&gt; Warning in .hzr_safe_solve(hess_result * ss): Hessian is ill-conditioned (rcond</span></span>
+<span><span class="co">#&gt; = 1.99e-10); standard errors may be unreliable</span></span>
+<span><span class="co">#&gt; Warning in .hzr_safe_solve(hess_result * ss): Hessian is ill-conditioned (rcond</span></span>
+<span><span class="co">#&gt; = 2.37e-09); standard errors may be unreliable</span></span>
+<span><span class="co">#&gt; Warning in .hzr_safe_solve(H_unc * ss_unc): Hessian is ill-conditioned (rcond =</span></span>
+<span><span class="co">#&gt; 1.43e-11); standard errors may be unreliable</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit_mv</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Multiphase hazard model (2 phases)</span></span>
 <span><span class="co">#&gt;   observations: 305 </span></span>
@@ -499,7 +495,7 @@ Figure 5: Decile calibration: age vs. logit(P(death))
 <span><span class="co">#&gt;   converged:    TRUE </span></span>
 <span><span class="co">#&gt;   gradient:     relative 2.17e-06 (SAS/C requires &lt;= 6.06e-06; met, nlm code 1)</span></span>
 <span><span class="co">#&gt;   log-lik:      -189.702 </span></span>
-<span><span class="co">#&gt;   Note: Hessian ill-conditioned (rcond = 8.64e-15); standard errors may be unreliable.</span></span>
+<span><span class="co">#&gt;   Note: Hessian ill-conditioned (rcond = 1.43e-11); standard errors may be unreliable.</span></span>
 <span><span class="co">#&gt;   Limit check: none</span></span>
 <span><span class="co">#&gt;   Not done in this run: none</span></span>
 <span><span class="co">#&gt;   evaluations: fn=10, gr=1</span></span>

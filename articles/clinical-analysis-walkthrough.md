@@ -471,18 +471,14 @@ fit_mv <- hazard(
   fit     = TRUE,
   control = list(n_starts = 5, maxit = 1000)
 )
-#> Warning in .hzr_safe_solve(hess_result): Hessian is ill-conditioned (rcond =
-#> 2.05e-13); standard errors may be unreliable
-#> Warning in .hzr_safe_solve(hess_result): Hessian is ill-conditioned (rcond =
-#> 1.17e-14); standard errors may be unreliable
-#> Warning in .hzr_safe_solve(hess_result): Hessian is ill-conditioned (rcond =
-#> 1.59e-11); standard errors may be unreliable
-#> Warning in .hzr_safe_solve(hess_result): Hessian is ill-conditioned (rcond =
-#> 1.4e-13); standard errors may be unreliable
-#> Warning in .hzr_safe_solve(hess_result): Hessian is ill-conditioned (rcond =
-#> 1.32e-12); standard errors may be unreliable
-#> Warning in .hzr_safe_solve(H_unc): Hessian is ill-conditioned (rcond =
-#> 8.64e-15); standard errors may be unreliable
+#> Warning in .hzr_safe_solve(hess_result * ss): Hessian is ill-conditioned (rcond
+#> = 3.49e-09); standard errors may be unreliable
+#> Warning in .hzr_safe_solve(hess_result * ss): Hessian is ill-conditioned (rcond
+#> = 1.99e-10); standard errors may be unreliable
+#> Warning in .hzr_safe_solve(hess_result * ss): Hessian is ill-conditioned (rcond
+#> = 2.37e-09); standard errors may be unreliable
+#> Warning in .hzr_safe_solve(H_unc * ss_unc): Hessian is ill-conditioned (rcond =
+#> 1.43e-11); standard errors may be unreliable
 summary(fit_mv)
 #> Multiphase hazard model (2 phases)
 #>   observations: 305 
@@ -494,7 +490,7 @@ summary(fit_mv)
 #>   converged:    TRUE 
 #>   gradient:     relative 2.17e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -189.702 
-#>   Note: Hessian ill-conditioned (rcond = 8.64e-15); standard errors may be unreliable.
+#>   Note: Hessian ill-conditioned (rcond = 1.43e-11); standard errors may be unreliable.
 #>   Limit check: none
 #>   Not done in this run: none
 #>   evaluations: fn=10, gr=1

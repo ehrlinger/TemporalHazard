@@ -610,35 +610,34 @@ summary(fit)
 #>   phase 2:      constant - constant (flat rate)
 #>   engine:       native-r-m2 
 #>   converged:    TRUE 
-#>   gradient:     relative 0.000123 (SAS/C requires <= 6.06e-06; not met, nlm code 2)
+#>   gradient:     relative 0.00328 (SAS/C requires <= 6.06e-06; not met, nlm code 1)
 #>   log-lik:      -160.408 
-#>   Note: Hessian ill-conditioned (rcond = 4.41e-12); standard errors may be unreliable.
 #>   Limit check: none
 #>   Not done in this run: none
-#>   evaluations: fn=17, gr=1
-#>   message:      continued with nlm() for 2 iterations (code 2) 
+#>   evaluations: fn=67, gr=27
+#>   message:      continued with nlm() for 44 iterations (code 1) 
 #> 
 #> Coefficients (internal scale):
 #> 
 #>   Phase: early (cdf)
 #>                   estimate    std_error    z_stat      p_value
-#>   log_mu     -1.0484675704 7.527000e-01 -1.392942 1.636373e-01
-#>   log_t_half -1.6580626653 3.631463e-01 -4.565826 4.975321e-06
-#>   nu          1.4374160000 1.770559e-01  8.118432 4.722471e-16
+#>   log_mu     -1.0485881450 7.526911e-01 -1.393119 1.635839e-01
+#>   log_t_half -1.6580550649 3.631461e-01 -4.565807 4.975769e-06
+#>   nu          1.4374184600 1.770557e-01  8.118456 4.721531e-16
 #>   m           1.0000000000           NA        NA           NA
-#>   age        -0.0320577400 9.381015e-03 -3.417300 6.324560e-04
-#>   com_iv      1.3366750000 4.173461e-01  3.202798 1.360995e-03
-#>   mal         0.6872028000 2.671643e-01  2.572210 1.010514e-02
-#>   opmos      -0.0196337700 4.367582e-03 -4.495341 6.945864e-06
-#>   op_age      0.0002086688 5.904656e-05  3.533971 4.093654e-04
-#>   status      0.5169533000 1.571565e-01  3.289417 1.003951e-03
+#>   age        -0.0320556327 9.380715e-03 -3.417184 6.327242e-04
+#>   com_iv      1.3365656292 4.173308e-01  3.202652 1.361682e-03
+#>   mal         0.6872365046 2.671637e-01  2.572343 1.010128e-02
+#>   opmos      -0.0196328991 4.367559e-03 -4.495165 6.951605e-06
+#>   op_age      0.0002086547 5.904499e-05  3.533825 4.095918e-04
+#>   status      0.5169837706 1.571562e-01  3.289618 1.003235e-03
 #> 
 #>   Phase: constant (constant)
 #>              estimate std_error    z_stat      p_value
-#>   log_mu   -14.638385 3.0330322 -4.826321 1.390786e-06
-#>   inc_surg   1.375285 0.6222371  2.210226 2.708945e-02
-#>   orifice    3.117650 0.8999963  3.464070 5.320686e-04
-#>   status     1.054988 0.5030359  2.097242 3.597215e-02
+#>   log_mu   -14.638673 3.0330656 -4.826362 1.390495e-06
+#>   inc_surg   1.375294 0.6222340  2.210252 2.708766e-02
+#>   orifice    3.117821 0.8999812  3.464318 5.315784e-04
+#>   status     1.055057 0.5030499  2.097321 3.596514e-02
 ```
 
 The `PARMS` and covariate values in this job are the estimates from an
