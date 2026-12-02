@@ -64,12 +64,13 @@ test_that("CoE switched off by the user is listed as not requested", {
   expect_false("cause not recorded" %in% fit$degraded_causes)
 })
 
-test_that("interval rows disable CoE, and the record says why", {
+test_that("interval rows no longer disable CoE, so the record names no cause (#750)", {
   skip_on_cran()
   fit <- mp_fit(c(1, 0, 2))
   expect_false(is.null(fit$fit$theta))             # guard: the fit ran
-  expect_identical(fit$degraded_causes[["conservation_of_events"]],
-                   "status outside {0, 1} (left or interval censoring)")
+  expect_true(any(fit$data$status == 2))           # guard: interval rows exist
+  expect_true(fit$spec$control$conserve_applied)
+  expect_false("conservation_of_events" %in% names(fit$degraded_causes))
   expect_false("cause not recorded" %in% fit$degraded_causes)
 })
 
@@ -77,8 +78,10 @@ test_that("no analytic Hessian and no numDeriv: SEs and the weak check are liste
   skip_on_cran()
   # Interval rows make the analytic multiphase Hessian decline by design, so
   # the fit needs numDeriv; mocked absent, no Hessian exists at all.
+  # conserve = FALSE: since #750 interval rows are conserved, and the
+  # conserved fit's variance path records its own cause.
   local_mocked_bindings(.hzr_numderiv_available = function() FALSE)
-  fit <- mp_fit(c(1, 0, 2))
+  fit <- mp_fit(c(1, 0, 2), conserve = FALSE)
   expect_false(is.matrix(fit$fit$vcov))            # guard: SEs really were lost
   expect_identical(
     fit$degraded_causes[c("standard_errors", "weak_direction_check")],

@@ -643,16 +643,26 @@ NULL
 #'   relative-gradient test and, when the stop fails it, continues with
 #'   [stats::nlm()]; see the "Convergence" section.
 #' - `conserve`: Apply Conservation of Events (**`dist = "multiphase"` only**;
-#'   default `TRUE`). CoE counts exact events, so it is **automatically
-#'   disabled** whenever any `status` falls outside \{0, 1\} (which interval
-#'   or left censoring guarantees) and whenever the model has fewer than two
+#'   default `TRUE`). An interval- or left-censored row counts as one event,
+#'   with its cumulative hazard taken at the interval's upper bound, as SAS/C
+#'   HAZARD counts an `ICENSOR` row. Under `objective = "sas"` that is the
+#'   score equation of the interval term, as it is for exact and
+#'   right-censored rows. Under the default `objective = "likelihood"` it is
+#'   not: an interval's score along a common scale shift is not one event.
+#'   There the conserved fit is a constrained fit, as HAZARD's is, its
+#'   maximum a little below the likelihood's, by an amount that grows with
+#'   the width of the intervals, and its standard errors are computed as if
+#'   it were the unconstrained maximum.
+#'   CoE is **automatically disabled** when the model has fewer than two
 #'   phases. On a fitted multiphase object the outcome is recorded next to the
 #'   request, both fields living under `fit$spec$control`:
 #'   - `fit$spec$control$conserve_applied`: logical, whether CoE was actually
 #'     applied;
 #'   - `fit$spec$control$conserve_disabled_reason`: one of
-#'     `"not_requested"`, `"unsupported_censoring"`, `"single_phase"`,
-#'     `"no_events"`, `"setup_failed"`, or `NA` when CoE was applied.
+#'     `"not_requested"`, `"single_phase"`, `"no_events"`,
+#'     `"setup_failed"`, or `NA` when CoE was applied. A fit saved by an
+#'     earlier version can also carry `"unsupported_censoring"`: those
+#'     versions turned CoE off for any interval- or left-censored row (#750).
 #'
 #'   Read `fit$spec$control$conserve_applied`, not
 #'   `fit$spec$control$conserve`: the latter says only what you asked for.

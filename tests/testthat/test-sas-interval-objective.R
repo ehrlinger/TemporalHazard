@@ -488,11 +488,14 @@ test_that("a vector-interface sas fit keeps its objective across a scope refit",
   # indistinguishable from the likelihood and this test proves nothing.
   expect_gt(sum(D$st == 2), 0L)
 
-  # nu is fixed: on these 60 rows the early phase fits nu = -0.004, a step,
-  # which the limit layer keeps as weak on macOS and refuses on some Linux
-  # runners (#737 CI). The objective's survival, not the shape, is tested.
+  # The shapes are fixed: on these 60 exponential rows the early phase has
+  # nothing to fit. With nu alone fixed it fitted nu = -0.004, a step, which
+  # the limit layer kept as weak on macOS and refused on some Linux runners
+  # (#737 CI); since interval rows are conserved (#750), t_half runs to Inf
+  # and the fit is refused. The objective's survival, not the shape, is
+  # tested.
   ph <- list(early = hzr_phase("cdf", t_half = 1, nu = 1.5, m = 0,
-                               fixed = "nu"),
+                               fixed = "shapes"),
              const = hzr_phase("constant"))
   f <- suppressWarnings(hazard(time = D$tt, status = D$st, time_lower = D$lo,
                                time_upper = D$up, dist = "multiphase",
@@ -619,11 +622,14 @@ test_that("the entry guards accept data that sas does support", {
   # so the objective is actually evaluated on the data the guard declared
   # valid -- at fit = FALSE the guard's verdict is never tested against the
   # objective's.
+  # conserve = FALSE: the guard, not the fit, is under test, and on six rows
+  # the conserved fit (#750) runs t_half to Inf and is refused.
   ph <- list(early = hzr_phase("cdf"), late = hzr_phase("constant"))
   expect_no_error(fit <- suppressWarnings(hazard(
     time = c(1, 2, 3, 4, 5, 6), status = c(1, 0, 2, 1, 0, 1),
     time_lower = c(1, 2, 2.0, 4, 5, 6), time_upper = c(1, 2, 3.5, 4, 5, 6),
-    dist = "multiphase", phases = ph, fit = TRUE, objective = "sas")))
+    dist = "multiphase", phases = ph, fit = TRUE, objective = "sas",
+    control = list(conserve = FALSE))))
   # #735: the limit layer tries the grid on this fixture; a change in that
   # fails here. A start wins on macOS and not on Linux CI.
   expect_limit(fit, c("restarted", "kept"), "weak_na")
