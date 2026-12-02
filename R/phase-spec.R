@@ -164,7 +164,9 @@
 #'   a fixed `tau` in it is not compared.  Ignored for `"constant"` phases.
 #'   The value to fix a shape at depends on the step of the analysis, as in
 #'   the SAS/C HAZARD workflow.  While choosing the shape of a phase, fix it
-#'   at a canonical value: `nu` and `m` at -1, 0 or 1, and `eta` at 1.  Once
+#'   at a canonical value: `nu` and `m` at -1, 0 or 1, and `eta` at 1.  Not
+#'   every pair has a decomposition: `nu = 0` needs `m < 0`, and `nu` and `m`
+#'   cannot both be negative (see [hzr_decompos()]).  Once
 #'   the shape is chosen, hold each shape at its estimate from that fit and
 #'   test the covariates and their transforms with the shapes held.  Only the
 #'   names in `fixed` are checked, not the values, because the right value

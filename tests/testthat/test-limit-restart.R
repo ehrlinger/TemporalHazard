@@ -225,8 +225,13 @@ test_that("the refusal suggests canonical shape values only where they exist (#7
                       limit = "0", source = "unbounded_phase"))
     conditionMessage(.hzr_limit_refusal(trig, -100, 9L))
   }
-  expect_match(msg("nu"), "try nu = -1, 0 or 1.", fixed = TRUE)
-  expect_match(msg("m"), "try m = -1, 0 or 1.", fixed = TRUE)
+  expect_match(msg("nu"), "try nu = -1, 0 or 1:", fixed = TRUE)
+  expect_match(msg("m"), "try m = -1, 0 or 1:", fixed = TRUE)
+  # Three of the nine pairs have no decomposition, so the hint names them.
+  restriction <- "nu = 0 needs m < 0, and nu and m cannot both be negative."
+  expect_match(msg("nu"), restriction, fixed = TRUE)
+  expect_match(msg("m"), restriction, fixed = TRUE)
+  expect_no_match(msg("eta"), "cannot both be negative")
   expect_match(msg("eta"), "try eta = 1.", fixed = TRUE)
   # t_half and the other G3 shapes have no canonical value.
   for (p in c("t_half", "tau", "gamma", "alpha")) {

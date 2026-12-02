@@ -75,7 +75,9 @@ contradicts it stops the fit (class \code{hzr_fixed_theta_conflict}).  With
 a fixed \code{tau} in it is not compared.  Ignored for \code{"constant"} phases.
 The value to fix a shape at depends on the step of the analysis, as in
 the SAS/C HAZARD workflow.  While choosing the shape of a phase, fix it
-at a canonical value: \code{nu} and \code{m} at -1, 0 or 1, and \code{eta} at 1.  Once
+at a canonical value: \code{nu} and \code{m} at -1, 0 or 1, and \code{eta} at 1.  Not
+every pair has a decomposition: \code{nu = 0} needs \code{m < 0}, and \code{nu} and \code{m}
+cannot both be negative (see \code{\link[=hzr_decompos]{hzr_decompos()}}).  Once
 the shape is chosen, hold each shape at its estimate from that fit and
 test the covariates and their transforms with the shapes held.  Only the
 names in \code{fixed} are checked, not the values, because the right value

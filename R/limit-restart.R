@@ -653,10 +653,12 @@
     "hzr_phase(..., ", first$parameter, " = <value>, fixed = \"",
     first$parameter, "\"), or supply other starting values (`theta`).",
     # The canonical values tried while choosing a shape (#749); t_half and
-    # the other G3 shapes have none.
+    # the other G3 shapes have none. Three of the nine nu/m pairs have no
+    # decomposition (hzr_decompos()), so the restrictions are named too.
     switch(first$parameter,
       nu = , m = paste0(" While choosing the shape, try ", first$parameter,
-                        " = -1, 0 or 1."),
+                        " = -1, 0 or 1: nu = 0 needs m < 0, and nu and m ",
+                        "cannot both be negative."),
       eta = " While choosing the shape, try eta = 1.",
       ""))
   structure(
