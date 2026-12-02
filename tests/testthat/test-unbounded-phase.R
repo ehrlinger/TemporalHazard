@@ -398,9 +398,12 @@ test_that("a bound the likelihood never reads is not an observed time", {
              late  = hzr_phase("constant"))
   # This fit restarts (#683): a grid start ends inside the data and is the
   # best fit found. The record is asserted on the fit it replaced.
+  # conserve = FALSE: the left-censored row turned CoE off when this test was
+  # written; conserved (#750), this start runs t_half to 0 and is refused,
+  # as the NA-covariate test above is.
   fit <- ub_restarted(hazard(
     time = tt, status = st, time_lower = lo, dist = "multiphase",
-    phases = ph, fit = TRUE, control = list(n_starts = 1L),
+    phases = ph, fit = TRUE, control = list(n_starts = 1L, conserve = FALSE),
     theta = c(log(0.1), log(min(d$t) / 1000), 1, 0, log(0.05))))
   orig <- fit$fit$limit$original
   t_half <- exp(unname(orig$theta[["early.log_t_half"]]))
@@ -425,9 +428,10 @@ test_that("a `time` an explicit bound replaces is not an observed time", {
              late  = hzr_phase("constant"))
   # This fit restarts (#683): a grid start ends inside the data and is the
   # best fit found. The record is asserted on the fit it replaced.
+  # conserve = FALSE, for the reason given in the test above (#750).
   fit <- ub_restarted(hazard(
     time = tt, status = st, time_upper = up, dist = "multiphase",
-    phases = ph, fit = TRUE, control = list(n_starts = 1L),
+    phases = ph, fit = TRUE, control = list(n_starts = 1L, conserve = FALSE),
     theta = c(log(0.1), log(min(d$t) / 1000), 1, 0, log(0.05))))
   orig <- fit$fit$limit$original
   t_half <- exp(unname(orig$theta[["early.log_t_half"]]))
