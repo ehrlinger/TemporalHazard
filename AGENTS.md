@@ -363,9 +363,13 @@ Rscript ~/Documents/GitHub/house-style/compose-house-style.R --repo TemporalHaza
   left- and interval-censored rows by design and falls back to it, so on
   an install without Suggests those fits silently produce no standard
   errors. Add it to every environment audit.
-- **Conservation of Events auto-disables** when any status is outside
-  `{0, 1}` (`coe_supported_data`). That is deliberate — the CoE identity
-  counts only exact events.
+- **Conservation of Events counts interval- and left-censored rows** as
+  one event each, with the cumulative hazard at the interval’s upper
+  bound, as HAZARD counts `ICENSOR` rows (#750; `.hzr_coe_time()`).
+  Under `objective = "sas"` that is the interval term’s score equation;
+  under `"likelihood"` it is not, so such a conserved fit is
+  constrained, a little below the maximum. Before \#750 any status
+  outside `{0, 1}` turned CoE off.
 - **The score criterion is an *entry* criterion.** The drop path never
   refits per candidate under either criterion: removals are tested on
   the current model’s Wald p-value against `slstay`, as SAS does, and

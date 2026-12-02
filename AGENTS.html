@@ -252,7 +252,7 @@
 <li>
 <strong><code>numDeriv</code> is a <code>Suggests</code>.</strong> The analytic Hessian declines for left- and interval-censored rows by design and falls back to it, so on an install without Suggests those fits silently produce no standard errors. Add it to every environment audit.</li>
 <li>
-<strong>Conservation of Events auto-disables</strong> when any status is outside <code>{0, 1}</code> (<code>coe_supported_data</code>). That is deliberate — the CoE identity counts only exact events.</li>
+<strong>Conservation of Events counts interval- and left-censored rows</strong> as one event each, with the cumulative hazard at the interval’s upper bound, as HAZARD counts <code>ICENSOR</code> rows (#750; <code>.hzr_coe_time()</code>). Under <code>objective = "sas"</code> that is the interval term’s score equation; under <code>"likelihood"</code> it is not, so such a conserved fit is constrained, a little below the maximum. Before #750 any status outside <code>{0, 1}</code> turned CoE off.</li>
 <li>
 <strong>The score criterion is an <em>entry</em> criterion.</strong> The drop path never refits per candidate under either criterion: removals are tested on the current model’s Wald p-value against <code>slstay</code>, as SAS does, and only the accepted drop is refitted.</li>
 <li>Anything slow gets <code>skip_on_cran()</code>. There are 578 calls today (2026-11-05, <code>549d3140</code>), 100 of them file-level. A new test file that takes more than about a second in CRAN mode (<code>NOT_CRAN=false</code>) gets a file-level one.</li>
