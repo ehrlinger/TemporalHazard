@@ -162,10 +162,21 @@ unit_fit <- function(unit = 1e4, covariate = "x") {
 
 test_that("a determined log_mu is not named when covariate units open the gate (#673)", {
   fit <- unit_fit(1e4)
-  # The premise: the gate is open, and log_mu is well determined.
-  expect_lt(fit$fit$rcond, .hzr_rcond_tol)
-  expect_lt(sqrt(diag(fit$fit$vcov))[[1]], 1)
+  # Since #416 rcond is computed with each coefficient scaled by its
+  # column's sd, so the units no longer open the gate at all: rcond is the
+  # same as with x in units of 1 (it was 8.4e-09 here, against 0.47).
+  expect_equal(fit$fit$rcond, unit_fit(1)$fit$rcond, tolerance = 1e-4)
+  expect_gt(fit$fit$rcond, .hzr_rcond_tol)
   expect_null(fit$fit$weak)
+  # The reading itself, with the gate open as it was before #416: the
+  # covariance in x's raw units, where log_mu is well determined, names
+  # nothing.
+  v <- fit$fit$vcov
+  expect_lt(sqrt(v[1, 1]), 1)
+  w <- .hzr_weak_direction(v, .hzr_rcond_tol / 10, names(fit$fit$theta),
+                           theta = fit$fit$theta,
+                           log_names = "constant.log_mu")
+  expect_null(w$params)
 })
 
 test_that("a covariate named like a log-scale parameter is refused (#673 review)", {

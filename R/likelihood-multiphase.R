@@ -287,6 +287,48 @@
 }
 
 
+#' Scale for each parameter of the full theta vector (#416)
+#'
+#' 1 for every baseline parameter, and 1 / sd(column) for each covariate
+#' coefficient. The sd is weighted by the fit's case weights, with the weights
+#' summing to the denominator, so a weighted data set and the same data with
+#' each row split into pieces whose weights add up to the original get the
+#' same scale, and so the same search. The Hessian is inverted as `H * outer(s, s)` and the inverse
+#' scaled back by `outer(s, s)`, so rcond and the inverse's accuracy do not
+#' depend on the units a covariate is measured in: rescaling a column by a
+#' constant rescales its sd by the same constant. A column with no spread (or
+#' a non-finite sd) keeps 1.
+#'
+#' @param phases Named list of validated `hzr_phase` objects.
+#' @param covariate_counts Named integer vector: covariates per phase.
+#' @param x_list Named list of per-phase design matrices.
+#' @param weights Case weights for the rows of `x_list`, or `NULL` for 1.
+#' @return Numeric vector, one entry per element of the full theta.
+#' @keywords internal
+#' @noRd
+.hzr_theta_parscale <- function(phases, covariate_counts, x_list,
+                                weights = NULL) {
+  wsd <- function(col, w) {
+    if (is.null(w)) w <- rep(1, length(col))
+    m <- sum(w * col) / sum(w)
+    sqrt(sum(w * (col - m)^2) / sum(w))
+  }
+  out <- unlist(lapply(names(phases), function(nm) {
+    np <- .hzr_phase_n_params(phases[[nm]],
+                              n_covariates = covariate_counts[[nm]])
+    k <- covariate_counts[[nm]]
+    s <- rep(1, np)
+    if (k > 0L && !is.null(x_list[[nm]])) {
+      sds <- apply(x_list[[nm]], 2L, wsd, w = weights)
+      ok <- is.finite(sds) & sds > 0
+      s[np - k + seq_len(k)][ok] <- 1 / sds[ok]
+    }
+    s
+  }), use.names = FALSE)
+  out
+}
+
+
 #' Select the phase whose log_mu will be solved by conservation
 #'
 #' Chooses the phase contributing the largest share of total cumulative
@@ -2803,14 +2845,56 @@
     n_starts, length(theta_start_optim), seed = start_seed
   )
 
-  warned_no_numderiv <- FALSE
-  for (start_i in seq_len(n_starts)) {
-    if (start_i == 1L) {
-      theta_try <- theta_start_optim
-    } else {
-      # Deterministic perturbation of the starting values: the same data and
-      # control give the same fit, and the caller's RNG stream is untouched.
-      theta_try <- theta_start_optim + start_offsets[[start_i - 1L]]
+  # Each start is searched twice when a phase has covariates: in the raw
+  # parameters, as before, and in standardised coordinates u = theta / s,
+  # with s 1 for each baseline parameter and 1 / sd(column) for each
+  # covariate coefficient (#416). The better of the two is that start's
+  # result. Nelder-Mead's simplex, BFGS and the nlm() continuation all step a
+  # fixed size in each coordinate, so in the raw parameters a covariate in
+  # large units gets steps far too big, and the fit can stop short of its
+  # maximum with converged = TRUE; in u the path does not depend on the
+  # units. Neither path dominates, because the likelihood has several local
+  # maxima and which one a path reaches depends on the path: standardising
+  # alone moved some fixtures to better maxima and others to worse ones.
+  # Keeping the raw path means no fit ends lower than it did before.
+  # Both paths invert the Hessian in u (hessian_scale), so rcond and the
+  # covariance's accuracy do not depend on the units either: in the raw
+  # parameters the weak-direction check read the distorted correlations as a
+  # ridge on sound baseline parameters, and the restart it triggers rejected
+  # the starts that had reached the maximum.
+  opt_scale <- .hzr_theta_parscale(phases, covariate_counts, x_list, weights)
+  if (any_fixed) opt_scale <- opt_scale[free_idx]
+  standardise <- any(opt_scale != 1)
+
+  # One search from `theta_try`, in the raw parameters (scale NULL) or in u.
+  # Returns the result (or the error) and the warnings it raised, muffled,
+  # so that only the path that is kept speaks.
+  search_once <- function(theta_try, scale) {
+    lf <- logl_fn
+    gf <- gradient_fn
+    hf <- hessian_fn_mp
+    if (!is.null(scale)) {
+      lf <- function(theta, time, status, time_lower, time_upper, x,
+                     weights = NULL, ...) {
+        logl_fn(scale * theta, time, status, time_lower, time_upper, x,
+                weights = weights, ...)
+      }
+      gf <- function(theta, time, status, time_lower, time_upper, x,
+                     weights = NULL, sanitize = TRUE, ...) {
+        scale * gradient_fn(scale * theta, time, status, time_lower,
+                            time_upper, x, weights = weights,
+                            sanitize = sanitize, ...)
+      }
+      hf <- function(theta_u) {
+        H <- hessian_fn_mp(scale * theta_u)
+        if (is.matrix(H)) H * outer(scale, scale) else H
+      }
+      theta_try <- theta_try / scale
+    }
+    raised <- list()
+    keep <- function(w) {
+      raised[[length(raised) + 1L]] <<- w
+      invokeRestart("muffleWarning")
     }
 
     # Nelder-Mead warm-up when shapes are fixed
@@ -2818,7 +2902,7 @@
       # Negative log-likelihood for minimization (matches .hzr_optim_generic)
       nm_objective <- function(theta) {
         if (!all(is.finite(theta))) return(1e10)
-        ll <- -logl_fn(
+        ll <- -lf(
           theta = theta, time = time, status = status,
           time_lower = time_lower, time_upper = time_upper,
           x = x, weights = weights, return_gradient = FALSE
@@ -2827,10 +2911,13 @@
         ll
       }
       nm_result <- tryCatch(
-        stats::optim(
-          par = theta_try, fn = nm_objective,
-          method = "Nelder-Mead",
-          control = list(maxit = 5000L, reltol = 1e-10)
+        withCallingHandlers(
+          stats::optim(
+            par = theta_try, fn = nm_objective,
+            method = "Nelder-Mead",
+            control = list(maxit = 5000L, reltol = 1e-10)
+          ),
+          warning = keep
         ),
         error = function(e) NULL
       )
@@ -2842,8 +2929,8 @@
     result <- tryCatch(
       withCallingHandlers(
         .hzr_optim_generic(
-          logl_fn     = logl_fn,
-          gradient_fn = gradient_fn,
+          logl_fn     = lf,
+          gradient_fn = gf,
           time        = time, status = status,
           time_lower  = time_lower, time_upper = time_upper,
           x           = x,
@@ -2851,7 +2938,12 @@
           weights     = weights,
           control     = control,
           use_bounds  = FALSE,
-          hessian_fn  = hessian_fn_mp,
+          hessian_fn  = hf,
+          # In u the Hessian is already standardised; in the raw parameters
+          # it is inverted in u.
+          hessian_scale = if (is.null(scale)) opt_scale,
+          # SAS's gradient test, and the polish it decides, in theta.
+          coord_scale = scale,
           # Under CoE too: gradient_fn carries the conserved log_mu's
           # chain-rule term, so it is the gradient of the objective (#565).
           gradient_exact = TRUE,
@@ -2860,14 +2952,86 @@
           # infeasible one recorded in `starts` (#486).
           mark_infeasible = FALSE
         ),
-        # The same missing package, once per fit rather than once per start.
-        hzr_no_numderiv = function(w) {
-          if (warned_no_numderiv) invokeRestart("muffleWarning")
-          warned_no_numderiv <<- TRUE
-        }
+        warning = keep
       ),
       error = function(e) e
     )
+    if (!is.null(scale) && !inherits(result, "error")) {
+      # Back to theta. rcond and pd were computed in u either way, and
+      # rel_gradient in theta at the same point.
+      ss <- outer(scale, scale)
+      result$par <- result$par * scale
+      if (is.matrix(result$hessian)) result$hessian <- result$hessian / ss
+      if (is.matrix(result$vcov)) result$vcov <- result$vcov * ss
+    }
+    list(result = result, warnings = raised)
+  }
+  # The log-likelihood at a search's point, or -Inf where it has none: the
+  # same test the start classification below applies, so a clamped penalty
+  # never wins.
+  search_value <- function(result) {
+    if (inherits(result, "error") || !is.finite(result$value)) return(-Inf)
+    ll <- tryCatch(
+      logl_fn(theta = result$par, time = time, status = status,
+              time_lower = time_lower, time_upper = time_upper,
+              x = x, weights = weights, return_gradient = FALSE),
+      error = function(e) NA_real_
+    )
+    if (is.finite(ll)) result$value else -Inf
+  }
+
+  start_coords <- rep(NA_character_, n_starts)
+  lost_message <- rep(NA_character_, n_starts)
+  warned_no_numderiv <- FALSE
+  for (start_i in seq_len(n_starts)) {
+    if (start_i == 1L) {
+      theta_try <- theta_start_optim
+    } else {
+      # Deterministic perturbation of the starting values: the same data and
+      # control give the same fit, and the caller's RNG stream is untouched.
+      # In u the same perturbation is a move per SD of each covariate.
+      theta_try <- theta_start_optim + start_offsets[[start_i - 1L]]
+    }
+
+    run <- search_once(theta_try, NULL)
+    start_coords[start_i] <- "raw"
+    lost <- NULL
+    if (standardise) {
+      offset <- if (start_i == 1L) 0 else start_offsets[[start_i - 1L]]
+      run_u <- search_once(theta_start_optim + offset * opt_scale, opt_scale)
+      # A tie goes to the raw search, the path a fit took before #416. On a
+      # flat ridge the two reach the same log-likelihood to ten figures, and
+      # a strict `>` let rounding pick a point far down the ridge, where the
+      # information block could not be inverted. The tolerance is the limit
+      # layer's for a tie between grid starts.
+      v_r <- search_value(run$result)
+      v_u <- search_value(run_u$result)
+      take_u <- if (is.finite(v_r)) {
+        v_u > v_r + 1e-6 * max(1, abs(v_r))
+      } else {
+        is.finite(v_u)
+      }
+      lost <- if (take_u) run else run_u
+      if (take_u) {
+        run <- run_u
+        start_coords[start_i] <- "standardised"
+      }
+    }
+    # The search not kept still ran. An error there is a defect the kept
+    # search hides, so it is said below, as an errored start is.
+    if (!is.null(lost) && inherits(lost$result, "error")) {
+      lost_message[start_i] <- conditionMessage(lost$result)
+    }
+    result <- run$result
+    # The kept path's warnings, once; the same missing package once per fit
+    # rather than once per start.
+    for (w in run$warnings) {
+      if (inherits(w, "hzr_no_numderiv")) {
+        if (warned_no_numderiv) next
+        warned_no_numderiv <- TRUE
+      }
+      warning(w)
+    }
 
     if (inherits(result, "error")) {
       start_status[start_i]  <- "error"
@@ -2918,6 +3082,9 @@
     objective   = start_value,
     convergence = start_conv,
     best        = seq_len(n_starts) == best_start & !is.na(best_start),
+    # Which search the start's result came from (#416): "raw" or
+    # "standardised".
+    coords      = start_coords,
     message     = start_message,
     stringsAsFactors = FALSE
   )
@@ -2955,6 +3122,20 @@
       " errored and were discarded; the reported fit comes from start ",
       best_start, ". Error(s) raised: ",
       paste(unique(start_message[!is.na(start_message)]), collapse = "; "), ".",
+      call. = FALSE
+    )
+  }
+  # Each start is searched twice (#416), and the search not kept can error
+  # while the kept one does not. The start is then usable, but the error is
+  # still a defect.
+  n_lost <- sum(!is.na(lost_message))
+  if (n_lost > 0L) {
+    warning(
+      "In ", n_lost, " of ", n_starts,
+      if (n_starts == 1L) " optimization start" else " optimization starts",
+      ", one of the start's two searches (raw and standardised) errored ",
+      "and the other's result was kept. Error(s) raised: ",
+      paste(unique(lost_message[!is.na(lost_message)]), collapse = "; "), ".",
       call. = FALSE
     )
   }
@@ -3108,7 +3289,13 @@
         "numDeriv not installed"
       }
       if (is.matrix(H_unc)) {
-        inv_unc <- .hzr_safe_solve(H_unc)
+        # Inverted in the standardised coordinates of the search (#416), so
+        # a covariate's units do not reach rcond or the covariance's accuracy.
+        s_unc <- .hzr_theta_parscale(phases, covariate_counts, x_list,
+                                     weights)[idx_unc]
+        ss_unc <- outer(s_unc, s_unc)
+        inv_unc <- .hzr_safe_solve(H_unc * ss_unc)
+        if (is.matrix(inv_unc$vcov)) inv_unc$vcov <- inv_unc$vcov * ss_unc
         if (is.matrix(inv_unc$vcov)) {
           best_result$vcov  <- .hzr_expand_vcov(
             inv_unc$vcov, idx_unc, base_theta, phases, covariate_counts)

@@ -314,9 +314,11 @@ test_that("hm.death.patient: a blind start reaches SAS's optimum (#729)", {
                   constant = hzr_phase("constant", formula = ~ age_cop + black + i_path)),
     fit = TRUE, control = list(n_starts = 1L, maxit = 2000, conserve = TRUE)))
   expect_equal(fit$fit$objective / ref$loglik, 1, tolerance = 1e-5)
-  # It got there by restarting, on the record (#735: is.list() alone would
-  # also pass a fit the layer kept).
-  expect_limit(fit, "restarted", "weak")
+  # It gets there without the limit layer: the search on rescaled covariates
+  # (#416) reaches it from the blind start. Before #416 the raw search alone
+  # drifted to -2036.66, set off a weak trigger, and a restart recovered.
+  expect_null(fit$fit$limit)
+  expect_identical(fit$fit$starts$coords[fit$fit$starts$best], "standardised")
 })
 
 # ---------------------------------------------------------------------------

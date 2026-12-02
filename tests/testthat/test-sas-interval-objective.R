@@ -390,8 +390,12 @@ sas_obj_data <- function(n = 60, seed = 11) {
   )
 }
 
-sas_obj_phases <- function() {
-  list(early = hzr_phase("cdf", t_half = 1, nu = 1.5, m = 0),
+# `fixed = "shapes"` for a test that refits: these data are exponential, so a
+# free early phase is degenerate (the base fit already holds nu at 0), and an
+# x1 refit's best point has a shape at a limit, which is refused (#416). A
+# test of what a refit forwards needs a refit that returns.
+sas_obj_phases <- function(fixed = NULL) {
+  list(early = hzr_phase("cdf", t_half = 1, nu = 1.5, m = 0, fixed = fixed),
        const = hzr_phase("constant"))
 }
 
@@ -429,9 +433,15 @@ test_that(".hzr_fit_objective() defaults only when nothing was recorded", {
 test_that("a scope refit keeps the base fit's objective", {
   skip_on_cran()
   D <- sas_obj_data()
+  # The shapes are fixed. With them free, this refit is degenerate and its
+  # outcome depends on the platform: on macOS both starts reach a point with
+  # nu at 0, the best at -42.26, and are refused (#416; before it, the
+  # default start returned -67.57 with the early phase vanished, log_mu
+  # -315), while on Linux R-release and R-devel a fit is returned. Neither
+  # is what this test is about.
   f_sas <- suppressWarnings(hazard(Surv(tt, ev) ~ 1, data = D,
                                    dist = "multiphase",
-                                   phases = sas_obj_phases(),
+                                   phases = sas_obj_phases("shapes"),
                                    objective = "sas", fit = TRUE))
   expect_identical(f_sas$spec$objective, "sas")
 
@@ -443,7 +453,8 @@ test_that("a scope refit keeps the base fit's objective", {
 
   f_lik <- suppressWarnings(hazard(Surv(tt, ev) ~ 1, data = D,
                                    dist = "multiphase",
-                                   phases = sas_obj_phases(), fit = TRUE))
+                                   phases = sas_obj_phases("shapes"),
+                                   fit = TRUE))
   out_lik <- suppressWarnings(
     TemporalHazard:::.hzr_refit_with_scope(f_lik, action = "add", var = "x1",
                                            data = D, phase = "early"))
@@ -510,8 +521,8 @@ test_that("a refit refuses a conflicting objective and tolerates a redundant one
   # matching that says nothing about estimands.
   D <- sas_obj_data()
   f <- suppressWarnings(hazard(Surv(tt, ev) ~ 1, data = D, dist = "multiphase",
-                               phases = sas_obj_phases(), objective = "sas",
-                               fit = TRUE))
+                               phases = sas_obj_phases("shapes"),
+                               objective = "sas", fit = TRUE))
   refit <- function(...) {
     TemporalHazard:::.hzr_refit_with_scope(f, action = "add", var = "x1",
                                            data = D, phase = "early", ...)

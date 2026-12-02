@@ -242,8 +242,14 @@ unless the start reached a point where the likelihood is defined, and
 recorded as the optimizer returned it, before any Conservation of Events
 adjustment to the conserved phase's scale), \code{convergence} (the
 \code{\link[stats]{optim}} code, \code{0} for success), whether it was
-the \code{best} and so the reported fit, and the \code{message} of any
-error. A start that stops at \code{maxit} has a finite \code{objective}
+the \code{best} and so the reported fit, the \code{message} of any
+error, and \code{coords}: each start is searched twice when the fit has
+covariates, on the raw parameters and with each covariate coefficient
+measured per standard deviation of its covariate, and \code{coords}
+names the search kept, \code{"raw"} or \code{"standardised"}. The
+standardised search is kept only when it reaches a higher objective by
+more than \code{1e-6} relative; a tie goes to the raw search. A start
+that stops at \code{maxit} has a finite \code{objective}
 and can win the selection, so \code{status} distinguishes it from one
 that converged. Every fit carries \code{weak}, which takes one of three
 values: a list, when the likelihood is near-flat along a parameter

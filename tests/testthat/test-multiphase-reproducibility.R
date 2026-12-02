@@ -320,8 +320,10 @@ test_that("starts records every start and marks the one that won", {
   expect_s3_class(starts, "data.frame")
   expect_identical(nrow(starts), 5L)
   expect_named(starts, c("start", "status", "objective", "convergence",
-                         "best", "message"))
+                         "best", "coords", "message"))
   expect_identical(starts$start, 1:5)
+  # No covariates, so nothing to rescale: only the raw search runs (#416).
+  expect_identical(starts$coords, rep("raw", 5L))
   expect_true(all(starts$convergence == 0L))
 
   # Exactly one winner. Cross-check its objective against the separately

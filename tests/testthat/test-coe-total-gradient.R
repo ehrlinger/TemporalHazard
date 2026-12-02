@@ -20,7 +20,9 @@ skip_on_cran()
 .coe_optimizer_inputs <- function(...) {
   seen <- NULL
   local_mocked_bindings(.hzr_optim_generic = function(...) {
-    seen <<- list(...)
+    # The first call is the raw search. A fit with covariates also runs a
+    # standardised search (#416), whose objective is a rescaling wrapper.
+    if (is.null(seen)) seen <<- list(...)
     stop("captured")
   })
   res <- suppressWarnings(

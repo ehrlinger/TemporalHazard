@@ -63,10 +63,11 @@ test_that("predict() runs at the SET DESIGN covariates, not at zero (#494a)", {
   ))
   sim <- suppressWarnings(render_sim(job, list(AVCS = AVCS)))
   expect_true(sim$ok, info = paste(names(sim$results), sim$results, collapse = " | "))
-  # This fit masks three free variances as non-positive, so the HAZPRED
-  # chunk's limits are withheld, with a warning (#586); its estimates stand.
-  expect_warning(pred <- eval(job$calls$pred, sim$env),
-                 "no variance for an estimated parameter", fixed = TRUE)
+  # Before #416 this fit stopped 3.5 log-likelihood units lower with nu at
+  # its boundary and three variances masked, so the HAZPRED chunk withheld
+  # its limits with a warning (#586). Whether a fit on these synthetic times
+  # has every variance is not what this test is about; the estimates are.
+  pred <- suppressWarnings(eval(job$calls$pred, sim$env))
   got <- pred$fit
   fit <- get("fit", envir = sim$env)
   at_mal1 <- predict(fit, newdata = data.frame(time = c(1, 6, 12), MAL = 1),
