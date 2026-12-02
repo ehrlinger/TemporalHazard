@@ -2560,11 +2560,13 @@
 
   # Interval (2) and left-censored (-1) rows are conserved as C HAZARD
   # conserves ICENSOR rows: each is one weighted event, its cumulative hazard
-  # taken at the upper bound (#750; `.hzr_coe_time()`). For those rows the
-  # identity is not the score equation of a common log_mu shift (that term is
-  # dH e^dH / (e^dH - 1), not 1), so the conserved fit is a constrained fit
-  # a little below the maximum likelihood, as it is in HAZARD. Before #750
-  # such data turned conservation off ("unsupported_censoring").
+  # taken at the upper bound (#750; `.hzr_coe_time()`). Under objective =
+  # "sas" that is the score equation of the interval term (-H(u) + log dH -
+  # log(u - l) moves by 1 - H(u) along a common log_mu shift). Under
+  # "likelihood" it is not (-H(u) + dH e^dH / (e^dH - 1)), so there the
+  # conserved fit is a constrained fit a little below the maximum, as it is
+  # in HAZARD. Before #750 such data turned conservation off
+  # ("unsupported_censoring").
   coe_time <- .hzr_coe_time(time, status, time_upper)
 
   # A caller who passed conserve = TRUE and got a fit with CoE silently not
@@ -3275,7 +3277,10 @@
     # CoE removes the conserved phase's log_mu from the *search* (its score
     # equation IS the CoE constraint), so the optimizer's Hessian leaves that
     # parameter with no variance. But at the optimum the CoE solution is the
-    # unconstrained MLE, so the reported *uncertainty* should be the full-
+    # unconstrained MLE (for exact, right-censored and, under objective =
+    # "sas", interval rows; with interval or left rows under "likelihood" it
+    # is only close to it, #750, and these SEs treat it as the MLE), so the
+    # reported *uncertainty* should be the full-
     # information vcov -- exactly what an all-mu-free (conserve = FALSE) fit
     # gives at the same point. Recompute the vcov from the unconstrained-
     # objective Hessian over the free set with the conserved log_mu restored,

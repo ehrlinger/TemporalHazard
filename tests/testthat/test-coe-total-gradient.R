@@ -136,7 +136,7 @@ test_that("the CoE gradient is the gradient of the CoE objective", {
   ev <- which(d$event == 1)
   iv <- ev[seq(1, length(ev), by = 3)]
   lc <- setdiff(ev[seq(2, length(ev), by = 5)], iv)
-  di$lo <- ifelse(d$event == 1, d$stop, d$stop)
+  di$lo <- d$stop
   di$hi <- ifelse(d$event == 1, d$stop, NA)
   di$lo[iv] <- 0.5 * d$stop[iv]
   di$lo[lc] <- NA

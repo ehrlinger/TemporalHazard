@@ -102,17 +102,21 @@ coe_identity <- function(fit, at = c("upper", "lower")) {
   c(observed = sum(w[d$status != 0]), predicted = pred)
 }
 
-test_that("interval rows are conserved at their upper bound, as HAZARD does (#750)", {
-  skip_on_cran()
-  # Three operative deaths, each interval-censored on (0, 1 day], in data
-  # with a real early phase. (On pure exponential data the early phase
-  # collapses to t_half -> 0, a fit with nothing to conserve.)
+# Data with a real early phase. (On pure exponential data the early phase
+# collapses to t_half -> 0, a fit with nothing to conserve.)
+coe_mixture <- function() {
   set.seed(1)
   n <- 400
   u <- stats::runif(n)
   tt <- ifelse(u < 0.25, stats::rexp(n, 6), stats::rexp(n, 0.08))
   cz <- stats::runif(n, 1, 12)
-  d <- data.frame(t = pmin(tt, cz) + 0.002, e = as.integer(tt <= cz))
+  data.frame(t = pmin(tt, cz) + 0.002, e = as.integer(tt <= cz))
+}
+
+test_that("interval rows are conserved at their upper bound, as HAZARD does (#750)", {
+  skip_on_cran()
+  # Three operative deaths, each interval-censored on (0, 1 day].
+  d <- coe_mixture()
   d$t[1:3] <- 0
   d$e[1:3] <- 1
   day <- 1 / 365.2425
@@ -130,11 +134,40 @@ test_that("interval rows are conserved at their upper bound, as HAZARD does (#75
 
   id <- coe_identity(fit)
   # Every death is counted, the three interval rows among them.
-  expect_identical(unname(id[["observed"]]), sum(d$e))
+  expect_equal(unname(id[["observed"]]), sum(d$e))
   expect_identical(unname(id[["observed"]]), sum(fit$data$status == 1) + 3)
   expect_equal(id[["predicted"]], id[["observed"]], tolerance = 1e-8)
   # Evaluated at the lower bound instead, the identity does not hold: the
   # check above can tell the two apart.
+  low <- coe_identity(fit, at = "lower")
+  expect_gt(abs(low[["predicted"]] - low[["observed"]]), 1e-3)
+})
+
+test_that("left-censored rows are conserved at their upper bound (#750)", {
+  skip_on_cran()
+  # The vector interface, where a left-censored row's `time` need not be its
+  # upper bound: every fifth event becomes left-censored at twice its time.
+  d <- coe_mixture()
+  left <- which(d$e == 1)[c(TRUE, FALSE, FALSE, FALSE, FALSE)]
+  status <- d$e
+  status[left] <- -1
+  upper <- d$t
+  upper[left] <- 2 * d$t[left]
+  fit <- suppressWarnings(hazard(
+    time = d$t, status = status, time_lower = ifelse(status == -1, 0, d$t),
+    time_upper = upper, dist = "multiphase",
+    phases = list(early = hzr_phase("cdf", t_half = 0.5, nu = 1, m = 1),
+                  const = hzr_phase("constant")),
+    fit = TRUE, control = list(conserve = TRUE, n_starts = 1)
+  ))
+  expect_gt(sum(fit$data$status == -1), 10)
+  # The premise: these rows' time is not their upper bound.
+  expect_true(all(fit$data$time_upper[fit$data$status == -1] >
+                    fit$data$time[fit$data$status == -1]))
+  expect_true(fit$spec$control$conserve_applied)
+  id <- coe_identity(fit)
+  expect_equal(unname(id[["observed"]]), sum(d$e))
+  expect_equal(id[["predicted"]], id[["observed"]], tolerance = 1e-8)
   low <- coe_identity(fit, at = "lower")
   expect_gt(abs(low[["predicted"]] - low[["observed"]]), 1e-3)
 })

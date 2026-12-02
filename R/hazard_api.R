@@ -645,10 +645,14 @@ NULL
 #' - `conserve`: Apply Conservation of Events (**`dist = "multiphase"` only**;
 #'   default `TRUE`). An interval- or left-censored row counts as one event,
 #'   with its cumulative hazard taken at the interval's upper bound, as SAS/C
-#'   HAZARD counts an `ICENSOR` row. For such rows that identity is not the
-#'   likelihood's score equation, so with them the conserved fit is a
-#'   constrained one, with a log-likelihood a little below that of
-#'   `conserve = FALSE`; for exact and right-censored rows the two fits agree.
+#'   HAZARD counts an `ICENSOR` row. Under `objective = "sas"` that is the
+#'   score equation of the interval term, as it is for exact and
+#'   right-censored rows. Under the default `objective = "likelihood"` it is
+#'   not: an interval's score along a common scale shift is not one event.
+#'   There the conserved fit is a constrained fit, as HAZARD's is, its
+#'   maximum a little below the likelihood's, by an amount that grows with
+#'   the width of the intervals, and its standard errors are computed as if
+#'   it were the unconstrained maximum.
 #'   CoE is **automatically disabled** when the model has fewer than two
 #'   phases. On a fitted multiphase object the outcome is recorded next to the
 #'   request, both fields living under `fit$spec$control`:

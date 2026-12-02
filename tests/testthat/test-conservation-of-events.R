@@ -204,17 +204,13 @@ test_that("CoE and non-CoE find the same optimum on right-censored data", {
 })
 
 # ===========================================================================
-# CoE with interval-censored data auto-disables cleanly
+# CoE with interval-censored data only
 # ===========================================================================
 
-test_that("CoE auto-disables (no error) when any observation is interval-censored", {
-  # Per likelihood-multiphase.R the CoE guard is:
-  #   coe_supported_data <- all(status %in% c(0, 1))
-  # Interval-censored data (status == 2) therefore falls through to the
-  # full-dimensional optimizer.  This test asserts the fit runs to a
-  # finite log-likelihood.  It does not claim the Turner conservation
-  # property holds for interval data -- that extension is tracked as
-  # part of Phase 4e.
+test_that("CoE applies (no error) when every observation is interval-censored", {
+  # Before #750 any interval row turned CoE off. Each interval row now counts
+  # as one event, its cumulative hazard taken at the upper bound, so data
+  # with no exact event at all still have events to conserve.
   skip_on_cran()
   set.seed(13)
   n <- 30
@@ -234,6 +230,8 @@ test_that("CoE auto-disables (no error) when any observation is interval-censore
     fit = TRUE,
     control = list(n_starts = 2, maxit = 300)
   )
+  expect_true(all(fit$data$status == 2))
+  expect_true(fit$spec$control$conserve_applied)
   expect_true(is.finite(fit$fit$objective))
 })
 
