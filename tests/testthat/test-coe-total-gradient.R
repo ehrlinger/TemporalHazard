@@ -129,6 +129,23 @@ test_that("the CoE gradient is the gradient of the CoE objective", {
   expect_true(any(inp$time_lower > 0) && !all(inp$weights == 1))
   .expect_coe_gradient(inp, "weights and truncation")
 
+  # Interval- and left-censored rows (#750): conserved at the upper bound, so
+  # the correction term is the score of those rows read as right-censored
+  # there. Every third event becomes an interval, every fifth left-censored.
+  di <- d
+  ev <- which(d$event == 1)
+  iv <- ev[seq(1, length(ev), by = 3)]
+  lc <- setdiff(ev[seq(2, length(ev), by = 5)], iv)
+  di$lo <- ifelse(d$event == 1, d$stop, d$stop)
+  di$hi <- ifelse(d$event == 1, d$stop, NA)
+  di$lo[iv] <- 0.5 * d$stop[iv]
+  di$lo[lc] <- NA
+  inp <- .coe_optimizer_inputs(survival::Surv(lo, hi, type = "interval2") ~ 1,
+                               data = di, phases = fixed, weights = w,
+                               control = list(n_starts = 1))
+  expect_true(any(inp$status == 2) && any(inp$status == -1))
+  .expect_coe_gradient(inp, "interval and left censoring")
+
   # A derived shape, whose score is folded into its sources' afterwards.
   tied <- list(
     early = hzr_phase("cdf", t_half = 0.3, nu = 1, m = 1, fixed = "shapes",

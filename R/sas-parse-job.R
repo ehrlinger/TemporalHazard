@@ -66,7 +66,7 @@
 #' interval, so a row recording two events (`EVENT = 2`) mapped straight onto
 #' `status` becomes *interval-censored* (a different likelihood branch, not
 #' an under-count), and `EVENT = 3` lands outside the coding altogether,
-#' which also disables Conservation of Events (`coe_supported_data`).
+#' which [hazard()] refuses.
 #' `readc1.c` accepts any `C1 >= 0` and keeps a fractional count (`notintg`
 #' only raises a report flag), so `> 0` is the right test and a fractional
 #' count carries through as a fractional weight. A *negative* count SAS

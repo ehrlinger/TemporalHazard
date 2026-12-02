@@ -441,6 +441,28 @@
 }
 
 
+#' Times at which Conservation of Events evaluates each row
+#'
+#' C HAZARD (`setcoe_obs_loop.c`) counts an interval-censored row (`C3`) as
+#' one weighted event and sums its cumulative hazard at the interval's upper
+#' bound `TIME`; the lower bound `CTIME` does not enter the sum. On both
+#' interfaces this package keeps that upper bound in `time_upper` for status
+#' -1 and 2 rows, while `time` holds the lower bound. Exact and
+#' right-censored rows are evaluated at `time` (#750).
+#'
+#' @param time Numeric vector of follow-up times.
+#' @param status Numeric event indicator.
+#' @param time_upper Optional numeric vector, or `NULL`.
+#' @return A numeric vector the length of `time`.
+#' @noRd
+.hzr_coe_time <- function(time, status, time_upper) {
+  if (is.null(time_upper)) return(time)
+  bounded <- status %in% c(-1, 2)
+  time[bounded] <- time_upper[bounded]
+  time
+}
+
+
 #' Is a phase's time scale inside exp()'s range?
 #'
 #' `t_half` and `tau` are carried as `log_t_half` and `log_tau`, and an
@@ -2536,9 +2558,14 @@
   total_events <- NULL
   log_mu_positions <- .hzr_log_mu_positions(phases, covariate_counts)
 
-  # CoE is only valid for right-censored + exact-event data.  Interval and
-  # left censoring require a different event-counting formulation.
-  coe_supported_data <- all(status %in% c(0, 1))
+  # Interval (2) and left-censored (-1) rows are conserved as C HAZARD
+  # conserves ICENSOR rows: each is one weighted event, its cumulative hazard
+  # taken at the upper bound (#750; `.hzr_coe_time()`). For those rows the
+  # identity is not the score equation of a common log_mu shift (that term is
+  # dH e^dH / (e^dH - 1), not 1), so the conserved fit is a constrained fit
+  # a little below the maximum likelihood, as it is in HAZARD. Before #750
+  # such data turned conservation off ("unsupported_censoring").
+  coe_time <- .hzr_coe_time(time, status, time_upper)
 
   # A caller who passed conserve = TRUE and got a fit with CoE silently not
   # applied had no way to tell: the requested state was on the object and the
@@ -2550,27 +2577,25 @@
   # "you turned it off" for a user who did the opposite.
   coe_reason <- if (!use_conserve) {
     "not_requested"
-  } else if (!coe_supported_data) {
-    "unsupported_censoring"
   } else if (length(phases) < 2L) {
     "single_phase"
   } else {
     NA_character_
   }
 
-  if (use_conserve && coe_supported_data && length(phases) >= 2L) {
-    total_events <- sum(weights[status == 1])
+  if (use_conserve && length(phases) >= 2L) {
+    total_events <- sum(weights[status != 0])
     if (total_events > 0) {
       # Initial CoE scaling: adjust all log_mu proportionally (weighted sums
       # so the scaling is consistent with total_events).
       decomp_init <- .hzr_multiphase_cumhaz(
-        time, theta_start, phases, covariate_counts, x_list,
+        coe_time, theta_start, phases, covariate_counts, x_list,
         per_phase = TRUE
       )
       # Entry-time scale under left truncation: conserve H(stop) - H(start),
       # with the entry rule of `.hzr_multiphase_entry()`.
       init_total <- decomp_init$total
-      init_entry <- .hzr_multiphase_entry(time, status, time_lower)
+      init_entry <- .hzr_multiphase_entry(coe_time, status, time_lower)
       if (!is.null(init_entry)) {
         decomp_init_start <- .hzr_multiphase_cumhaz(
           init_entry, theta_start, phases, covariate_counts, x_list,
@@ -2591,7 +2616,7 @@
 
       # Select fixmu phase (largest weighted cumhaz contributor after scaling)
       fixmu_phase <- .hzr_select_fixmu_phase(
-        theta_start, time, status, phases, covariate_counts, x_list,
+        theta_start, coe_time, status, phases, covariate_counts, x_list,
         weights = weights, time_lower = time_lower
       )
       fixmu_pos <- log_mu_positions[[fixmu_phase]]
@@ -2599,7 +2624,7 @@
       # Apply precise CoE adjustment to the fixmu phase
       theta_start <- .hzr_conserve_events(
         theta_start, fixmu_phase, fixmu_pos,
-        time, status, phases, covariate_counts, x_list, total_events,
+        coe_time, status, phases, covariate_counts, x_list, total_events,
         weights = weights, time_lower = time_lower
       )
 
@@ -2609,7 +2634,8 @@
                           time_upper, x, weights = NULL, ...) {
         theta <- .hzr_conserve_events(
           theta, fixmu_phase, fixmu_pos,
-          time, status, phases, covariate_counts, x_list, total_events,
+          .hzr_coe_time(time, status, time_upper), status, phases,
+          covariate_counts, x_list, total_events,
           weights = weights, time_lower = time_lower
         )
         logl_fn_pre_coe(theta, time, status, time_lower,
@@ -2629,9 +2655,10 @@
       gradient_fn <- function(theta, time, status, time_lower,
                               time_upper, x, weights = NULL,
                               sanitize = TRUE, ...) {
+        coe_t <- .hzr_coe_time(time, status, time_upper)
         coe <- .hzr_conserve_events(
           theta, fixmu_phase, fixmu_pos,
-          time, status, phases, covariate_counts, x_list, total_events,
+          coe_t, status, phases, covariate_counts, x_list, total_events,
           weights = weights, time_lower = time_lower, details = TRUE
         )
         # One cache for the two calls below, which share theta (#631).
@@ -2642,7 +2669,17 @@
         # Where there was nothing to solve, c stayed where it was and does
         # not move with phi: the partial score is the whole gradient.
         if (!coe$solved) return(g)
-        g_s <- gradient_fn_pre_coe(coe$theta, time, 0 * status, time_lower,
+        # S sums H at each row's CoE time (an interval or left-censored row
+        # at its upper bound, with no entry), so its derivatives are the
+        # score of those rows read as right-censored there (#750). Without
+        # such rows coe_t and lower_s are time and time_lower unchanged, and
+        # the cache is shared.
+        lower_s <- time_lower
+        bounded <- status %in% c(-1, 2)
+        if (!is.null(lower_s) && any(bounded)) {
+          lower_s[bounded] <- coe_t[bounded]
+        }
+        g_s <- gradient_fn_pre_coe(coe$theta, coe_t, 0 * status, lower_s,
                                    time_upper, x, weights = weights,
                                    sanitize = sanitize, phase_cache = cache, ...)
         g - g[fixmu_pos] * g_s / g_s[fixmu_pos]
@@ -3155,7 +3192,7 @@
     if (use_conserve && !is.null(fixmu_pos)) {
       best_result$par <- .hzr_conserve_events(
         best_result$par, fixmu_phase, fixmu_pos,
-        time, status, phases, covariate_counts, x_list, total_events,
+        coe_time, status, phases, covariate_counts, x_list, total_events,
         weights = weights, time_lower = time_lower
       )
       # The objective must describe the parameters returned (#362). The
@@ -3198,9 +3235,9 @@
           },
           fixmu_phase = fixmu_phase, fixmu_pos = fixmu_pos,
           log_mu_positions = log_mu_positions, phases = phases,
-          covariate_counts = covariate_counts, x_list = x_list, time = time,
-          status = status, time_lower = time_lower, weights = weights,
-          total_events = total_events
+          covariate_counts = covariate_counts, x_list = x_list,
+          time = coe_time, status = status, time_lower = time_lower,
+          weights = weights, total_events = total_events
         )
         if (!is.null(coe_boundary)) {
           held$records <- c(held$records, list(coe_boundary))

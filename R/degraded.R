@@ -30,6 +30,8 @@
 # spec$control$conserve_disabled_reason.
 .hzr_coe_causes <- c(
   not_requested         = "not requested (conserve = FALSE)",
+  # Written only by versions before #750, which did not conserve interval-
+  # or left-censored rows; kept so their saved fits still print.
   unsupported_censoring = "status outside {0, 1} (left or interval censoring)",
   single_phase          = "fewer than two phases",
   no_events             = "no events",
