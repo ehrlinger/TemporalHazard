@@ -222,6 +222,21 @@ grid but never stops: when no start does better, the original fit is kept
 and the record says so. `print(fit)` always shows a
 `Limit check:` line, so a clean fit says so too.
 
+The value you fix a shape at follows the step of the analysis, the same
+convention the SAS jobs follow by their prefix. An `hz` job explores
+which shape to fit, so it fixes shapes at canonical values: `FIXNU` and
+`FIXM` at -1, 0 or 1, and `FIXETA` at 1. Not every pair of `NU` and `M`
+has a decomposition: `NU` = 0 needs `M` < 0, and the two cannot both be
+negative, so three of the nine pairs stop with an error from
+`hzr_decompos()`. An `hm` or `bs` job holds the
+chosen shapes at their estimates from that exploration, such as
+`NU=1.438631` with `FIXNU`, and tests covariates and their transforms with
+the shapes held. In R the two steps are the same call with different
+values: `hzr_phase("cdf", nu = 1, fixed = "nu")` while exploring, and
+`hzr_phase("cdf", nu = 1.438631, fixed = "nu")` once the shape is chosen.
+`hzr_phase()` checks only that the names in `fixed` are shape parameters;
+it cannot tell which step a fit belongs to, so it never checks the values.
+
 ---
 
 ### `EARLY` and `CONSTANT` covariate blocks
