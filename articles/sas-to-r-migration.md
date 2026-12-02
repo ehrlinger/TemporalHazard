@@ -240,6 +240,24 @@ but never stops: when no start does better, the original fit is kept and
 the record says so. `print(fit)` always shows a `Limit check:` line, so
 a clean fit says so too.
 
+The value you fix a shape at follows the step of the analysis, the same
+convention the SAS jobs follow by their prefix. An `hz` job explores
+which shape to fit, so it fixes shapes at canonical values: `FIXNU` and
+`FIXM` at -1, 0 or 1, and `FIXETA` at 1. Not every pair of `NU` and `M`
+has a decomposition: `NU` = 0 needs `M` \< 0, and the two cannot both be
+negative, so three of the nine pairs stop with an error from
+[`hzr_decompos()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_decompos.md).
+An `hm` or `bs` job holds the chosen shapes at their estimates from that
+exploration, such as `NU=1.438631` with `FIXNU`, and tests covariates
+and their transforms with the shapes held. In R the two steps are the
+same call with different values:
+`hzr_phase("cdf", nu = 1, fixed = "nu")` while exploring, and
+`hzr_phase("cdf", nu = 1.438631, fixed = "nu")` once the shape is
+chosen.
+[`hzr_phase()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_phase.md)
+checks only that the names in `fixed` are shape parameters; it cannot
+tell which step a fit belongs to, so it never checks the values.
+
 ------------------------------------------------------------------------
 
 ### `EARLY` and `CONSTANT` covariate blocks
@@ -621,16 +639,16 @@ summary(fit)
 #> 
 #>   Phase: early (cdf)
 #>                   estimate    std_error    z_stat      p_value
-#>   log_mu     -1.0485881450 7.526911e-01 -1.393119 1.635839e-01
-#>   log_t_half -1.6580550649 3.631461e-01 -4.565807 4.975769e-06
-#>   nu          1.4374184600 1.770557e-01  8.118456 4.721531e-16
+#>   log_mu     -1.0485881447 7.526911e-01 -1.393119 1.635839e-01
+#>   log_t_half -1.6580550649 3.631462e-01 -4.565807 4.975776e-06
+#>   nu          1.4374184601 1.770557e-01  8.118456 4.721534e-16
 #>   m           1.0000000000           NA        NA           NA
-#>   age        -0.0320556327 9.380715e-03 -3.417184 6.327242e-04
-#>   com_iv      1.3365656292 4.173308e-01  3.202652 1.361682e-03
-#>   mal         0.6872365046 2.671637e-01  2.572343 1.010128e-02
+#>   age        -0.0320556326 9.380715e-03 -3.417184 6.327242e-04
+#>   com_iv      1.3365656290 4.173308e-01  3.202652 1.361682e-03
+#>   mal         0.6872365047 2.671637e-01  2.572343 1.010128e-02
 #>   opmos      -0.0196328991 4.367559e-03 -4.495165 6.951605e-06
 #>   op_age      0.0002086547 5.904499e-05  3.533825 4.095918e-04
-#>   status      0.5169837706 1.571562e-01  3.289618 1.003235e-03
+#>   status      0.5169837703 1.571562e-01  3.289618 1.003235e-03
 #> 
 #>   Phase: constant (constant)
 #>              estimate std_error    z_stat      p_value

@@ -104,9 +104,17 @@ print(x, ...)
   `hzr_fixed_theta_conflict`). With `alpha` fixed at 1, `tau` is folded
   into `mu` and only the product `gamma * eta` is a parameter, so a
   `theta` agrees when its product does: a fixed `tau` in it is not
-  compared. Ignored for `"constant"` phases. This mirrors the SAS/C
-  HAZARD workflow where shapes are typically fixed and only scale
-  parameters are estimated.
+  compared. Ignored for `"constant"` phases. The value to fix a shape at
+  depends on the step of the analysis, as in the SAS/C HAZARD workflow.
+  While choosing the shape of a phase, fix it at a canonical value: `nu`
+  and `m` at -1, 0 or 1, and `eta` at 1. Not every pair has a
+  decomposition: `nu = 0` needs `m < 0`, and `nu` and `m` cannot both be
+  negative (see
+  [`hzr_decompos()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_decompos.md)).
+  Once the shape is chosen, hold each shape at its estimate from that
+  fit and test the covariates and their transforms with the shapes held.
+  Only the names in `fixed` are checked, not the values, because the
+  right value depends on which step a fit belongs to.
 
 - constraint:
 

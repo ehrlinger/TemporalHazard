@@ -457,6 +457,7 @@
 <p><strong>Note:</strong> <code>theta</code> takes the <code>PARMS</code> values on the scale the optimizer works on, which is not always the scale SAS prints. <code>MUE</code>, <code>MUC</code> and <code>THALF</code> go in as logs; <code>NU</code> and <code>M</code> go in as written. A fixed parameter is declared on the phase that owns it, so <code>FIXM</code> is <code>fixed = "m"</code> inside the early <code><a href="../reference/hzr_phase.html">hzr_phase()</a></code>. <code><a href="../reference/hazard.html">hazard()</a></code> does not read a <code>control$fix</code> entry: a fix written there leaves <code>M</code> free, and <code><a href="../reference/hazard.html">hazard()</a></code> warns that it never reads <code>control$fix</code>.</p>
 </blockquote>
 <p>The fix keywords also carry the other half of the SAS workflow. HAZARD never checks whether a shape parameter has run to a limit, a <code>THALF</code> below the first observed time or a <code>NU</code> heading to 0 as the early phase collapses into a step. You spot that in the listing, then pin the parameter with <code>FIXNU</code> or <code>FIXTHALF</code> and refit. <code><a href="../reference/hazard.html">hazard()</a></code> does the spotting for you. When a multiphase fit lands on a limit, it refits from a fixed grid of starts and returns the best start that stays clear of every limit, with a warning of class <code>hzr_limit_restarted</code>. When no start does, or a fit at the limit still beats every clean one, it stops with an error of class <code>hzr_limit_refusal</code> that names the parameter, and you make the <code>FIXNU</code> decision yourself: <code>hzr_phase(..., nu = &lt;value&gt;, fixed = "nu")</code> is <code>FIXNU</code>, and <code>fixed = "t_half"</code> is <code>FIXTHALF</code>. A softer sign, a shape that is only weakly identified or a fit with no standard errors, tries the same grid but never stops: when no start does better, the original fit is kept and the record says so. <code>print(fit)</code> always shows a <code>Limit check:</code> line, so a clean fit says so too.</p>
+<p>The value you fix a shape at follows the step of the analysis, the same convention the SAS jobs follow by their prefix. An <code>hz</code> job explores which shape to fit, so it fixes shapes at canonical values: <code>FIXNU</code> and <code>FIXM</code> at -1, 0 or 1, and <code>FIXETA</code> at 1. Not every pair of <code>NU</code> and <code>M</code> has a decomposition: <code>NU</code> = 0 needs <code>M</code> &lt; 0, and the two cannot both be negative, so three of the nine pairs stop with an error from <code><a href="../reference/hzr_decompos.html">hzr_decompos()</a></code>. An <code>hm</code> or <code>bs</code> job holds the chosen shapes at their estimates from that exploration, such as <code>NU=1.438631</code> with <code>FIXNU</code>, and tests covariates and their transforms with the shapes held. In R the two steps are the same call with different values: <code>hzr_phase("cdf", nu = 1, fixed = "nu")</code> while exploring, and <code>hzr_phase("cdf", nu = 1.438631, fixed = "nu")</code> once the shape is chosen. <code><a href="../reference/hzr_phase.html">hzr_phase()</a></code> checks only that the names in <code>fixed</code> are shape parameters; it cannot tell which step a fit belongs to, so it never checks the values.</p>
 <hr></section><section class="level3"><h3 id="early-and-constant-covariate-blocks">
 <code>EARLY</code> and <code>CONSTANT</code> covariate blocks<a class="anchor" aria-label="anchor" href="#early-and-constant-covariate-blocks"></a>
 </h3>
@@ -791,16 +792,16 @@ PROC HAZARD DATA=AVCS P CONSERVE OUTHAZ=OUTEST CONDITION=14 QUASI;
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   Phase: early (cdf)</span></span>
 <span><span class="co">#&gt;                   estimate    std_error    z_stat      p_value</span></span>
-<span><span class="co">#&gt;   log_mu     -1.0485881450 7.526911e-01 -1.393119 1.635839e-01</span></span>
-<span><span class="co">#&gt;   log_t_half -1.6580550649 3.631461e-01 -4.565807 4.975769e-06</span></span>
-<span><span class="co">#&gt;   nu          1.4374184600 1.770557e-01  8.118456 4.721531e-16</span></span>
+<span><span class="co">#&gt;   log_mu     -1.0485881447 7.526911e-01 -1.393119 1.635839e-01</span></span>
+<span><span class="co">#&gt;   log_t_half -1.6580550649 3.631462e-01 -4.565807 4.975776e-06</span></span>
+<span><span class="co">#&gt;   nu          1.4374184601 1.770557e-01  8.118456 4.721534e-16</span></span>
 <span><span class="co">#&gt;   m           1.0000000000           NA        NA           NA</span></span>
-<span><span class="co">#&gt;   age        -0.0320556327 9.380715e-03 -3.417184 6.327242e-04</span></span>
-<span><span class="co">#&gt;   com_iv      1.3365656292 4.173308e-01  3.202652 1.361682e-03</span></span>
-<span><span class="co">#&gt;   mal         0.6872365046 2.671637e-01  2.572343 1.010128e-02</span></span>
+<span><span class="co">#&gt;   age        -0.0320556326 9.380715e-03 -3.417184 6.327242e-04</span></span>
+<span><span class="co">#&gt;   com_iv      1.3365656290 4.173308e-01  3.202652 1.361682e-03</span></span>
+<span><span class="co">#&gt;   mal         0.6872365047 2.671637e-01  2.572343 1.010128e-02</span></span>
 <span><span class="co">#&gt;   opmos      -0.0196328991 4.367559e-03 -4.495165 6.951605e-06</span></span>
 <span><span class="co">#&gt;   op_age      0.0002086547 5.904499e-05  3.533825 4.095918e-04</span></span>
-<span><span class="co">#&gt;   status      0.5169837706 1.571562e-01  3.289618 1.003235e-03</span></span>
+<span><span class="co">#&gt;   status      0.5169837703 1.571562e-01  3.289618 1.003235e-03</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   Phase: constant (constant)</span></span>
 <span><span class="co">#&gt;              estimate std_error    z_stat      p_value</span></span>

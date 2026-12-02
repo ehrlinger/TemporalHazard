@@ -163,8 +163,15 @@ contradicts it stops the fit (class <code>hzr_fixed_theta_conflict</code>).  Wit
 <code>alpha</code> fixed at 1, <code>tau</code> is folded into <code>mu</code> and only the product
 <code>gamma * eta</code> is a parameter, so a <code>theta</code> agrees when its product does:
 a fixed <code>tau</code> in it is not compared.  Ignored for <code>"constant"</code> phases.
-This mirrors the SAS/C HAZARD workflow where shapes are typically fixed
-and only scale parameters are estimated.</p></dd>
+The value to fix a shape at depends on the step of the analysis, as in
+the SAS/C HAZARD workflow.  While choosing the shape of a phase, fix it
+at a canonical value: <code>nu</code> and <code>m</code> at -1, 0 or 1, and <code>eta</code> at 1.  Not
+every pair has a decomposition: <code>nu = 0</code> needs <code>m &lt; 0</code>, and <code>nu</code> and <code>m</code>
+cannot both be negative (see <code><a href="hzr_decompos.html">hzr_decompos()</a></code>).  Once
+the shape is chosen, hold each shape at its estimate from that fit and
+test the covariates and their transforms with the shapes held.  Only the
+names in <code>fixed</code> are checked, not the values, because the right value
+depends on which step a fit belongs to.</p></dd>
 
 
 <dt id="arg-constraint">constraint<a class="anchor" aria-label="anchor" href="#arg-constraint"></a></dt>
