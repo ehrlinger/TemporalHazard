@@ -162,8 +162,13 @@
 #'   `alpha` fixed at 1, `tau` is folded into `mu` and only the product
 #'   `gamma * eta` is a parameter, so a `theta` agrees when its product does:
 #'   a fixed `tau` in it is not compared.  Ignored for `"constant"` phases.
-#'   This mirrors the SAS/C HAZARD workflow where shapes are typically fixed
-#'   and only scale parameters are estimated.
+#'   The value to fix a shape at depends on the step of the analysis, as in
+#'   the SAS/C HAZARD workflow.  While choosing the shape of a phase, fix it
+#'   at a canonical value: `nu` and `m` at -1, 0 or 1, and `eta` at 1.  Once
+#'   the shape is chosen, hold each shape at its estimate from that fit and
+#'   test the covariates and their transforms with the shapes held.  Only the
+#'   names in `fixed` are checked, not the values, because the right value
+#'   depends on which step a fit belongs to.
 #' @param constraint For `"g3"` phases, a rule that *derives* one shape from
 #'   the others rather than estimating it:
 #'   \describe{

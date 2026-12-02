@@ -73,8 +73,13 @@ contradicts it stops the fit (class \code{hzr_fixed_theta_conflict}).  With
 \code{alpha} fixed at 1, \code{tau} is folded into \code{mu} and only the product
 \code{gamma * eta} is a parameter, so a \code{theta} agrees when its product does:
 a fixed \code{tau} in it is not compared.  Ignored for \code{"constant"} phases.
-This mirrors the SAS/C HAZARD workflow where shapes are typically fixed
-and only scale parameters are estimated.}
+The value to fix a shape at depends on the step of the analysis, as in
+the SAS/C HAZARD workflow.  While choosing the shape of a phase, fix it
+at a canonical value: \code{nu} and \code{m} at -1, 0 or 1, and \code{eta} at 1.  Once
+the shape is chosen, hold each shape at its estimate from that fit and
+test the covariates and their transforms with the shapes held.  Only the
+names in \code{fixed} are checked, not the values, because the right value
+depends on which step a fit belongs to.}
 
 \item{constraint}{For \code{"g3"} phases, a rule that \emph{derives} one shape from
 the others rather than estimating it:

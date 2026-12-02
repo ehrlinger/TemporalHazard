@@ -651,7 +651,14 @@
     ". The drifted estimate is not returned. Fix the parameter at a value ",
     "you choose, as SAS's FIX", toupper(gsub("_", "", first$parameter)), " does: ",
     "hzr_phase(..., ", first$parameter, " = <value>, fixed = \"",
-    first$parameter, "\"), or supply other starting values (`theta`).")
+    first$parameter, "\"), or supply other starting values (`theta`).",
+    # The canonical values tried while choosing a shape (#749); t_half and
+    # the other G3 shapes have none.
+    switch(first$parameter,
+      nu = , m = paste0(" While choosing the shape, try ", first$parameter,
+                        " = -1, 0 or 1."),
+      eta = " While choosing the shape, try eta = 1.",
+      ""))
   structure(
     class = c("hzr_limit_refusal", "error", "condition"),
     list(message = msg, call = NULL, phase = first$phase,
