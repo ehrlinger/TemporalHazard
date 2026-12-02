@@ -221,6 +221,37 @@
 #'   \describe{
 #'     \item{\code{steps}}{Data frame with one row per accepted /
 #'       frozen action; see Details.}
+#'     \item{\code{step_tables}}{The two tables SAS `PROC HAZARD` prints at
+#'       each step of a selection. A list with one element per model the run
+#'       passed through, named by step number: `"0"` for the base model, then
+#'       one per row of `steps`. Each element holds `step`, `action`
+#'       (`"base"`, `"enter"`, `"drop"` or `"frozen"`), `variable` and `phase`
+#'       (`NA` for the base), and two data frames.
+#'       `in_model` is "Summary of Variables in the Model": the model's
+#'       estimated parameters, with `phase`, `parameter`, `estimate`,
+#'       `std_error`, `z_stat` and `p_value`; parameters held fixed are left
+#'       out. Its standard errors come from the full covariance matrix, where
+#'       SAS's selection steps ignore the shape parameters' covariances, so
+#'       the two differ when a shape is estimated.
+#'       `not_in_model` is "Summary of Variables not in the Model": every
+#'       candidate the next forward step scored against this model, one row
+#'       per phase and candidate, as [hzr_score_candidates()] returns them,
+#'       with `phase`, `variable`, `estimate`, `std_error`, `z_stat`,
+#'       `p_value`, `stat`, `stat_type`, `df`, `delta_aic` and `reason`.
+#'       Under `criterion = "score"` the statistics are the score test's
+#'       one-step estimates, except on rows with `fallback = TRUE`, which the
+#'       score could not evaluate and which carry the refit's Wald estimate
+#'       and z instead. Under `"wald"` and `"aic"` every row carries its
+#'       refit's Wald estimate. A row that could not be tested keeps its place
+#'       with `NA` statistics and a `reason`, and a step with no candidate
+#'       left gives a zero-row table. `not_in_model` is `NULL` where no
+#'       forward step was scored against that model: under
+#'       `direction = "both"`, a model the same iteration's backward step
+#'       replaced; a model a freeze then relabelled, whose table is the
+#'       freeze's; the final model of a run that stopped on `max_steps`; and
+#'       every model of a backward run. SAS's "Moves
+#'       Remaining" column is not reproduced. At about 400 candidate rows a
+#'       step, each element is some 50 kB.}
 #'     \item{\code{scope}}{Record of the candidate scope, plus
 #'       `force_in`, `force_out`, and the frozen set.  Four fields answer
 #'       four different questions about the pins, and none substitutes for
@@ -469,45 +500,7 @@ hzr_stepwise <- function(fit,
     stop("`data` must be a data frame (typically the frame used for the base fit).",
          call. = FALSE)
   }
-  # hazard() drops rows at time 0 before fitting (#374). The data frame a
-  # caller passes here is usually the one given to hazard(), so it still has
-  # them; drop the same rows, by position, only when it provably IS that
-  # frame: the rows left must equal the fit's stored frame AND the rows
-  # dropped must equal the ones it dropped. Any other frame is left alone,
-  # and the alignment checks downstream report it. Only the fit's own
-  # columns are compared, and all must be present: a candidate derived after
-  # the fit is an extra column, not a different frame (#487).
-  dropped <- fit$data$dropped_time_zero_rows
-  # By position, since a column named "" cannot be selected by name (#470).
-  kept_cols <- match(names(fit$data$frame), names(data))
-  if (length(dropped) && is.data.frame(fit$data$frame) &&
-      is.data.frame(fit$data$dropped_time_zero_frame) &&
-      !anyNA(kept_cols) &&
-      nrow(data) == length(fit$data$time) + length(dropped)) {
-    same <- isTRUE(all.equal(data[-dropped, kept_cols, drop = FALSE],
-                             fit$data$frame, check.attributes = FALSE)) &&
-      isTRUE(all.equal(data[dropped, kept_cols, drop = FALSE],
-                       fit$data$dropped_time_zero_frame,
-                       check.attributes = FALSE))
-    if (same) data <- data[-dropped, , drop = FALSE]
-  }
-  # A frame with exactly the fit's rows plus the ones it dropped, that could
-  # not be confirmed as the fit's (a vector-interface fit stores no frame, or
-  # the dropped rows differ), is most likely the data before the drop. What
-  # follows fails on a row count -- every refit of a vector-interface fit,
-  # once per candidate, or the row-order check of a formula fit -- and says
-  # only that (#484). Name the drop once, here.
-  if (length(dropped) &&
-      nrow(data) == length(fit$data$time) + length(dropped)) {
-    warning("`data` has ", nrow(data), " rows: the fit's ",
-            length(fit$data$time), " plus the ", length(dropped),
-            " it dropped at time 0 (rows ",
-            paste(utils::head(dropped, 10L), collapse = ", "),
-            if (length(dropped) > 10L) ", ..." else "", " of the data it ",
-            "was given). It could not be confirmed to be the fit's data, so ",
-            "those rows were not dropped from it, and candidate refits will ",
-            "not line up. Drop them from `data` first.", call. = FALSE)
-  }
+  data <- .hzr_align_time_zero(fit, data)
   .hzr_refuse_unhonoured_scope(scope, direction)
   # Candidates are read from `data` by position: by the score test, and by
   # every refit that pairs `data` with vectors stored on the fit (the vector
@@ -794,6 +787,18 @@ hzr_stepwise <- function(fit,
   # the sample back. Nothing said so (#519); each step now records its row
   # count and warns when the rows changed.
   prev_rows <- .hzr_fit_row_mask(current)
+  # One element per model the run passed through, named by step number, "0"
+  # for the base: SAS's "Summary of Variables in the Model" for it and, when a
+  # forward step was scored against it, the "... not in the Model" table that
+  # step read.
+  step_tables <- list()
+  add_step_table <- function(action, variable, phase) {
+    step_tables[[as.character(step_no)]] <<- list(
+      step = step_no, action = action, variable = variable, phase = phase,
+      in_model = .hzr_step_in_model(current), not_in_model = NULL
+    )
+  }
+  add_step_table("base", NA_character_, NA_character_)
   n_nonmonotone_entries <- 0L
   stopped_by_max_steps <- FALSE
   # Candidates whose score statistic could not be computed, summed over
@@ -888,6 +893,7 @@ hzr_stepwise <- function(fit,
     )
     prev_objective <<- current$fit$objective %||% NA_real_
     steps[[length(steps) + 1L]] <<- row
+    add_step_table(action, out$variable, out$phase)
 
     score_fmt <- if (criterion == "aic") {
       sprintf("\u0394AIC = %+.2f", out$delta_aic)
@@ -933,6 +939,7 @@ hzr_stepwise <- function(fit,
       stringsAsFactors = FALSE
     )
     steps[[length(steps) + 1L]] <<- row
+    add_step_table("frozen", var, phase_hint)
     emit(sprintf(
       "Step %d: FROZEN %s   (exceeded max_move = %d; OSCILLATING)",
       step_no, var, max_move
@@ -998,6 +1005,9 @@ hzr_stepwise <- function(fit,
         force_out = effective_force_out
       ), extra_args))
 
+      # Scored against the model of the latest table, before any entry.
+      step_tables[[length(step_tables)]]$not_in_model <-
+        .hzr_step_not_in_model(fwd$all_scores)
       n_uncomputable_scores <- n_uncomputable_scores +
         (fwd$n_uncomputable %||% 0L)
       n_wald_fallbacks <- n_wald_fallbacks + (fwd$n_wald_fallbacks %||% 0L)
@@ -1184,6 +1194,7 @@ hzr_stepwise <- function(fit,
 
   result <- current
   result$steps      <- steps_df
+  result$step_tables <- step_tables
   result$scope      <- list(
     candidates = scope_given,
     force_in   = force_in,
@@ -1347,6 +1358,106 @@ hzr_stepwise <- function(fit,
   class(result) <- unique(c("hzr_stepwise", class(result)))
   result
 }
+
+#' "Summary of Variables in the Model" for one stepwise state
+#'
+#' The fit's estimated parameters with their standard errors, z and p, from
+#' `summary.hazard()`. Parameters held fixed are left out, as SAS leaves out
+#' fixed shapes.
+#'
+#' @return Data frame with `phase` (`NA` outside a multiphase model),
+#'   `parameter`, `estimate`, `std_error`, `z_stat` and `p_value`.
+#' @keywords internal
+#' @noRd
+.hzr_step_in_model <- function(fit) {
+  tab <- summary(fit)$coefficients
+  if (is.null(tab)) return(NULL)
+  th <- names(fit$fit$theta)
+  fixed <- fit$fit$fixed_mask
+  if (!is.null(th) && length(fixed) == length(th)) {
+    tab <- tab[!rownames(tab) %in% th[fixed %in% TRUE], , drop = FALSE]
+  }
+  par <- rownames(tab)
+  phase <- rep(NA_character_, length(par))
+  if (identical(fit$spec$dist, "multiphase")) {
+    prefix <- sub("\\..*$", "", par)
+    phase <- ifelse(prefix %in% names(fit$spec$phases), prefix, NA_character_)
+  }
+  data.frame(phase = phase, parameter = par, tab, row.names = NULL,
+             check.names = FALSE, stringsAsFactors = FALSE)
+}
+
+#' "Summary of Variables not in the Model" from a forward step's scores
+#'
+#' @param all_scores A forward step's `$all_scores`.
+#' @return Its rows, in candidate order, with the columns a reader needs
+#'   first; `NULL` when the step had no candidate.
+#' @keywords internal
+#' @noRd
+.hzr_step_not_in_model <- function(all_scores) {
+  # A step with no candidate leaves a zero-row table, not NULL: it was
+  # scored, against nothing.
+  if (is.null(all_scores)) return(NULL)
+  keep <- c("phase", "variable", "estimate", "std_error", "z_stat",
+            "p_value", "stat", "stat_type", "df", "delta_aic", "reason",
+            "fallback")
+  out <- all_scores[, intersect(keep, names(all_scores)), drop = FALSE]
+  rownames(out) <- NULL
+  out
+}
+
+
+#' Drop the fit's time-0 rows from `data` when it is provably the fit's frame
+#'
+#' Shared by [hzr_stepwise()] and [hzr_score_candidates()], which both read
+#' candidates from `data` by position.
+#'
+#' @return `data`, without the fit's time-0 rows when it is the fit's frame.
+#' @keywords internal
+#' @noRd
+.hzr_align_time_zero <- function(fit, data) {
+  # hazard() drops rows at time 0 before fitting (#374). The data frame a
+  # caller passes here is usually the one given to hazard(), so it still has
+  # them; drop the same rows, by position, only when it provably IS that
+  # frame: the rows left must equal the fit's stored frame AND the rows
+  # dropped must equal the ones it dropped. Any other frame is left alone,
+  # and the alignment checks downstream report it. Only the fit's own
+  # columns are compared, and all must be present: a candidate derived after
+  # the fit is an extra column, not a different frame (#487).
+  dropped <- fit$data$dropped_time_zero_rows
+  # By position, since a column named "" cannot be selected by name (#470).
+  kept_cols <- match(names(fit$data$frame), names(data))
+  if (length(dropped) && is.data.frame(fit$data$frame) &&
+      is.data.frame(fit$data$dropped_time_zero_frame) &&
+      !anyNA(kept_cols) &&
+      nrow(data) == length(fit$data$time) + length(dropped)) {
+    same <- isTRUE(all.equal(data[-dropped, kept_cols, drop = FALSE],
+                             fit$data$frame, check.attributes = FALSE)) &&
+      isTRUE(all.equal(data[dropped, kept_cols, drop = FALSE],
+                       fit$data$dropped_time_zero_frame,
+                       check.attributes = FALSE))
+    if (same) data <- data[-dropped, , drop = FALSE]
+  }
+  # A frame with exactly the fit's rows plus the ones it dropped, that could
+  # not be confirmed as the fit's (a vector-interface fit stores no frame, or
+  # the dropped rows differ), is most likely the data before the drop. What
+  # follows fails on a row count -- every refit of a vector-interface fit,
+  # once per candidate, or the row-order check of a formula fit -- and says
+  # only that (#484). Name the drop once, here.
+  if (length(dropped) &&
+      nrow(data) == length(fit$data$time) + length(dropped)) {
+    warning("`data` has ", nrow(data), " rows: the fit's ",
+            length(fit$data$time), " plus the ", length(dropped),
+            " it dropped at time 0 (rows ",
+            paste(utils::head(dropped, 10L), collapse = ", "),
+            if (length(dropped) > 10L) ", ..." else "", " of the data it ",
+            "was given). It could not be confirmed to be the fit's data, so ",
+            "those rows were not dropped from it, and candidate refits will ",
+            "not line up. Drop them from `data` first.", call. = FALSE)
+  }
+  data
+}
+
 
 # Every candidate refit runs under the base fit's `control`, as every step of
 # a SAS SELECTION runs under one PROC HAZARD's options (#688). Without it, a

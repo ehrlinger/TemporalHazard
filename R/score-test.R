@@ -1078,8 +1078,15 @@
 #'   the stepwise step passes the resolved label (#449). `var` may be `NA`
 #'   for a candidate that is no column, which is declined as
 #'   `not_single_column`.
-#' @return `list(stat, df, p_value)`. `stat`/`p_value` are `NA_real_` for a
-#'   degenerate candidate, a collinear candidate, or an unusable nuisance block.
+#' @return `list(stat, df, p_value, reason, estimate, se, z)`. `stat` is Q,
+#'   and `estimate`, `se` and `z` are the one-step quantities SAS prints beside
+#'   it (`dqstat.c`): `estimate = u / v`, one Newton step from beta = 0;
+#'   `se = 1 / sqrt(v)`; and `z = estimate / se`, so `z^2 == stat`. Here `u`
+#'   is the score for the candidate's coefficient and `v` its observed
+#'   information adjusted for the model's free parameters. All are `NA_real_`
+#'   for a candidate that could not be scored, with `reason` saying why,
+#'   except under `coefficient_diverging`, which keeps the absurd `estimate`
+#'   that triggered it, as SAS prints it.
 #' @noRd
 .hzr_score_q <- function(current, var, phase = NULL, data,
                          nuisance = NULL, term = var) {
@@ -1087,8 +1094,9 @@
   # collinear column should be dropped, while an indefinite information matrix
   # usually means the candidate is among the strongest on offer. Reporting the
   # second as the first tells a user to discard their best variable.
-  na_result <- function(reason) {
-    list(stat = NA_real_, df = 1L, p_value = NA_real_, reason = reason)
+  na_result <- function(reason, estimate = NA_real_) {
+    list(stat = NA_real_, df = 1L, p_value = NA_real_, reason = reason,
+         estimate = estimate, se = NA_real_, z = NA_real_)
   }
 
   # `data` must be row-aligned with the fit: the candidate column is read from
@@ -1262,12 +1270,15 @@
   # |qbeta| of about 14 in the same setting, so 50 leaves real headroom.
   q_beta <- u_beta / v_beta
   if (!is.finite(q_beta) || abs(q_beta) > 50) {
-    return(na_result("coefficient_diverging"))
+    # SAS prints the estimate beside its `****` flag and withholds the rest.
+    return(na_result("coefficient_diverging",
+                     estimate = if (is.finite(q_beta)) q_beta else NA_real_))
   }
 
   list(stat = stat, df = 1L,
        p_value = stats::pchisq(stat, df = 1L, lower.tail = FALSE),
-       reason = NA_character_)
+       reason = NA_character_,
+       estimate = q_beta, se = 1 / sqrt(v_beta), z = u_beta / sqrt(v_beta))
 }
 
 

@@ -178,6 +178,37 @@ final fit augmented with:
 \describe{
 \item{\code{steps}}{Data frame with one row per accepted /
 frozen action; see Details.}
+\item{\code{step_tables}}{The two tables SAS \verb{PROC HAZARD} prints at
+each step of a selection. A list with one element per model the run
+passed through, named by step number: \code{"0"} for the base model, then
+one per row of \code{steps}. Each element holds \code{step}, \code{action}
+(\code{"base"}, \code{"enter"}, \code{"drop"} or \code{"frozen"}), \code{variable} and \code{phase}
+(\code{NA} for the base), and two data frames.
+\code{in_model} is "Summary of Variables in the Model": the model's
+estimated parameters, with \code{phase}, \code{parameter}, \code{estimate},
+\code{std_error}, \code{z_stat} and \code{p_value}; parameters held fixed are left
+out. Its standard errors come from the full covariance matrix, where
+SAS's selection steps ignore the shape parameters' covariances, so
+the two differ when a shape is estimated.
+\code{not_in_model} is "Summary of Variables not in the Model": every
+candidate the next forward step scored against this model, one row
+per phase and candidate, as \code{\link[=hzr_score_candidates]{hzr_score_candidates()}} returns them,
+with \code{phase}, \code{variable}, \code{estimate}, \code{std_error}, \code{z_stat},
+\code{p_value}, \code{stat}, \code{stat_type}, \code{df}, \code{delta_aic} and \code{reason}.
+Under \code{criterion = "score"} the statistics are the score test's
+one-step estimates, except on rows with \code{fallback = TRUE}, which the
+score could not evaluate and which carry the refit's Wald estimate
+and z instead. Under \code{"wald"} and \code{"aic"} every row carries its
+refit's Wald estimate. A row that could not be tested keeps its place
+with \code{NA} statistics and a \code{reason}, and a step with no candidate
+left gives a zero-row table. \code{not_in_model} is \code{NULL} where no
+forward step was scored against that model: under
+\code{direction = "both"}, a model the same iteration's backward step
+replaced; a model a freeze then relabelled, whose table is the
+freeze's; the final model of a run that stopped on \code{max_steps}; and
+every model of a backward run. SAS's "Moves
+Remaining" column is not reproduced. At about 400 candidate rows a
+step, each element is some 50 kB.}
 \item{\code{scope}}{Record of the candidate scope, plus
 \code{force_in}, \code{force_out}, and the frozen set.  Four fields answer
 four different questions about the pins, and none substitutes for
