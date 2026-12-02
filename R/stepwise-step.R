@@ -242,6 +242,9 @@
         stat      = numeric(),
         stat_type = character(),
         df        = integer(),
+        estimate  = numeric(),
+        std_error = numeric(),
+        z_stat    = numeric(),
         stringsAsFactors = FALSE
       ),
       n_uncomputable = 0L,
@@ -321,6 +324,9 @@
         stat_type = NA_character_,
         df        = NA_integer_,
         reason    = NA_character_,
+        estimate  = NA_real_,
+        std_error = NA_real_,
+        z_stat    = NA_real_,
         stringsAsFactors = FALSE
       )
       next
@@ -332,6 +338,13 @@
       names = coef_name
     )
     score_reasons[i] <- s$reason %||% NA_character_
+    # The refit's own estimate of the entered coefficient, withheld with the
+    # test when the refit ended below the current model (#538).
+    est <- if (!identical(s$reason, "loglik_below_base")) {
+      .hzr_coef_estimate_se(candidate_fit, coef_name)
+    } else {
+      c(estimate = NA_real_, std_error = NA_real_)
+    }
 
     rows[[i]] <- data.frame(
       variable  = cand$var,
@@ -346,6 +359,9 @@
       # hzr_stepwise() so a refused Wald entry is not also reported as one
       # left untested for want of a variance (#538).
       reason    = s$reason %||% NA_character_,
+      estimate  = est[["estimate"]],
+      std_error = est[["std_error"]],
+      z_stat    = if (identical(s$stat_type, "wald_z")) s$stat else NA_real_,
       stringsAsFactors = FALSE
     )
     # Cache the fit on the row so we can recover it for the winner
@@ -431,28 +447,22 @@
 # Helpers
 # ---------------------------------------------------------------------------
 
-#' Score-criterion body of the forward step
+#' Score every candidate against the current model, one row each
 #'
-#' Split out of `.hzr_stepwise_forward_step()` to keep the refit-based and
-#' refit-free paths readable side by side.  Returns the same list shape.
+#' The loop shared by the score criterion's forward step and
+#' [hzr_score_candidates()]. No candidate is refitted and no row is dropped:
+#' a candidate the score test could not evaluate keeps its row, with `NA`
+#' statistics and `reason` saying why.
 #'
-#' The winner is refit ONCE, after the decision, mirroring the backward
-#' step, which has always worked this way.
-#'
-#' @param cands List of `list(var, phase)` pairs to score.
-#' @param null_result Zero-arg constructor for the "nothing entered" result,
-#'   supplied by the caller so both paths return an identical shape.
-#'
+#' @param cands List of candidates from `.hzr_stepwise_candidates()`.
+#' @param nuisance `.hzr_score_nuisance(current)`, inverted once by the caller
+#'   and reused for every candidate.
+#' @return Data frame with one row per candidate: `variable`, `phase`,
+#'   `score`, `p_value`, `delta_aic`, `stat`, `stat_type`, `df`, `reason`,
+#'   `estimate`, `std_error`, `z_stat` and `id`.
 #' @keywords internal
 #' @noRd
-.hzr_stepwise_forward_step_score <- function(current, cands, data, slentry,
-                                             null_result, ...) {
-  # The entire speedup: the reduced-model information does not depend on any
-  # candidate, so invert its nuisance block once and hand it to every
-  # candidate.  Letting .hzr_score_q() default `nuisance` to NULL would
-  # re-invert it per candidate and give most of the benefit back silently.
-  nuisance <- .hzr_score_nuisance(current)
-
+.hzr_score_candidate_rows <- function(current, cands, data, nuisance) {
   rows <- vector("list", length(cands))
   for (i in seq_along(cands)) {
     cand <- cands[[i]]
@@ -480,11 +490,65 @@
       stat_type = s$stat_type,
       df        = s$df,
       reason    = s_q$reason %||% NA_character_,
+      estimate  = s_q$estimate %||% NA_real_,
+      std_error = s_q$se %||% NA_real_,
+      z_stat    = s_q$z %||% NA_real_,
       stringsAsFactors = FALSE
     )
   }
   all_scores <- do.call(rbind, rows)
   all_scores$id <- vapply(cands, .hzr_candidate_term, character(1))
+  all_scores
+}
+
+#' A fitted coefficient and its standard error, by name
+#'
+#' Resolved by `.hzr_wald_p()`, which names a single-distribution fit's
+#' coefficients by position (`beta<k>`) rather than by whatever names its
+#' starting values carried (#304); a lookup in `names(theta)` misses them, or
+#' finds a shape that shares a covariate's name.
+#'
+#' @return Named numeric `c(estimate, std_error)`; `NA` where the fit has no
+#'   such coefficient or no usable variance for it.
+#' @keywords internal
+#' @noRd
+.hzr_coef_estimate_se <- function(fit, name) {
+  na <- c(estimate = NA_real_, std_error = NA_real_)
+  if (!is.character(name) || length(name) != 1L) return(na)
+  w <- tryCatch(.hzr_wald_p(fit, name), error = function(e) NULL)
+  if (is.null(w) || length(w$estimate) != 1L) return(na)
+  est <- w$estimate
+  # A one-coefficient Wald stat is z = estimate / se.
+  se <- if (is.finite(est) && is.finite(w$stat) && w$stat != 0) {
+    est / w$stat
+  } else {
+    NA_real_
+  }
+  c(estimate = est, std_error = se)
+}
+
+#' Score-criterion body of the forward step
+#'
+#' Split out of `.hzr_stepwise_forward_step()` to keep the refit-based and
+#' refit-free paths readable side by side.  Returns the same list shape.
+#'
+#' The winner is refit ONCE, after the decision, mirroring the backward
+#' step, which has always worked this way.
+#'
+#' @param cands List of `list(var, phase)` pairs to score.
+#' @param null_result Zero-arg constructor for the "nothing entered" result,
+#'   supplied by the caller so both paths return an identical shape.
+#'
+#' @keywords internal
+#' @noRd
+.hzr_stepwise_forward_step_score <- function(current, cands, data, slentry,
+                                             null_result, ...) {
+  # The entire speedup: the reduced-model information does not depend on any
+  # candidate, so invert its nuisance block once and hand it to every
+  # candidate.  Letting .hzr_score_q() default `nuisance` to NULL would
+  # re-invert it per candidate and give most of the benefit back silently.
+  nuisance <- .hzr_score_nuisance(current)
+  all_scores <- .hzr_score_candidate_rows(current, cands, data, nuisance)
 
   # --- Wald fallback for candidates the score could not test (#130) --------
   # Q is SAS's exactly (src/vars/q1.c), and so is its blind spot: the observed
@@ -553,6 +617,9 @@
       # not converge and its Wald test is not one (#538). It is not the
       # variance failure below, and is not reported as that.
       all_scores$reason[i] <- "loglik_below_base"
+      # Not an optimum, so no estimate; nor the score's, which described
+      # the reason this row no longer carries.
+      all_scores[i, c("estimate", "std_error", "z_stat")] <- NA_real_
       next
     }
     if (is.na(w$score)) {
@@ -567,9 +634,24 @@
       # rendered as an honest "nothing met slentry". That indistinguishability
       # is the defect #159 and #130 were both about.
       all_scores$reason[i] <- "fallback_no_variance"
+      # The refit's point estimate, which exists; no standard error or z.
+      all_scores$estimate[i]  <- .hzr_coef_estimate_se(
+        refit, fallback_coef)[["estimate"]]
+      all_scores$std_error[i] <- NA_real_
+      all_scores$z_stat[i]    <- NA_real_
       next
     }
     fallback_fits[[i]]     <- refit
+    # The row's estimate is now the refit's, not the score's one-step
+    # approximation, and its z is the Wald z: `fallback` says which.
+    est <- .hzr_coef_estimate_se(refit, fallback_coef)
+    all_scores$estimate[i]  <- est[["estimate"]]
+    all_scores$std_error[i] <- est[["std_error"]]
+    all_scores$z_stat[i]    <- if (identical(w$stat_type, "wald_z")) {
+      w$stat
+    } else {
+      NA_real_
+    }
     all_scores$score[i]    <- w$score
     all_scores$p_value[i]  <- w$p_value
     all_scores$stat[i]     <- w$stat
