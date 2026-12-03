@@ -59,6 +59,13 @@ expect_stuck_512 <- function(dist) {
                fixed = TRUE, all = FALSE)
   expect_false(any(grepl("Not done in this run: none", res$printed, fixed = TRUE)))
   expect_match(res$summarised, "converged:\\s+FALSE", all = FALSE)
+  # print() names the fit's own cause, not #486's (#513).
+  expect_match(res$printed,
+               "^  converged: +FALSE: the optimizer stopped where the log-likelihood is below its own penalty",
+               all = FALSE)
+  expect_warning(predict(f, newdata = data.frame(time = 1),
+                         type = "survival"),
+                 class = "hzr_infeasible_prediction")
   shown <- c(res$printed, res$summarised)
   expect_false(any(grepl("log-lik:", shown, fixed = TRUE)))
   # The stuck log-likelihood (e+177 to e+263 here) is not shown anywhere.
