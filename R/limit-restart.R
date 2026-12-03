@@ -165,12 +165,14 @@
   "a flat span (t_half moves across the data's whole range at no cost; ",
   "with m < 0 the phase is a power law in t)")
 
-# The limit string when a move RAISES the log-likelihood by more than the
+# The limit string when a move RAISES the objective by more than the
 # threshold: the fit is not a maximum along t_half, which is a different
-# conclusion from a flat span and must not read as one (#740 review).
-.hzr_limit_span_gain <- paste0(
-  "a span move that raises the log-likelihood (moving t_half across the ",
-  "data's range does better, so the fit is not a maximum)")
+# conclusion from a flat span and must not read as one (#740 review). The
+# objective is named as the fit names it (#563).
+.hzr_limit_span_gain <- function(objective_name = "log-likelihood") {
+  paste0("a span move that raises the ", objective_name, " (moving t_half ",
+         "across the data's range does better, so the fit is not a maximum)")
+}
 
 # The limit string when no move could be computed and none was measured
 # flat: the span check did not run to a result, so identification is not
@@ -194,7 +196,7 @@
 #' log-likelihood by less than `.hzr_limit_span_tau`, or raises it by more
 #' (the fit is then not a maximum). Both moves are tried. A move measured
 #' flat records a flat span (`.hzr_limit_span_limit`); a move that gains
-#' records `.hzr_limit_span_gain` (#740 review); a move that could not
+#' records `.hzr_limit_span_gain()` (#740 review); a move that could not
 #' be computed, with no move measured flat, records an unchecked span
 #' (`.hzr_limit_span_unchecked`), never a flat one (#739 review).
 #' Run only where it can matter, a t_half outside the observed times or an
@@ -285,7 +287,7 @@
       hits[[length(hits) + 1L]] <- list(
         phase = ph, parameter = "t_half",
         limit = if (gain) {
-          .hzr_limit_span_gain
+          .hzr_limit_span_gain(.hzr_objective_name(object))
         } else if (flat) {
           .hzr_limit_span_limit
         } else {

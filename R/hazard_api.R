@@ -60,12 +60,15 @@ NULL
 #' @param phases The fitted spec's phase list.
 #' @param time The observed times.
 #' @param fitted Did a fit actually run?
+#' @param objective_name What a record's detail calls the objective, from
+#'   `.hzr_objective_name_rows()` (#563).
 #' @return List with `boundary` (`NA` not examined, `NULL` nothing found, or a
 #'   list of records) and `reason` (why, when `NA`).
 #' @keywords internal
 #' @noRd
 .hzr_boundary_check_impl <- function(theta, phases, time, fitted,
-                                     time_lower = NULL, time_upper = NULL) {
+                                     time_lower = NULL, time_upper = NULL,
+                                     objective_name = "log-likelihood") {
   na_because <- function(reason) list(boundary = NA, reason = reason)
   if (!isTRUE(fitted)) {
     return(na_because("model not fitted"))
@@ -102,7 +105,8 @@ NULL
     # an unbounded type, so the `next` below would skip it entirely.
     step_rec <- .hzr_phase_step_record(nm, phases[[k]]$type, theta, time,
                                        time_lower = time_lower,
-                                       time_upper = time_upper)
+                                       time_upper = time_upper,
+                                       objective_name = objective_name)
     if (!is.null(step_rec)) found[[length(found) + 1L]] <- step_rec
     # #683: the mirror of the unbounded record below, a rise past the data.
     beyond_rec <- .hzr_phase_beyond_data_record(nm, phases[[k]]$type, theta,
@@ -2161,7 +2165,9 @@ hazard <- function(formula = NULL,
                              if (is.null(time_lower) || is.null(time_upper)) 2)),
     fitted = fit_ran,
     time_lower = rows_with(time_lower, c(0, 1, 2)),
-    time_upper = rows_with(time_upper, c(-1, 2))
+    time_upper = rows_with(time_upper, c(-1, 2)),
+    objective_name = .hzr_objective_name_rows(objective, status,
+                                              rows_used = in_fit)
   )
   fit_state$boundary <- boundary_check$boundary
   degraded_reasons$boundary <- boundary_check$reason

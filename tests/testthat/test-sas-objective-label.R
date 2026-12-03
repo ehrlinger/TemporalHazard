@@ -450,3 +450,208 @@ test_that("a message comparing two fits names a SAS objective if either is one (
   expect_identical(.hzr_objective_name(fl, fl), "log-likelihood")
   expect_identical(.hzr_objective_name(fs), "SAS objective")
 })
+
+# The optimizer's post-fit checks run before a `hazard` object exists, so
+# they name the objective from the rows (#563): a span of interval rows read
+# under objective = "sas" makes it the SAS objective.
+sas_detail_data <- function() {
+  withr::local_seed(21)
+  n <- 300
+  x1 <- stats::rnorm(n)
+  early <- stats::runif(n) < 0.15
+  tt <- ifelse(early, stats::rexp(n, 8), stats::rexp(n, 0.2 * exp(2.5 * x1)))
+  cens <- stats::runif(n, 2, 15)
+  tt <- pmin(tt, cens) + 0.001
+  st <- as.numeric(tt <= cens)
+  iv <- which(st == 1)[1:20]
+  st[iv] <- 2
+  lo <- tt
+  up <- tt
+  lo[iv] <- tt[iv] * 0.8
+  up[iv] <- tt[iv] * 1.2
+  data.frame(up = up, st = st, lo = lo)
+}
+
+sas_detail_fit <- function(d, objective, phases, control = list()) {
+  w <- character()
+  fit <- withCallingHandlers(
+    hazard(time = d$up, status = d$st, time_lower = d$lo, time_upper = d$up,
+           dist = "multiphase", objective = objective, phases = phases,
+           fit = TRUE, control = control),
+    warning = function(cnd) {
+      w <<- c(w, conditionMessage(cnd))
+      invokeRestart("muffleWarning")
+    })
+  list(fit = fit, warnings = w)
+}
+
+test_that("a phase collapsed to a step names a SAS objective (#563)", {
+  skip_on_cran()
+  d <- sas_detail_data()
+  ut <- sort(unique(c(d$up, d$lo)))
+  # A step held fixed between two observed times: the limit layer leaves a
+  # fixed shape alone, so the record reaches $boundary and the warning.
+  phases <- list(early = hzr_phase("cdf", t_half = (ut[150] + ut[151]) / 2,
+                                   nu = 1e-16, m = 1,
+                                   fixed = c("t_half", "nu", "m")),
+                 const = hzr_phase("constant"))
+  detail <- function(objective) {
+    r <- sas_detail_fit(d, objective, phases)
+    rec <- Filter(function(b) identical(b$mechanism, "phase_discontinuity"),
+                  r$fit$fit$boundary)
+    expect_length(rec, 1L)
+    expect_length(grep(rec[[1L]]$detail, r$warnings, fixed = TRUE), 1L)
+    rec[[1L]]$detail
+  }
+  sas <- detail("sas")
+  expect_match(sas, "so the SAS objective is discontinuous", fixed = TRUE)
+  expect_false(grepl("log-likelihood", sas, fixed = TRUE))
+  expect_match(detail("likelihood"), "so the log-likelihood is discontinuous",
+               fixed = TRUE)
+})
+
+test_that("a span move that gains names a SAS objective (#563)", {
+  skip_on_cran()
+  d <- sas_detail_data()
+  r <- sas_detail_fit(
+    d, "sas",
+    list(early = hzr_phase("cdf", t_half = 1, nu = 1.5, m = 0),
+         const = hzr_phase("constant")),
+    control = list(limit_restart = FALSE))
+  expect_identical(.hzr_objective_name(r$fit), "SAS objective")
+  # As the #734 test of the likelihood wording: t_half moved past the data
+  # and a move planted to gain, so the record is the gain one.
+  far <- r$fit
+  far$fit$theta[["early.log_t_half"]] <- log(max(d$up)) + 1
+  local_mocked_bindings(
+    .hzr_limit_span_move = function(th, pk, type, to, free, ut, ll) ll(th) + 5)
+  gained <- .hzr_limit_span(far)
+  expect_length(gained, 1L)
+  expect_match(.hzr_limit_describe(gained),
+               "early.t_half: a span move that raises the SAS objective",
+               fixed = TRUE)
+  expect_false(grepl("log-likelihood", gained[[1L]]$limit, fixed = TRUE))
+})
+
+test_that("an unevaluable conserved point names a SAS objective (#563)", {
+  skip_on_cran()
+  d <- sas_detail_data()
+  phases <- list(early = hzr_phase("cdf", t_half = 0.2, nu = 1, m = 1),
+                 const = hzr_phase("constant"))
+  real_conserve <- .hzr_conserve_events
+  real_logl <- .hzr_logl_multiphase
+  top <- .hzr_optim_multiphase
+  # After the final conservation step the very next likelihood evaluation is
+  # the recompute at the conserved estimates, and it is made to fail once.
+  # .hzr_optim_multiphase() calls it itself twice: at the start values,
+  # then at the optimum. Only the second arms.
+  armed <- FALSE
+  top_calls <- 0L
+  local_mocked_bindings(
+    .hzr_conserve_events = function(...) {
+      if (identical(sys.function(-1), top)) {
+        top_calls <<- top_calls + 1L
+        if (top_calls == 2L) armed <<- TRUE
+      }
+      real_conserve(...)
+    },
+    .hzr_logl_multiphase = function(...) {
+      if (armed) {
+        armed <<- FALSE
+        return(NA_real_)
+      }
+      real_logl(...)
+    })
+  said <- function(objective) {
+    top_calls <<- 0L
+    r <- sas_detail_fit(d, objective, phases,
+                        control = list(limit_restart = FALSE))
+    hit <- grep("could not be evaluated at the conserved", r$warnings,
+                fixed = TRUE, value = TRUE)
+    expect_length(hit, 1L)
+    expect_identical(top_calls, 2L)
+    hit
+  }
+  sas <- said("sas")
+  expect_match(sas, "^The SAS objective could not be evaluated")
+  expect_match(said("likelihood"), "^The log-likelihood could not be evaluated")
+})
+
+test_that("a CoE fit short of its boundary names a SAS objective (#563)", {
+  skip_on_cran()
+  data(avc, package = "TemporalHazard", envir = environment())
+  avc <- avc[!is.na(avc$int_dead), ]
+  st <- avc$dead
+  iv <- which(st == 1)[seq(1, 60, by = 3)]
+  st[iv] <- 2
+  d <- data.frame(up = avc$int_dead, st = st, lo = avc$int_dead)
+  d$lo[iv] <- d$up[iv] * 0.9
+  d$up[iv] <- d$up[iv] * 1.1
+  # #261's stall point, as test-coe-no-events-left.R pins it: the optimizer
+  # runs, then its estimates are replaced, and everything after it is real.
+  stall <- c(-1.38267369320279, -1.63637720507834, 1.82219933970156,
+             0.631796526964141, -10.6990572711889, -14.7979393759282,
+             1.16243431065041, 1.84633913620587, 0.0639971149827021,
+             0.117921229256013)
+  orig <- .hzr_optim_generic
+  local_mocked_bindings(.hzr_optim_generic = function(...) {
+    a <- list(...)
+    r <- orig(...)
+    r$par[] <- stall[-5L]
+    r$value <- -a$logl_fn(r$par, a$time, a$status, a$time_lower,
+                          a$time_upper, a$x, weights = a$weights)
+    r$convergence <- 0L
+    r
+  })
+  phases <- list(early = hzr_phase("cdf", t_half = 0.5, nu = 1, m = 1),
+                 constant = hzr_phase("constant"),
+                 late = hzr_phase("g3", tau = 1, gamma = 3, alpha = 1,
+                                  eta = 1))
+  # No limit restart: the record is made before that layer runs, and the
+  # restart's grid costs about a minute here.
+  r <- sas_detail_fit(d, "sas", phases,
+                      control = list(n_starts = 1, limit_restart = FALSE))
+  rec <- Filter(function(b) identical(b$mechanism, "coe_no_events_left"),
+                r$fit$fit$boundary)
+  expect_length(rec, 1L)
+  expect_match(rec[[1L]]$detail,
+               "leave, but the SAS objective is", fixed = TRUE)
+  expect_false(grepl("log-likelihood", rec[[1L]]$detail, fixed = TRUE))
+  expect_length(grep(rec[[1L]]$detail, r$warnings, fixed = TRUE), 1L)
+})
+
+test_that("the g3 corner check never reads an interval row, so names no SAS objective (#563)", {
+  skip_on_cran()
+  # Its detail says log-likelihood unconditionally. That is right only
+  # because the check scores nothing when a row is not right-censored or an
+  # event; this pins that guard against a known positive on the same fit.
+  withr::local_seed(16)
+  e <- stats::rexp(300)
+  t <- ifelse(e <= 0.7, sqrt(e / 0.7), (e / 0.7)^0.25)
+  d <- list(time = pmin(t, 20), status = as.numeric(t <= 20))
+  fit <- suppressWarnings(hazard(
+    time = d$time, status = d$status, dist = "multiphase", fit = TRUE,
+    phases = list(late = hzr_phase("g3", tau = 1.5, gamma = 4, alpha = 0.5,
+                                   fixed = "alpha", constraint = "eta_gamma")),
+    control = list(n_starts = 1L)))
+  value <- fit$fit$objective
+  scored <- 0L
+  sweep <- function(status) {
+    scored <<- 0L
+    .hzr_g3_corner_supremum(
+      coef(fit), value, TRUE, function(p) {
+        scored <<- scored + 1L
+        value + 1
+      },
+      .hzr_validate_phases(fit$spec$phases), c(late = 0L), list(late = NULL),
+      d$time, status, NULL, rep(1, length(d$time)))
+  }
+  # Known positive: right-censored and event rows only, so it scores.
+  expect_length(sweep(d$status), 1L)
+  expect_gt(scored, 0L)
+  # One interval row and it scores nothing.
+  st <- d$status
+  st[[which(st == 1)[[1L]]]] <- 2
+  expect_length(sweep(st), 0L)
+  expect_identical(scored, 0L)
+})

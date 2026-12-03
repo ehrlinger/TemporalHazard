@@ -1061,11 +1061,11 @@ test_that("#734: a span move that gains fires, and weight-0 rows do not widen th
   # It is recorded as a gain, not as a flat span: "at no cost" would tell
   # the analyst t_half is unidentified, a different conclusion (#740 review).
   gain_trigger <- list(list(
-    phase = "early", parameter = "t_half", limit = .hzr_limit_span_gain,
+    phase = "early", parameter = "t_half", limit = .hzr_limit_span_gain(),
     source = "span"))
   gained <- .hzr_limit_span(far)
   expect_identical(gained, gain_trigger)
-  expect_false(identical(.hzr_limit_span_gain, .hzr_limit_span_limit))
+  expect_false(identical(.hzr_limit_span_gain(), .hzr_limit_span_limit))
   expect_match(.hzr_limit_describe(gained),
                "early.t_half: a span move that raises the log-likelihood",
                fixed = TRUE)

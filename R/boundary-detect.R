@@ -48,6 +48,8 @@
 #'   because every decomposition has G(0) = 0; used only when the first
 #'   observed time lies strictly inside the rise (tol < G(t_min) < 1 - tol),
 #'   so a phase complete before the data is not called a step.
+#' @param objective_name What the detail calls the objective, from
+#'   `.hzr_objective_name_rows()` (#563).
 #' @return `NULL` when the phase is not a step at this resolution, otherwise a
 #'   list with `parameter` and `detail`.
 #' @keywords internal
@@ -55,7 +57,8 @@
 .hzr_phase_step_detail <- function(time, t_half, nu, g_fn,
                                    time_lower = NULL, time_upper = NULL,
                                    tol = .hzr_step_resolution,
-                                   with_origin = FALSE) {
+                                   with_origin = FALSE,
+                                   objective_name = "log-likelihood") {
   if (!is.function(g_fn)) return(NULL)
   # EVERY observed time, not just `time`.  An interval-censored row is observed
   # as [time_lower, time_upper], and on a left-truncated fit time_lower is the
@@ -122,10 +125,10 @@
       paste0("The phase's shape is a step at this data's resolution: the ",
              "phase rises from 0 to 1 between %s, with at most one observed ",
              "time inside the rise (nu = %.3g, t_half = %.6g). %d ",
-             "observation(s) fall in that interval, so the log-likelihood is ",
+             "observation(s) fall in that interval, so the %s is ",
              "discontinuous there and a one-ulp change in nu can move it. ",
              "Treat the shape parameters as unidentified rather than estimated."),
-      bracket, nu, t_half, n_at
+      bracket, nu, t_half, n_at, objective_name
     )
   )
 }
@@ -145,11 +148,13 @@
 #' @param name,type The phase's name and type.
 #' @param theta The fitted parameter vector, phase-name prefixed.
 #' @param time,time_lower,time_upper Observed times.
+#' @param objective_name Passed to `.hzr_phase_step_detail()`.
 #' @return A `$boundary` record, or `NULL`.
 #' @keywords internal
 #' @noRd
 .hzr_phase_step_record <- function(name, type, theta, time,
-                                   time_lower = NULL, time_upper = NULL) {
+                                   time_lower = NULL, time_upper = NULL,
+                                   objective_name = "log-likelihood") {
   if (!length(type) || !type %in% c("cdf", "hazard")) return(NULL)
   need <- paste0(name, c(".log_t_half", ".nu", ".m"))
   if (!all(need %in% names(theta))) return(NULL)
@@ -167,7 +172,8 @@
   # -- is reported here.
   d <- .hzr_phase_step_detail(time, t_half = t_half, nu = nu, g_fn = g_fn,
                               time_lower = time_lower, time_upper = time_upper,
-                              with_origin = TRUE)
+                              with_origin = TRUE,
+                              objective_name = objective_name)
   if (is.null(d)) return(NULL)
   list(mechanism = "phase_discontinuity", phase = name,
        parameter = d$parameter, detail = d$detail)

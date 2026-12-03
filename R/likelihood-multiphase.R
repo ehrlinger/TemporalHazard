@@ -2485,6 +2485,8 @@
   covariate_counts <- built_designs$covariate_counts
   x_design         <- built_designs$x_design
   rows_used        <- built_designs$rows_used
+  # What the post-fit checks' messages call the objective (#563).
+  objective_name <- .hzr_objective_name_rows(objective, status, weights)
 
   theta_supplied <- !is.null(theta_start)
   # --- Assemble starting values if not provided ------------------------------
@@ -3282,7 +3284,8 @@
           log_mu_positions = log_mu_positions, phases = phases,
           covariate_counts = covariate_counts, x_list = x_list,
           time = coe_time, status = status, time_lower = time_lower,
-          weights = weights, total_events = total_events
+          weights = weights, total_events = total_events,
+          objective_name = objective_name
         )
         if (!is.null(coe_boundary)) {
           held$records <- c(held$records, list(coe_boundary))
@@ -3294,8 +3297,8 @@
         # the estimates, so it is said rather than left to be inferred from a
         # number that looks ordinary.
         warning(
-          "The log-likelihood could not be evaluated at the conserved ",
-          "estimates, so the reported objective is the optimizer's own value ",
+          "The ", objective_name, " could not be evaluated at the ",
+          "conserved estimates, so the reported objective is the optimizer's own value ",
           "and describes a slightly different parameter vector. Compare ",
           "hzr_evaluate(fit, coef(fit)) before relying on it.",
           call. = FALSE
