@@ -325,7 +325,8 @@ distinct candidates. Empty in refit mode.</p></dd>
 <dt>n_nonmonotone_replicates</dt>
 <dd><p>Select mode only: number of otherwise
 successful replicates in which a forward step <em>lowered</em> the
-log-likelihood. Entered models are nested, so this cannot occur at the
+log-likelihood, or the SAS objective (see <code>objective_name</code>).
+Entered models are nested, so this cannot occur at the
 optimum; such a replicate continued from a refit that did not converge,
 and its later selections are pooled on the same footing as any other.
 Always <code>0</code> in refit mode.</p></dd>
@@ -391,6 +392,12 @@ counted once. A replicate can meet several, so this is not their sum.
 <dt>mode</dt>
 <dd><p><code>"refit"</code> (fixed-formula bootstrap) or <code>"select"</code>
 (embedded stepwise selection).</p></dd>
+
+<dt>objective_name</dt>
+<dd><p><code>"log-likelihood"</code>, or <code>"SAS objective"</code> when
+<code>object</code> was fitted with <code>objective = "sas"</code> and reads an
+interval-censored row, where the maximized value is not a
+log-likelihood. The messages and <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> name it.</p></dd>
 
 <dt>scope</dt>
 <dd><p>Only present when <code>mode == "select"</code>: the candidate

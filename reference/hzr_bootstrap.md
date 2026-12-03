@@ -274,10 +274,11 @@ A list with class `"hzr_bootstrap"` containing:
 - n_nonmonotone_replicates:
 
   Select mode only: number of otherwise successful replicates in which a
-  forward step *lowered* the log-likelihood. Entered models are nested,
-  so this cannot occur at the optimum; such a replicate continued from a
-  refit that did not converge, and its later selections are pooled on
-  the same footing as any other. Always `0` in refit mode.
+  forward step *lowered* the log-likelihood, or the SAS objective (see
+  `objective_name`). Entered models are nested, so this cannot occur at
+  the optimum; such a replicate continued from a refit that did not
+  converge, and its later selections are pooled on the same footing as
+  any other. Always `0` in refit mode.
 
 - n_wald_fallback_replicates, n_wald_fallbacks:
 
@@ -345,6 +346,13 @@ A list with class `"hzr_bootstrap"` containing:
 
   `"refit"` (fixed-formula bootstrap) or `"select"` (embedded stepwise
   selection).
+
+- objective_name:
+
+  `"log-likelihood"`, or `"SAS objective"` when `object` was fitted with
+  `objective = "sas"` and reads an interval-censored row, where the
+  maximized value is not a log-likelihood. The messages and
+  [`print()`](https://rdrr.io/r/base/print.html) name it.
 
 - scope:
 
