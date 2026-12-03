@@ -195,7 +195,12 @@
     # through any length-1 operand when n == 1 -- and so into predict().
     contrib <- unname(mu_j * phi_j)
     # H(0) = 0 for every phase, whatever the decomposition reads at its
-    # clamped time (#753).
+    # clamped time (#753). A time of 0 here is an entry, or the lower bound of
+    # an interval row opening at 0. It is never an exact or right-censored
+    # row's own time: hazard() deletes those at input, as PROC HAZARD does,
+    # so the gradient and Hessian need zero only their start-time terms. If
+    # such a row ever reached here, they would also need its time-row terms
+    # zeroed to keep differentiating this function.
     contrib <- .hzr_zero_at_origin(contrib, time == 0)
     total <- total + contrib
 

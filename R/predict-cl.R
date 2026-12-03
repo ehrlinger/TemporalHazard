@@ -182,10 +182,14 @@ NULL
       pos <- pos + 1L
     } else if (ph$type == "g3") {
       tau_j <- exp(pars$log_tau)
-      pd <- .hzr_g3_phase_derivatives(time, tau = tau_j,
-                                        gamma = pars$gamma,
-                                        alpha = pars$alpha,
-                                        eta = pars$eta)
+      # H(0) = 0 at every shape, as in .hzr_multiphase_cumhaz(), so its
+      # derivatives are 0 there too (#753).
+      pd <- .hzr_zero_at_origin(
+        .hzr_g3_phase_derivatives(time, tau = tau_j,
+                                  gamma = pars$gamma,
+                                  alpha = pars$alpha,
+                                  eta = pars$eta),
+        time == 0)
       Phi_j <- pd$Phi
       Jp[, pos] <- mu_j * Phi_j
       Jp[, pos + 1L] <- mu_j * pd$dPhi_dlog_tau
@@ -195,9 +199,11 @@ NULL
       pos <- pos + 5L
     } else {
       t_half_j <- exp(pars$log_t_half)
-      pd <- .hzr_phase_derivatives(time, t_half = t_half_j,
-                                    nu = pars$nu, m = pars$m,
-                                    type = ph$type)
+      pd <- .hzr_zero_at_origin(
+        .hzr_phase_derivatives(time, t_half = t_half_j,
+                               nu = pars$nu, m = pars$m,
+                               type = ph$type),
+        time == 0)
       Phi_j <- pd$Phi
       Jp[, pos] <- mu_j * Phi_j
       Jp[, pos + 1L] <- mu_j * pd$dPhi_dlog_thalf

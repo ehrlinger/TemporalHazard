@@ -308,3 +308,64 @@ test_that("(j) the Hessian's start terms come only from rows with an entry (#753
   expect_gt(max(abs(one)), 0.01)
   expect_lt(max(abs(full - one)), 1e-12)
 })
+
+test_that("(k) a g3 phase also enters at 0 with nothing subtracted (#753)", {
+  skip_if_not_installed("numDeriv")
+  # G3 at its clamped time is not 0 at an extreme shape either.
+  expect_gt(hzr_decompos_g3(0, tau = 1e-30, gamma = 0.02, alpha = 1,
+                            eta = 1)$G3, 1e-6)
+  k <- .g0_case()
+  k$phases <- list(late = hzr_phase("g3", tau = 1, gamma = 1, alpha = 1,
+                                    eta = 1),
+                   const = hzr_phase("constant"))
+  # log_mu, log(tau), gamma, alpha, eta of the g3 phase; log_mu of the
+  # constant.
+  k$theta <- c(0, log(1e-30), 0.02, 1, 1, log(0.1))
+  k$counts <- c(late = 0L, const = 0L)
+  k$x_list <- list(late = NULL, const = NULL)
+  args <- list(status = k$status, phases = k$phases,
+               covariate_counts = k$counts, x_list = k$x_list)
+  ll <- function(p, lo, idx = seq_along(k$time)) {
+    .hzr_logl_multiphase(p, k$time[idx], k$status[idx], time_lower = lo,
+                         phases = k$phases, covariate_counts = k$counts,
+                         x_list = k$x_list)
+  }
+  expect_identical(ll(k$theta, rep(0, length(k$time))), ll(k$theta, NULL))
+
+  lo <- rep(0, length(k$time))
+  lo[2] <- k$time[2] / 2
+  ref <- function(p) {
+    ll(p, NULL) +
+      .hzr_multiphase_cumhaz(lo[2], p, k$phases, k$counts, k$x_list)
+  }
+  g <- .hzr_gradient_multiphase(k$theta, k$time, k$status, time_lower = lo,
+                                phases = k$phases, covariate_counts = k$counts,
+                                x_list = k$x_list)
+  num <- numDeriv::grad(ref, k$theta, method.args = list(d = 1e-4))
+  expect_lt(max(abs(g - num) / pmax(1, abs(num))), 1e-6)
+
+  hz <- function(idx, l) {
+    .hzr_hessian_multiphase(k$theta, k$time[idx], k$status[idx],
+                            time_lower = l, phases = k$phases,
+                            covariate_counts = k$counts, x_list = k$x_list)
+  }
+  all_rows <- seq_along(k$time)
+  full <- hz(all_rows, lo) - hz(all_rows, NULL)
+  one <- hz(2L, lo[2]) - hz(2L, NULL)
+  expect_lt(max(abs(full - one)), 1e-12)
+})
+
+test_that("(l) predict()'s Jacobian at time 0 is 0, as its H is (#753)", {
+  skip_if_not_installed("numDeriv")
+  k <- .g0_case()
+  t <- c(0, 1)
+  J <- .hzr_predict_jacobian_multiphase(k$theta, t, k$phases, k$counts,
+                                        k$x_list, length(k$theta))
+  # The Jacobian differentiates the cumulative hazard predict() reports.
+  num <- numDeriv::jacobian(function(p) {
+    .hzr_multiphase_cumhaz(t, p, k$phases, k$counts, k$x_list)
+  }, k$theta, method.args = list(d = 1e-4))
+  expect_identical(unname(J[1, ]), rep(0, length(k$theta)))
+  expect_gt(max(abs(J[2, ])), 0)
+  expect_lt(max(abs(J - num) / pmax(1, abs(num))), 1e-6)
+})
