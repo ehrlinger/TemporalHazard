@@ -2363,6 +2363,10 @@ hazard <- function(formula = NULL,
 #'   package's own tests set to `FALSE` where they exercise that capability
 #'   deliberately; leaving it on is what tells a reader that a number came
 #'   from a starting value.
+#'   A fit that did not converge because the optimizer ended where the
+#'   likelihood is not defined, or below its penalty, holds parameters that
+#'   are not estimates either; predicting from it warns with condition class
+#'   `hzr_infeasible_prediction`, which that option does not govern.
 #' @param newdata Optional matrix or data frame of predictors. For types requiring
 #'   time (e.g., "survival", "cumulative_hazard"), newdata should include a `time`
 #'   column, or time will be taken from the fitted object's data.
@@ -2802,6 +2806,20 @@ predict.hazard <- function(object, newdata = NULL,
       "fit = TRUE for a fitted model's predictions, or use hzr_evaluate() ",
       "to evaluate a model at parameters you supply."
     ), class = "hzr_unfitted_prediction"))
+  }
+  # A fit that ended where the likelihood is not defined, or stuck below its
+  # penalty, has no objective and parameters that are not estimates (#486,
+  # #512). Predicting from them returned survival 0 and cumulative hazard
+  # Inf with no warning of its own (#513). Warned, not refused, as an
+  # unfitted model is, under a class of its own.
+  if (isFALSE(object$fit$converged) && anyNA(object$fit$objective)) {
+    warning(warningCondition(paste0(
+      "This fit did not converge: ",
+      .hzr_infeasible_reason(object$fit$rel_gradient_reason),
+      ". These predictions come from the parameters where the optimizer ",
+      "stopped, which are not estimates. Refit from starting values ",
+      "(`theta`) at which the log-likelihood is finite."
+    ), class = "hzr_infeasible_prediction"))
   }
   if (se.fit) {
     if (!is.numeric(level) || length(level) != 1L ||
@@ -3256,6 +3274,13 @@ predict.hazard <- function(object, newdata = NULL,
          if (has_code) paste0(", nlm code ", polish_code), ")")
 }
 
+# Why a fit has no objective, for print() and predict() (#513): the reason
+# the optimizer recorded, or #486's when an object carries none.
+.hzr_infeasible_reason <- function(reason) {
+  if (length(reason) == 1L && !is.na(reason) && nzchar(reason)) return(reason)
+  "the optimizer ended where the likelihood is not defined"
+}
+
 #' Print method for fitted hazard models
 #'
 #' Compact one-block summary of a fitted `hazard` object: sample size,
@@ -3299,6 +3324,11 @@ print.hazard <- function(x, ...) {
                                   converged = x$fit$converged,
                                   reason = x$fit$rel_gradient_reason),
         sep = "\n")
+  } else if (isFALSE(x$fit$converged)) {
+    # No objective because the fit ended where the likelihood is not defined
+    # (#486) or below its penalty (#512); saying nothing hid the flag (#513).
+    cat("  converged:    FALSE: ",
+        .hzr_infeasible_reason(x$fit$rel_gradient_reason), "\n", sep = "")
   }
   # Always printed, "none" included (#242).
   # A fit saved before the limit check has no `limit` element, which reads
