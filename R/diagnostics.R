@@ -2213,7 +2213,8 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 #'     distinct candidates. Empty in refit mode.}
 #'   \item{n_nonmonotone_replicates}{Select mode only: number of otherwise
 #'     successful replicates in which a forward step *lowered* the
-#'     log-likelihood (the SAS objective, see `objective_name`). Entered models are nested, so this cannot occur at the
+#'     log-likelihood, or the SAS objective (see `objective_name`).
+#'     Entered models are nested, so this cannot occur at the
 #'     optimum; such a replicate continued from a refit that did not converge,
 #'     and its later selections are pooled on the same footing as any other.
 #'     Always `0` in refit mode.}

@@ -436,3 +436,17 @@ test_that("hzr_bootstrap()'s untested-candidate reasons name a SAS objective (#5
                         fixed = TRUE)))
   expect_false(any(grepl("ended with a log-likelihood", msgs, fixed = TRUE)))
 })
+
+test_that("a message comparing two fits names a SAS objective if either is one (#563)", {
+  skip_on_cran()
+  # hzr_stepwise() names its reason texts from the base fit and the final
+  # model: a run whose final model reads no interval row still declined
+  # candidates against SAS-objective models earlier on.
+  d <- sas_563_data()
+  fs <- sas_563_fit(d, "sas", fit = FALSE)
+  fl <- sas_563_fit(d, "likelihood", fit = FALSE)
+  expect_identical(.hzr_objective_name(fs, fl), "SAS objective")
+  expect_identical(.hzr_objective_name(fl, fs), "SAS objective")
+  expect_identical(.hzr_objective_name(fl, fl), "log-likelihood")
+  expect_identical(.hzr_objective_name(fs), "SAS objective")
+})

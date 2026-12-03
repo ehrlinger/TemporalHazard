@@ -1260,7 +1260,7 @@ hzr_stepwise <- function(fit,
             "run). This is not the same as no candidate meeting `slentry` ",
             "or `slstay`: the screen stopped without being able to test them.",
             .hzr_format_reasons(uncomputable_reasons,
-                                .hzr_objective_name(current)),
+                                .hzr_objective_name(fit, current)),
             call. = FALSE)
   } else if (n_indefinite > 0L) {
     # The run finished normally, so the branch above stays quiet -- but a
@@ -1336,7 +1336,7 @@ hzr_stepwise <- function(fit,
     warning("Stepwise selection declined ", n_rows_differ, " candidate ",
             "entr", if (n_rows_differ == 1L) "y" else "ies", " without ",
             "testing them: ",
-            .hzr_score_reason_text("rows_differ", .hzr_objective_name(current)),
+            .hzr_score_reason_text("rows_differ", .hzr_objective_name(fit, current)),
             ". See ",
             "`$criteria$uncomputable_reasons`.", call. = FALSE)
   }
@@ -1349,7 +1349,7 @@ hzr_stepwise <- function(fit,
             "entr", if (n_below_base == 1L) "y" else "ies", " without ",
             "testing them: ",
             .hzr_score_reason_text("loglik_below_base",
-                                   .hzr_objective_name(current)),
+                                   .hzr_objective_name(fit, current)),
             ". See `$criteria$uncomputable_reasons`.", call. = FALSE)
   }
   if (stopped_refit_failed) {
