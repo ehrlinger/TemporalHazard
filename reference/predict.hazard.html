@@ -96,7 +96,11 @@ at parameters you supply, use <code><a href="hzr_evaluate.html">hzr_evaluate()</
 by <code>options(TemporalHazard.warn_unfitted_prediction = )</code>, which this
 package's own tests set to <code>FALSE</code> where they exercise that capability
 deliberately; leaving it on is what tells a reader that a number came
-from a starting value.</p></dd>
+from a starting value.
+A fit that did not converge because the optimizer ended where the
+likelihood is not defined, or below its penalty, holds parameters that
+are not estimates either; predicting from it warns with condition class
+<code>hzr_infeasible_prediction</code>, which that option does not govern.</p></dd>
 
 
 <dt id="arg-newdata">newdata<a class="anchor" aria-label="anchor" href="#arg-newdata"></a></dt>

@@ -36,7 +36,11 @@ predict(
   `options(TemporalHazard.warn_unfitted_prediction = )`, which this
   package's own tests set to `FALSE` where they exercise that capability
   deliberately; leaving it on is what tells a reader that a number came
-  from a starting value.
+  from a starting value. A fit that did not converge because the
+  optimizer ended where the likelihood is not defined, or below its
+  penalty, holds parameters that are not estimates either; predicting
+  from it warns with condition class `hzr_infeasible_prediction`, which
+  that option does not govern.
 
 - newdata:
 
