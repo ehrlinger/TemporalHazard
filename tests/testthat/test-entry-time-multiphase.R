@@ -212,3 +212,99 @@ test_that("(f) genuine left truncation is unchanged", {
                tolerance = 1e-6)
   expect_lt(abs(ft$par[4]), 1e-6)
 })
+
+# An entry at exactly 0 is no entry, at every shape (#753) -------------------
+#
+# Every row without an entry is evaluated at time 0, and the code relied on
+# H(0) = 0 to make that a no-op. The decomposition clamps 0 to
+# .Machine$double.xmin, which is 0 to working precision for an ordinary shape
+# but not for an extreme one: with nu near 50, G depends on t only through
+# t^(1/nu), and G(double.xmin) is about 0.16. A fit reached this shape (the
+# #750 reprex). Each row given time_lower = 0 then subtracted H(0) from the
+# log-likelihood, silently.
+
+.g0_case <- function() {
+  set.seed(3)
+  n <- 60
+  time <- stats::rexp(n, 0.3) + 0.01
+  list(
+    time = time, status = rep(c(1, 0, 0), length.out = n),
+    phases = list(early = hzr_phase("cdf", t_half = 1, nu = 1, m = 1),
+                  const = hzr_phase("constant")),
+    # log_mu, log(t_half), nu, m of the early phase; log_mu of the constant.
+    theta = c(log(0.01), -78.729892, 52.584841, 10.592188, log(0.1)),
+    counts = c(early = 0L, const = 0L),
+    x_list = list(early = NULL, const = NULL)
+  )
+}
+
+test_that("(g) H(0) is 0 at an extreme shape, where G(double.xmin) is not (#753)", {
+  k <- .g0_case()
+  # The premise: the decomposition at its clamped time is far from 0 here.
+  expect_gt(hzr_decompos(0, t_half = exp(k$theta[2]), nu = k$theta[3],
+                         m = k$theta[4])$G, 0.1)
+  H <- .hzr_multiphase_cumhaz(c(0, 1), k$theta, k$phases, k$counts, k$x_list,
+                              per_phase = TRUE)
+  expect_identical(H$total[1], 0)
+  expect_identical(H$early[1], 0)
+  expect_gt(H$total[2], 0)
+})
+
+test_that("(h) time_lower = 0 gives the no-entry logl at an extreme shape (#753)", {
+  k <- .g0_case()
+  ll <- function(lo) {
+    .hzr_logl_multiphase(k$theta, k$time, k$status, time_lower = lo,
+                         phases = k$phases, covariate_counts = k$counts,
+                         x_list = k$x_list)
+  }
+  none <- ll(NULL)
+  expect_true(is.finite(none))
+  expect_identical(ll(rep(0, length(k$time))), none)
+})
+
+test_that("(i) the gradient at an extreme shape differentiates that logl (#753)", {
+  skip_if_not_installed("numDeriv")
+  k <- .g0_case()
+  # One genuine entry, so the gradient's start-time terms run; every other
+  # row enters at 0.
+  lo <- rep(0, length(k$time))
+  lo[2] <- k$time[2] / 2
+  f <- function(p) {
+    .hzr_logl_multiphase(p, k$time, k$status, time_lower = lo,
+                         phases = k$phases, covariate_counts = k$counts,
+                         x_list = k$x_list)
+  }
+  # The reference never evaluates anything at time 0: the no-entry logl plus
+  # row 2's own +H(entry) term (row 2 is right-censored).
+  expect_identical(k$status[2], 0)
+  ref <- function(p) {
+    .hzr_logl_multiphase(p, k$time, k$status, phases = k$phases,
+                         covariate_counts = k$counts, x_list = k$x_list) +
+      .hzr_multiphase_cumhaz(lo[2], p, k$phases, k$counts, k$x_list)
+  }
+  expect_equal(f(k$theta), ref(k$theta), tolerance = 1e-12)
+  g <- .hzr_gradient_multiphase(k$theta, k$time, k$status, time_lower = lo,
+                                phases = k$phases, covariate_counts = k$counts,
+                                x_list = k$x_list)
+  num <- numDeriv::grad(ref, k$theta, method.args = list(d = 1e-4))
+  expect_lt(max(abs(g - num) / pmax(1, abs(num))), 1e-6)
+})
+
+test_that("(j) the Hessian's start terms come only from rows with an entry (#753)", {
+  k <- .g0_case()
+  lo <- rep(0, length(k$time))
+  lo[2] <- k$time[2] / 2
+  hz <- function(idx, l) {
+    .hzr_hessian_multiphase(k$theta, k$time[idx], k$status[idx],
+                            time_lower = l, phases = k$phases,
+                            covariate_counts = k$counts, x_list = k$x_list)
+  }
+  all_rows <- seq_along(k$time)
+  # The start terms add row by row. Rows entering at 0 add nothing, so the
+  # full data's start terms are row 2's alone. (numDeriv is no reference at
+  # this shape: its Hessian of H is itself off by about 20%.)
+  full <- hz(all_rows, lo) - hz(all_rows, NULL)
+  one <- hz(2L, lo[2]) - hz(2L, NULL)
+  expect_gt(max(abs(one)), 0.01)
+  expect_lt(max(abs(full - one)), 1e-12)
+})

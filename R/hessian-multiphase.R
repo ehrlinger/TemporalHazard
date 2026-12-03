@@ -475,15 +475,20 @@ NULL
         time, tau = tau_j, gamma = pars$gamma,
         alpha = pars$alpha, eta = pars$eta)
       if (need_start) {
+        # A row without an entry starts at 0, where H and its derivatives
+        # are 0 (#753), as in the likelihood and the gradient.
+        at0 <- start_vec == 0
         d3s <- hzr_decompos_g3(start_vec, tau = tau_j, gamma = pars$gamma,
                                 alpha = pars$alpha, eta = pars$eta)
-        phase_Phi_start[[j]] <- d3s$G3
-        phase_d1_start[[j]]  <- .hzr_g3_phase_derivatives(
-          start_vec, tau = tau_j, gamma = pars$gamma,
-          alpha = pars$alpha, eta = pars$eta)
-        phase_d2_start[[j]]  <- .hzr_g3_phase_second_derivatives(
-          start_vec, tau = tau_j, gamma = pars$gamma,
-          alpha = pars$alpha, eta = pars$eta)
+        phase_Phi_start[[j]] <- .hzr_zero_at_origin(d3s$G3, at0)
+        phase_d1_start[[j]]  <- .hzr_zero_at_origin(
+          .hzr_g3_phase_derivatives(
+            start_vec, tau = tau_j, gamma = pars$gamma,
+            alpha = pars$alpha, eta = pars$eta), at0)
+        phase_d2_start[[j]]  <- .hzr_zero_at_origin(
+          .hzr_g3_phase_second_derivatives(
+            start_vec, tau = tau_j, gamma = pars$gamma,
+            alpha = pars$alpha, eta = pars$eta), at0)
       }
     } else {
       # CDF / hazard
@@ -497,14 +502,17 @@ NULL
         time, t_half = t_half_j, nu = pars$nu, m = pars$m,
         type = phases[[nm]]$type)
       if (need_start) {
-        d1s <- .hzr_phase_derivatives(start_vec, t_half = t_half_j,
-                                       nu = pars$nu, m = pars$m,
-                                       type = phases[[nm]]$type)
+        at0 <- start_vec == 0
+        d1s <- .hzr_zero_at_origin(
+          .hzr_phase_derivatives(start_vec, t_half = t_half_j,
+                                 nu = pars$nu, m = pars$m,
+                                 type = phases[[nm]]$type), at0)
         phase_Phi_start[[j]] <- d1s$Phi
         phase_d1_start[[j]]  <- d1s
-        phase_d2_start[[j]]  <- .hzr_phase_second_derivatives(
-          start_vec, t_half = t_half_j, nu = pars$nu, m = pars$m,
-          type = phases[[nm]]$type)
+        phase_d2_start[[j]]  <- .hzr_zero_at_origin(
+          .hzr_phase_second_derivatives(
+            start_vec, t_half = t_half_j, nu = pars$nu, m = pars$m,
+            type = phases[[nm]]$type), at0)
       }
     }
 
