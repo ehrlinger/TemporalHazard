@@ -209,7 +209,7 @@ completed after declining one. The tally counts attempts, not
 distinct candidates. Empty in refit mode.}
 \item{n_nonmonotone_replicates}{Select mode only: number of otherwise
 successful replicates in which a forward step \emph{lowered} the
-log-likelihood. Entered models are nested, so this cannot occur at the
+log-likelihood (the SAS objective, see \code{objective_name}). Entered models are nested, so this cannot occur at the
 optimum; such a replicate continued from a refit that did not converge,
 and its later selections are pooled on the same footing as any other.
 Always \code{0} in refit mode.}
@@ -257,6 +257,10 @@ counted once. A replicate can meet several, so this is not their sum.
 \code{print()} reports it.}
 \item{mode}{\code{"refit"} (fixed-formula bootstrap) or \code{"select"}
 (embedded stepwise selection).}
+\item{objective_name}{\code{"log-likelihood"}, or \code{"SAS objective"} when
+\code{object} was fitted with \code{objective = "sas"} and reads an
+interval-censored row, where the maximized value is not a
+log-likelihood. The messages and \code{print()} name it.}
 \item{scope}{Only present when \code{mode == "select"}: the candidate
 scope used.}
 \item{unresolved}{Only present when \code{mode == "select"}: the

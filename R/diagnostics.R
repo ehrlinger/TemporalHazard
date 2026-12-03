@@ -2213,7 +2213,7 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 #'     distinct candidates. Empty in refit mode.}
 #'   \item{n_nonmonotone_replicates}{Select mode only: number of otherwise
 #'     successful replicates in which a forward step *lowered* the
-#'     log-likelihood. Entered models are nested, so this cannot occur at the
+#'     log-likelihood (the SAS objective, see `objective_name`). Entered models are nested, so this cannot occur at the
 #'     optimum; such a replicate continued from a refit that did not converge,
 #'     and its later selections are pooled on the same footing as any other.
 #'     Always `0` in refit mode.}
@@ -2261,6 +2261,10 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 #'     `print()` reports it.}
 #'   \item{mode}{`"refit"` (fixed-formula bootstrap) or `"select"`
 #'     (embedded stepwise selection).}
+#'   \item{objective_name}{`"log-likelihood"`, or `"SAS objective"` when
+#'     `object` was fitted with `objective = "sas"` and reads an
+#'     interval-censored row, where the maximized value is not a
+#'     log-likelihood. The messages and `print()` name it.}
 #'   \item{scope}{Only present when `mode == "select"`: the candidate
 #'     scope used.}
 #'   \item{unresolved}{Only present when `mode == "select"`: the
@@ -3364,7 +3368,9 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
             "or `slstay`. Every reported selection frequency is biased by ",
             "them: a candidate they could not test for entry counts as not ",
             "selected, and one they could not test for removal as selected.",
-            .hzr_format_reasons(uncomputable_reasons), call. = FALSE)
+            .hzr_format_reasons(uncomputable_reasons,
+                                .hzr_objective_name(object)),
+            call. = FALSE)
   } else if (n_indefinite > 0L) {
     # No replicate stopped, so the branch above stays quiet. Under
     # `criterion = "score"` such a candidate is refit and Wald-tested, so
@@ -3440,7 +3446,8 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
 
   if (n_nonmonotone_reps > 0L) {
     warning(n_nonmonotone_reps, " of ", n_success, " successful replicates ",
-            "had a forward step LOWER the log-likelihood. Entered models are ",
+            "had a forward step LOWER the ", .hzr_objective_name(object),
+            ". Entered models are ",
             "nested, so that cannot happen at the optimum -- those replicates ",
             "continued from a refit that did not converge, and the variables ",
             "they selected afterwards are in the pooled frequencies on the ",
@@ -3453,7 +3460,7 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
             "completed after declining a candidate entry without testing it, ",
             "so unless a later step tested and entered it, it counts as not ",
             "selected and its selection frequency may be understated.",
-            .hzr_format_reasons(declined_reasons),
+            .hzr_format_reasons(declined_reasons, .hzr_objective_name(object)),
             " See `$uncomputable_reasons`.",
             call. = FALSE)
   }
@@ -3525,7 +3532,9 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
     n_wald_untested_replicates      = n_wald_untested_reps,
     n_declined_replicates           = n_declined_reps,
     n_flagged_replicates            = n_flagged_reps,
-    mode      = if (select_mode) "select" else "refit"
+    mode      = if (select_mode) "select" else "refit",
+    # What print() calls the objective a forward step lowered (#563).
+    objective_name = .hzr_objective_name(object)
   )
   if (select_mode) {
     result$scope <- scope
@@ -3566,7 +3575,9 @@ print.hzr_bootstrap <- function(x, digits = 4, ...) {
     n_possible_false_max_replicates = "possible false maximum",
     n_gradient_fail_replicates      = "stopped on a failed gradient test",
     n_unrep_scale_replicates        = "Weibull mu not representable",
-    n_nonmonotone_replicates        = "a forward step lowered the log-likelihood",
+    n_nonmonotone_replicates        = paste("a forward step lowered the",
+                                            x$objective_name %||%
+                                              "log-likelihood"),
     n_uncomputable_replicates       = "screen stopped: no candidate testable",
     n_refit_failed_replicates       = "a candidate refit failed",
     n_wald_untested_replicates      = "a variable decided without a Wald test",

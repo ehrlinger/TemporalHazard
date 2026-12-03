@@ -77,6 +77,21 @@
   isTRUE(any(status[read] == 2, na.rm = TRUE))
 }
 
+#' What to call a fit's maximised objective in a message
+#'
+#' `"SAS objective"` when any fit in `...` is one
+#' `.hzr_objective_not_loglik()` flags, else `"log-likelihood"`. A message
+#' that compares two fits' objectives passes both, so neither value is
+#' called a log-likelihood when one of them is not (#563).
+#' @param ... `hazard` objects.
+#' @return A single string.
+#' @keywords internal
+#' @noRd
+.hzr_objective_name <- function(...) {
+  sas <- vapply(list(...), .hzr_objective_not_loglik, logical(1))
+  if (any(sas)) "SAS objective" else "log-likelihood"
+}
+
 #' Why a fit cannot be refit with a mutated scope
 #'
 #' Single decision point for "can `.hzr_refit_with_scope()` handle this
