@@ -586,7 +586,8 @@ hzr_stepwise <- function(fit,
   if (criterion == "aic" && base_unfitted) {
     stop("criterion = 'aic' requires a converged base model with fitted ",
          "coefficients; this fit did not converge, and each candidate's ",
-         "delta AIC is measured against its log-likelihood. Supply theta ",
+         "delta AIC is measured against its ", .hzr_objective_name(fit),
+         ". Supply theta ",
          "starting values to hazard(), or use criterion = 'wald' with ",
          "direction = 'forward'.",
          call. = FALSE)
@@ -1053,16 +1054,22 @@ hzr_stepwise <- function(fit,
         if (is.finite(entered_objective) && is.finite(prev_objective) &&
               entered_objective < prev_objective - obj_tol) {
           n_nonmonotone_entries <- n_nonmonotone_entries + 1L
+          # Named from both models: under objective = "sas" with interval
+          # rows neither value is a log-likelihood (#563).
+          obj_name <- .hzr_objective_name(current, fwd$fit)
           warning("Stepwise forward step ", step_no + 1L, " entered ",
                   fwd$variable,
                   if (!is.na(fwd$phase)) paste0(" (", fwd$phase, ")") else "",
-                  " and the log-likelihood FELL, ", format(prev_objective),
+                  " and the ", obj_name, " FELL, ", format(prev_objective),
                   " -> ", format(entered_objective), " (",
                   format(entered_objective - prev_objective), "). The entered ",
                   "model contains the current one, so this cannot happen at ",
                   "the optimum: the refit did not converge, and every later ",
                   "step is scored against a model that is not at its optimum. ",
-                  "See `$steps$delta_logLik`.", call. = FALSE)
+                  "See `$steps$delta_logLik`",
+                  if (obj_name != "log-likelihood") {
+                    ", which holds the change in the SAS objective"
+                  }, ".", call. = FALSE)
         }
         current <- fwd$fit
         # Recorded under the model's term label, as a drop is, so one
@@ -1252,7 +1259,9 @@ hzr_stepwise <- function(fit,
             n_uncomputable_scores, " candidate score(s) were NA across the ",
             "run). This is not the same as no candidate meeting `slentry` ",
             "or `slstay`: the screen stopped without being able to test them.",
-            .hzr_format_reasons(uncomputable_reasons), call. = FALSE)
+            .hzr_format_reasons(uncomputable_reasons,
+                                .hzr_objective_name(fit, current)),
+            call. = FALSE)
   } else if (n_indefinite > 0L) {
     # The run finished normally, so the branch above stays quiet -- but a
     # candidate the score test could not evaluate at beta = 0 is usually one
@@ -1326,7 +1335,9 @@ hzr_stepwise <- function(fit,
   if (!stopped_uncomputable && n_rows_differ > 0L) {
     warning("Stepwise selection declined ", n_rows_differ, " candidate ",
             "entr", if (n_rows_differ == 1L) "y" else "ies", " without ",
-            "testing them: ", .hzr_score_reason_text("rows_differ"), ". See ",
+            "testing them: ",
+            .hzr_score_reason_text("rows_differ", .hzr_objective_name(fit, current)),
+            ". See ",
             "`$criteria$uncomputable_reasons`.", call. = FALSE)
   }
   # A refit that ended below its base was rejected on a dAIC it never earned:
@@ -1336,7 +1347,9 @@ hzr_stepwise <- function(fit,
   if (!stopped_uncomputable && n_below_base > 0L) {
     warning("Stepwise selection declined ", n_below_base, " candidate ",
             "entr", if (n_below_base == 1L) "y" else "ies", " without ",
-            "testing them: ", .hzr_score_reason_text("loglik_below_base"),
+            "testing them: ",
+            .hzr_score_reason_text("loglik_below_base",
+                                   .hzr_objective_name(fit, current)),
             ". See `$criteria$uncomputable_reasons`.", call. = FALSE)
   }
   if (stopped_refit_failed) {

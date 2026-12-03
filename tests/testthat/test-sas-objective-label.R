@@ -208,3 +208,245 @@ test_that("the stepwise trace labels a SAS objective as one (#556)", {
   expect_match(trace, "SAS objective = ", fixed = TRUE)
   expect_false(grepl("logLik = ", trace, fixed = TRUE))
 })
+
+# #563: the messages that compare or name the objective -------------------
+#
+# The leftovers of #544. Each message below called an `objective = "sas"`
+# value a log-likelihood. The fixture is avc with every third death made
+# interval-censored, so the SAS objective is not a log-likelihood, and it is
+# healthy enough that `status` enters `early` on a Wald test.
+
+sas_563_data <- function() {
+  data("avc", package = "TemporalHazard", envir = environment())
+  d <- avc[stats::complete.cases(avc), ]
+  ev <- which(d$dead == 1)
+  iv <- ev[seq(1, length(ev), by = 3)]
+  d$st <- d$dead
+  d$st[iv] <- 2
+  d$lo <- 0
+  d$lo[iv] <- d$int_dead[iv] * 0.5
+  d
+}
+
+sas_563_fit <- function(d, objective, fit = TRUE) {
+  suppressWarnings(hazard(
+    time = d$int_dead, status = d$st, time_lower = d$lo,
+    time_upper = d$int_dead, data = d, dist = "multiphase",
+    objective = objective, fit = fit,
+    phases = list(early = hzr_phase("cdf", t_half = 0.5, nu = 1, m = 1,
+                                    fixed = "shapes"),
+                  constant = hzr_phase("constant")),
+    control = list(n_starts = 1L)))
+}
+
+# Every warning's message, in order, with the run's value.
+sas_563_warnings <- function(expr) {
+  msgs <- character()
+  value <- withCallingHandlers(expr, warning = function(w) {
+    msgs <<- c(msgs, conditionMessage(w))
+    invokeRestart("muffleWarning")
+  })
+  list(value = value, msgs = msgs)
+}
+
+# A forward step's entered model, marked as ending `below` units under the
+# model it was entered from.
+sas_563_mock_fell <- function(below, env = parent.frame()) {
+  orig <- .hzr_stepwise_forward_step
+  local_mocked_bindings(
+    .hzr_stepwise_forward_step = function(...) {
+      out <- orig(...)
+      if (isTRUE(out$accepted)) {
+        out$fit$fit$objective <- out$fit$fit$objective - below
+      }
+      out
+    },
+    .env = env
+  )
+}
+
+test_that("a forward step that lowers a SAS objective says so (#563)", {
+  skip_on_cran()
+  d <- sas_563_data()
+  run <- function(fit) {
+    sas_563_warnings(hzr_stepwise(
+      fit, scope = list(early = ~ status), data = d, direction = "forward",
+      criterion = "wald", slentry = 0.5, trace = FALSE, max_steps = 1L,
+      control = list(n_starts = 1L)))
+  }
+  # The genuine step gains about 19 units; 100 puts it well below its base.
+  sas_563_mock_fell(100)
+
+  fs <- sas_563_fit(d, "sas")
+  expect_true(.hzr_objective_not_loglik(fs))
+  out <- run(fs)
+  expect_identical(out$value$criteria$n_nonmonotone_entries, 1L)
+  fell <- grep("FELL", out$msgs, fixed = TRUE, value = TRUE)
+  expect_length(fell, 1L)
+  expect_match(fell, "entered status (early) and the SAS objective FELL",
+               fixed = TRUE)
+  expect_match(fell, "`$steps$delta_logLik`, which holds the change in the SAS objective.",
+               fixed = TRUE)
+  expect_false(grepl("log-likelihood", fell, fixed = TRUE))
+
+  # Known positive: a likelihood fit keeps its wording.
+  out_l <- run(sas_563_fit(d, "likelihood"))
+  fell_l <- grep("FELL", out_l$msgs, fixed = TRUE, value = TRUE)
+  expect_length(fell_l, 1L)
+  expect_match(fell_l, "and the log-likelihood FELL", fixed = TRUE)
+  expect_match(fell_l, "See `$steps$delta_logLik`.", fixed = TRUE)
+})
+
+test_that("the AIC refusal of an unfitted base names a SAS objective (#563)", {
+  skip_on_cran()
+  d <- sas_563_data()
+  refuse <- function(fit) {
+    tryCatch(suppressWarnings(hzr_stepwise(
+      fit, scope = list(early = ~ status), data = d, criterion = "aic",
+      trace = FALSE)), error = conditionMessage)
+  }
+  fs <- sas_563_fit(d, "sas", fit = FALSE)
+  expect_true(.hzr_objective_not_loglik(fs))
+  msg <- refuse(fs)
+  expect_match(msg, "delta AIC is measured against its SAS objective.",
+               fixed = TRUE)
+  expect_match(refuse(sas_563_fit(d, "likelihood", fit = FALSE)),
+               "delta AIC is measured against its log-likelihood.",
+               fixed = TRUE)
+})
+
+# An AIC candidate whose refit ends below its base is declined untested
+# (#490). A real refit no longer does (#551), so the status refit is marked
+# 11 units below its base; everything downstream of it is real.
+sas_563_mock_below <- function(env = parent.frame()) {
+  orig <- .hzr_refit_with_scope
+  local_mocked_bindings(
+    .hzr_refit_with_scope = function(current, action = c("add", "drop"), var,
+                                     phase = NULL, data, ...) {
+      r <- orig(current, action = action, var = var, phase = phase,
+                data = data, ...)
+      if (identical(action, "add") && identical(var, "status")) {
+        r$fit$objective <- current$fit$objective - 11
+      }
+      r
+    },
+    .env = env
+  )
+}
+
+test_that("a declined AIC entry's reason names a SAS objective (#563)", {
+  skip_on_cran()
+  d <- sas_563_data()
+  sas_563_mock_below()
+  screen <- function(fit, scope) {
+    sas_563_warnings(hzr_stepwise(
+      fit, scope = scope, data = d, direction = "forward", criterion = "aic",
+      trace = FALSE, control = list(n_starts = 1L)))$msgs
+  }
+  fs <- sas_563_fit(d, "sas")
+  fl <- sas_563_fit(d, "likelihood")
+  below <- "the candidate's refit ended with a SAS objective below the current model's"
+
+  # Only candidate: the screen stops, and the reasons are tallied.
+  stop_msg <- grep("stopped because no remaining candidate",
+                   screen(fs, list(early = ~ status)), fixed = TRUE,
+                   value = TRUE)
+  expect_length(stop_msg, 1L)
+  expect_match(stop_msg, paste0("Causes: 1 x ", below), fixed = TRUE)
+  expect_false(grepl("log-likelihood", stop_msg, fixed = TRUE))
+
+  # With a second candidate scored, the screen completes and says it declined.
+  declined <- grep("declined 1 candidate entry without testing",
+                   screen(fs, list(early = ~ status, constant = ~ age)),
+                   fixed = TRUE, value = TRUE)
+  expect_length(declined, 1L)
+  expect_match(declined, below, fixed = TRUE)
+  expect_false(grepl("log-likelihood", declined, fixed = TRUE))
+
+  # Known positive.
+  stop_l <- grep("stopped because no remaining candidate",
+                 screen(fl, list(early = ~ status)), fixed = TRUE,
+                 value = TRUE)
+  expect_match(stop_l, "ended with a log-likelihood below", fixed = TRUE)
+})
+
+test_that("a declined AIC entry on different rows names a SAS objective (#563)", {
+  skip_on_cran()
+  d <- sas_563_data()
+  # A missing covariate on rows the base fitted: a multiphase refit drops
+  # them, so the candidate sums fewer rows than its base (#488).
+  d$age[which(d$st == 0)[1:5]] <- NA
+  fs <- sas_563_fit(d, "sas")
+  expect_true(.hzr_objective_not_loglik(fs))
+  msgs <- sas_563_warnings(hzr_stepwise(
+    fs, scope = list(early = ~ age + status), data = d, direction = "forward",
+    criterion = "aic", trace = FALSE, max_steps = 1L,
+    control = list(n_starts = 1L)))$msgs
+  rows <- grep("summed fewer rows", msgs, fixed = TRUE, value = TRUE)
+  expect_length(rows, 1L)
+  expect_match(rows, "the candidate's SAS objective summed fewer rows",
+               fixed = TRUE)
+})
+
+test_that("hzr_bootstrap() names a SAS objective a forward step lowered (#563)", {
+  skip_on_cran()
+  d <- sas_563_data()
+  sas_563_mock_fell(100)
+  boot <- function(fit) {
+    sas_563_warnings(hzr_bootstrap(
+      fit, n_boot = 2L, seed = 1L, scope = list(early = ~ status),
+      direction = "forward", criterion = "wald", slentry = 0.5,
+      max_steps = 1L))
+  }
+  out <- boot(sas_563_fit(d, "sas"))
+  b <- out$value
+  # The premise: both replicates succeeded and both stepped down.
+  expect_identical(b$n_success, 2L)
+  expect_identical(b$n_nonmonotone_replicates, 2L)
+  expect_identical(b$objective_name, "SAS objective")
+  lower <- grep("had a forward step LOWER", out$msgs, fixed = TRUE,
+                value = TRUE)
+  expect_length(lower, 1L)
+  expect_match(lower, "LOWER the SAS objective. Entered", fixed = TRUE)
+  printed_b <- utils::capture.output(print(b))
+  expect_true(any(printed_b == "  2: a forward step lowered the SAS objective"))
+  expect_false(any(grepl("log-likelihood", printed_b, fixed = TRUE)))
+
+  # Known positive.
+  out_l <- boot(sas_563_fit(d, "likelihood"))
+  expect_identical(out_l$value$objective_name, "log-likelihood")
+  expect_match(grep("had a forward step LOWER", out_l$msgs, fixed = TRUE,
+                    value = TRUE),
+               "LOWER the log-likelihood. Entered", fixed = TRUE)
+  expect_true(any(utils::capture.output(print(out_l$value)) ==
+                    "  2: a forward step lowered the log-likelihood"))
+})
+
+test_that("hzr_bootstrap()'s untested-candidate reasons name a SAS objective (#563)", {
+  skip_on_cran()
+  d <- sas_563_data()
+  sas_563_mock_below()
+  msgs <- sas_563_warnings(hzr_bootstrap(
+    sas_563_fit(d, "sas"), n_boot = 2L, seed = 1L,
+    scope = list(early = ~ status), direction = "forward",
+    criterion = "aic"))$msgs
+  causes <- grep("Causes:", msgs, fixed = TRUE, value = TRUE)
+  expect_gt(length(causes), 0L)
+  expect_true(all(grepl("ended with a SAS objective below", causes,
+                        fixed = TRUE)))
+  expect_false(any(grepl("ended with a log-likelihood", msgs, fixed = TRUE)))
+})
+
+test_that("a message comparing two fits names a SAS objective if either is one (#563)", {
+  skip_on_cran()
+  # hzr_stepwise() names its reason texts from the base fit and the final
+  # model: a run whose final model reads no interval row still declined
+  # candidates against SAS-objective models earlier on.
+  d <- sas_563_data()
+  fs <- sas_563_fit(d, "sas", fit = FALSE)
+  fl <- sas_563_fit(d, "likelihood", fit = FALSE)
+  expect_identical(.hzr_objective_name(fs, fl), "SAS objective")
+  expect_identical(.hzr_objective_name(fl, fs), "SAS objective")
+  expect_identical(.hzr_objective_name(fl, fl), "log-likelihood")
+  expect_identical(.hzr_objective_name(fs), "SAS objective")
+})

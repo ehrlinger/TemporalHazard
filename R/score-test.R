@@ -1342,7 +1342,7 @@
 #' silently becoming an empty string.
 #'
 #' @noRd
-.hzr_score_reason_text <- function(reason) {
+.hzr_score_reason_text <- function(reason, objective_name = "log-likelihood") {
   txt <- c(
     information_indefinite = paste(
       "the observed information at beta = 0 was indefinite. That usually means",
@@ -1412,13 +1412,13 @@
     rows_differ = paste(
       "under `criterion = \"aic\"`, the candidate's refit was fitted on",
       "different rows from the current model: a multiphase fit drops every",
-      "row where a covariate is missing, so the candidate's log-likelihood",
+      "row where a covariate is missing, so the candidate's", objective_name,
       "summed fewer rows and its AIC could not be compared. Remove or impute",
       "the missing values before the screen, so every model uses the same rows"
     ),
     loglik_below_base = paste(
-      "the candidate's refit ended with a log-likelihood below the current",
-      "model's, although the candidate model contains the current one. That",
+      "the candidate's refit ended with a", objective_name, "below the",
+      "current model's, although the candidate model contains the current one. That",
       "cannot happen at the optimum, so the refit did not converge, and",
       "neither its AIC nor its Wald test describes a fitted model. More",
       "starting points (`control$n_starts`) or iterations (`control$maxit`)",
@@ -1466,11 +1466,11 @@
 #' Render a reason tally as "n x <prose>" lines
 #'
 #' @noRd
-.hzr_format_reasons <- function(tally) {
+.hzr_format_reasons <- function(tally, objective_name = "log-likelihood") {
   if (length(tally) == 0L) return("")
   paste0(
     " Causes: ",
-    paste0(as.integer(tally), " x ", .hzr_score_reason_text(names(tally)),
+    paste0(as.integer(tally), " x ", .hzr_score_reason_text(names(tally), objective_name),
            collapse = "; "),
     "."
   )
