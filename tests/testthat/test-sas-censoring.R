@@ -228,6 +228,23 @@ test_that("WEIGHT multiplies the event count but leaves censored rows at 1", {
   expect_false(any(w == 0))
 })
 
+test_that("?hazard's WEIGHT recipe gives the translator's weights (#755)", {
+  # ?hazard tells a SAS user to write weights = ifelse(status == 0, 1, WT),
+  # times the event count where EVENT counts. That must stay what the
+  # translator emits. The data has the cases where a bare WT differs:
+  # censored rows with WT other than 1, one with WT = 0, and a count of 2.
+  d <- list(DEAD = c(1, 0, 2, 0, 1), WT = c(4, 0, 3, 2.5, 0.5))
+  status <- as.numeric(d$DEAD > 0)
+  got <- .hzr_censor_spec(list(EVENT = "DEAD", TIME = "T", WEIGHT = "WT"))
+  translated <- eval(got$weights_expr, d)
+  expect_equal(translated, ifelse(status == 0, 1, d$DEAD * d$WT))
+  # The 0/1 form of the recipe, on rows whose count is 1.
+  one <- d$DEAD <= 1
+  expect_equal(translated[one], ifelse(status == 0, 1, d$WT)[one])
+  # The bare WT the old ?hazard text invited differs on censored rows.
+  expect_false(isTRUE(all.equal(translated, d$WT)))
+})
+
 test_that("an ICENSOR-only job weights interval rows by C3 * WT and the rest by 1", {
   got <- .hzr_censor_spec(list(TIME = "T", ICENSOR = c("C3", "CTIME"),
                                WEIGHT = "WT"))
