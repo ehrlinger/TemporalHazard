@@ -47,7 +47,9 @@ expect_infeasible_486 <- function(dist) {
   expect_match(res$summarised, "converged:\\s+FALSE", all = FALSE)
   # print() says so too, with the cause (#513); it showed neither line.
   expect_match(res$printed,
-               "^  converged: +FALSE: the optimizer ended where the likelihood is not defined",
+               paste0("^  converged: +FALSE: the optimizer ended where the ",
+                      "likelihood is not defined \\(the starting values are ",
+                      "infeasible\\)$"),
                all = FALSE)
   shown <- c(res$printed, res$summarised)
   expect_false(any(grepl("log-lik", shown, fixed = TRUE)))
@@ -121,10 +123,31 @@ test_that("predict() on an infeasible fit warns that it predicts from non-estima
     )
     expect_identical(classes, "hzr_infeasible_prediction")
     expect_length(surv, nrow(nd))
+    # The message carries the fit's own reason.
     expect_warning(predict(bad, newdata = nd, type = "cumulative_hazard"),
-                   "not estimates", class = "hzr_infeasible_prediction")
+                   "(the starting values are infeasible). These predictions",
+                   fixed = TRUE, class = "hzr_infeasible_prediction")
     # The known positive: a converged fit predicts without it.
     good <- fit_486(dist, sane_486[[dist]])$fit
     expect_no_warning(predict(good, newdata = nd, type = "survival"))
+    # Not converged but with an objective (an iteration limit, say) is a
+    # fit that stopped early, not one without a likelihood: no warning.
+    early <- good
+    early$fit$converged <- FALSE
+    expect_no_warning(predict(early, newdata = nd, type = "survival"))
   }
+})
+
+test_that("print() and predict() name a cause for an object that recorded none (#513)", {
+  # An object without the recorded reason still says why it has no
+  # objective, in #486's words.
+  bad <- fit_486("exponential", infeasible_486[["exponential"]])$fit
+  bad$fit$rel_gradient_reason <- NULL
+  expect_match(utils::capture.output(print(bad)),
+               "^  converged: +FALSE: the optimizer ended where the likelihood is not defined$",
+               all = FALSE)
+  expect_warning(predict(bad, newdata = data.frame(time = 1),
+                         type = "survival"),
+                 "did not converge: the optimizer ended where the likelihood is not defined. These",
+                 fixed = TRUE, class = "hzr_infeasible_prediction")
 })
