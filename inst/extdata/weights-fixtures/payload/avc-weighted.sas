@@ -10,8 +10,10 @@
  * into inst/fixtures/weighted-avc-fractional.rds.
  *
  * Purpose: confirm SAS PROC HAZARD's WEIGHT statement matches R's
- * hazard(weights = ...) for NON-INTEGER (inverse-probability-style)
- * weights -- roadmap 7a / FIXTURE-GAP-LIST B5.  R-side correctness is
+ * hazard(weights = ifelse(dead == 0, 1, ipw)) for NON-INTEGER weights --
+ * roadmap 7a / FIXTURE-GAP-LIST B5.  WEIGHT multiplies event rows only;
+ * a right-censored row counts 1 whatever its IPW (setlik.c, #755), so
+ * the R side cannot pass IPW straight through.  R-side correctness is
  * already proven by the additive-split + linear-scaling invariants in
  * test-weights.R; this fixture is the external SAS confirmation.
  *
@@ -67,7 +69,8 @@ RUN;
 
 /* -- Weighted two-phase fit via PROC HAZARD ------------------------------- */
 /*                                                                           */
-/* WEIGHT IPW applies the fractional column as Fisher observation weights.   */
+/* WEIGHT IPW multiplies the event rows by the fractional column; censored */
+/* rows count 1 (#755).                                                      */
 /* No SELECTION -- AGE is forced into both phases so the model is fixed and  */
 /* the R parity refit uses the identical specification.                      */
 

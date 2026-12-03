@@ -2,6 +2,12 @@
 # Roadmap 7a / FIXTURE-GAP-LIST B5: confirm SAS PROC HAZARD's WEIGHT
 # statement matches hazard(weights = ...) for non-integer weights.
 #
+# WEIGHT is not a case weight: PROC HAZARD multiplies it into event rows
+# only, and a right-censored row counts 1 whatever its weight (setlik.c,
+# #755). So the R side passes ifelse(dead == 0, 1, ipw), not ipw. Passing
+# ipw straight through weights the censored rows too, a different model
+# whenever ipw is not 1 on them, as it is not in avc-weighted.csv.
+#
 # R-side correctness is already proven without SAS by the additive-split
 # and linear-scaling invariants in test-weights.R.  This test adds the
 # external SAS confirmation, and like the other parity tests it skips
@@ -49,7 +55,7 @@
       early    = hzr_phase("cdf", t_half = 0.1512095, nu = 1.438652, m = 1,
                            fixed = "shapes", formula = ~ age),
       constant = hzr_phase("constant", formula = ~ age)),
-    weights = d$ipw, fit = TRUE,
+    weights = ifelse(d$dead == 0, 1, d$ipw), fit = TRUE,
     control = list(n_starts = 3L, maxit = 500L, conserve = TRUE)))
 }
 

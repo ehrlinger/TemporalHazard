@@ -186,10 +186,20 @@ column and the column of prediction times in the decomposed output of
 
 \item{fit}{Logical; if TRUE, fit the model via maximum likelihood (default FALSE).}
 
-\item{weights}{Optional numeric vector of observation weights (non-negative).
-Each observation's log-likelihood contribution is multiplied by its weight.
-Use for severity-weighted repeated events. Default \code{NULL} (unit weights).
-Implements the SAS \code{WEIGHT} statement. With \code{data}, a name is looked up
+\item{weights}{Optional numeric vector of case weights (non-negative).
+Each observation's log-likelihood contribution is multiplied by its
+weight, censored rows included, as in \code{\link[stats:lm]{stats::lm()}}. Default \code{NULL} (unit
+weights).
+
+This is not the SAS \code{WEIGHT} statement. \code{WEIGHT} gives the value of an
+event, such as its severity, and PROC HAZARD multiplies it into event and
+interval-censored rows only: a right-censored row counts 1 whatever its
+\code{WEIGHT}. Passing the \code{WEIGHT} variable straight to \code{weights} therefore
+fits a different model whenever it is not 1 on censored rows, and a
+censored row with weight 0 drops out. The SAS equivalent is
+\code{weights = ifelse(status == 0, 1, WT)}, times the event count when
+\code{EVENT} counts more than one event on a row, which is what
+\code{\link[=hzr_translate_sas]{hzr_translate_sas()}} writes. With \code{data}, a name is looked up
 among its columns first and then in the calling environment, on both
 interfaces. \code{\link[stats:lm]{stats::lm()}} also looks in \code{data} first, but then in the
 formula's environment rather than the caller's, so a formula built
