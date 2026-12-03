@@ -461,10 +461,13 @@
 #'
 #' @param x A numeric vector the length of `at`, or a list of them; other
 #'   elements (a scalar, `NULL`) are returned unchanged.
-#' @param at Logical vector, `TRUE` where the time is exactly 0.
+#' @param at Logical vector, `TRUE` where the time is exactly 0. An `NA`
+#'   (a missing time) is left alone, so the missing value reaches the data
+#'   checks downstream instead of failing here.
 #' @return `x` with the rows in `at` set to 0.
 #' @noRd
 .hzr_zero_at_origin <- function(x, at) {
+  at <- !is.na(at) & at
   if (is.null(x) || !any(at)) return(x)
   if (is.list(x)) {
     x[] <- lapply(x, .hzr_zero_at_origin, at = at)

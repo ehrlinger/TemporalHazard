@@ -579,15 +579,19 @@ test_that("the time measure is taken over the measured rows only", {
   expect_identical(attr(sh, "time_variation"), 0)
 })
 
-test_that("all-zero times are a measured zero, not an unmeasured NA", {
-  # Reachable rather than defensive: a g3 phase returns G3(0) > 0, so `ok` is
-  # all TRUE and the maximum is 0. Dividing would give NaN.
+test_that("all-zero times carry no usable total, so nothing is measured (#753)", {
+  # Lambda(0) is 0 for every phase. This test used to rely on a g3 phase
+  # returning G3(0) > 0 and asserted a time variation of 0; that value was the
+  # #753 defect. At time 0 there is no share to take, so both columns are NA
+  # and the frame keeps its shape.
   ph <- ident_ns(".hzr_validate_phases")(
     list(late = hzr_phase("g3"), constant = hzr_phase("constant")))
   sh <- ident_ns(".hzr_phase_shares")(
     c(log(0.045), log(1), 1, 1, 1, log(0.036)), rep(0, 10), ph,
     c(late = 0L, constant = 0L), list(late = NULL, constant = NULL))
-  expect_identical(attr(sh, "time_variation"), 0)
+  expect_identical(sh$phase, c("late", "constant"))
+  expect_identical(sh$share, c(NA_real_, NA_real_))
+  expect_identical(sh$variation, c(NA_real_, NA_real_))
 })
 
 test_that("the degenerate branch still returns the shares, without the measure", {
