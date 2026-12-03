@@ -64,6 +64,7 @@ reference:
       - summary.hzr_stepwise
       - as.data.frame.hzr_stepwise
       - stepwise_trace
+      - hzr_score_candidates
   - title: Decomposition
     contents:
       - hzr_decompos
