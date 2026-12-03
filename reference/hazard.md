@@ -233,12 +233,23 @@ hazard(
 
 - weights:
 
-  Optional numeric vector of observation weights (non-negative). Each
-  observation's log-likelihood contribution is multiplied by its weight.
-  Use for severity-weighted repeated events. Default `NULL` (unit
-  weights). Implements the SAS `WEIGHT` statement. With `data`, a name
-  is looked up among its columns first and then in the calling
-  environment, on both interfaces.
+  Optional numeric vector of case weights (non-negative). Each
+  observation's log-likelihood contribution is multiplied by its weight,
+  censored rows included, as in
+  [`stats::lm()`](https://rdrr.io/r/stats/lm.html). Default `NULL` (unit
+  weights).
+
+  This is not the SAS `WEIGHT` statement. `WEIGHT` gives the value of an
+  event, such as its severity, and PROC HAZARD multiplies it into event
+  and interval-censored rows only: a right-censored row counts 1
+  whatever its `WEIGHT`. Passing the `WEIGHT` variable straight to
+  `weights` therefore fits a different model whenever it is not 1 on
+  censored rows, and a censored row with weight 0 drops out. The SAS
+  equivalent is `weights = ifelse(status == 0, 1, WT)`, times the event
+  count when `EVENT` counts more than one event on a row, which is what
+  [`hzr_translate_sas()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_translate_sas.md)
+  writes. With `data`, a name is looked up among its columns first and
+  then in the calling environment, on both interfaces.
   [`stats::lm()`](https://rdrr.io/r/stats/lm.html) also looks in `data`
   first, but then in the formula's environment rather than the caller's,
   so a formula built inside another function does not bring that

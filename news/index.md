@@ -1,5 +1,172 @@
 # Changelog
 
+## TemporalHazard 1.3.2
+
+This is a patch release, but some fits that ran under 1.3.1 now give a
+different result or stop:
+
+- A fit of data with interval- or left-censored rows now conserves
+  events
+  ([\#750](https://github.com/ehrlinger/TemporalHazard/issues/750)), so
+  its estimates change under the default `conserve = TRUE`.
+- A multiphase fit with covariates searches each start twice
+  ([\#416](https://github.com/ehrlinger/TemporalHazard/issues/416)). It
+  takes about twice as long, and on a degenerate model it can now stop
+  with `hzr_limit_refusal` where it used to return a fit with a shape at
+  a limit.
+- A `theta` that disagrees with a value fixed in
+  [`hzr_phase()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_phase.md)
+  now stops with `hzr_fixed_theta_conflict`
+  ([\#743](https://github.com/ehrlinger/TemporalHazard/issues/743)).
+- The package now requires R \>= 4.2.0.
+
+It adds
+[`hzr_score_candidates()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_score_candidates.md)
+and `hzr_stepwise()$step_tables`, SAS’s tables of the variables in and
+not in the model.
+
+### Changes since 1.3.1
+
+- [`hzr_bootstrap()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_bootstrap.md)
+  now stores the counts of flagged replicates that it used to report
+  only in a warning: `n_possible_false_max_replicates`,
+  `n_gradient_fail_replicates`, `n_unrep_scale_replicates`,
+  `n_refit_failed_replicates`, `n_refit_stopped_replicates`,
+  `n_wald_untested_replicates` and `n_declined_replicates`, and
+  `n_flagged_replicates`, the number of replicates flagged for any
+  reason, each counted once. Under
+  [`suppressWarnings()`](https://rdrr.io/r/base/warning.html), in a
+  knitted chunk or from a saved `.rds`, a bootstrap whose every
+  replicate was flagged could not be told from a clean one.
+  [`print()`](https://rdrr.io/r/base/print.html) now shows a “Flagged
+  replicates” line, which reads “none” when no replicate is flagged
+  (“not recorded” for a result saved by an earlier version) and names
+  each count above zero
+  ([\#606](https://github.com/ehrlinger/TemporalHazard/issues/606)).
+
+- The package now requires R \>= 4.2.0 (was 4.1.0). The suggested
+  packages used by the vignettes and tests could no longer be installed
+  on R 4.1: ggplot2 now depends on S7, which requires R 4.2.0.
+
+- A multiphase fit given `theta` held each parameter named in
+  `hzr_phase(fixed = )` at the value `theta` gave it, and never read the
+  value in the phase, so editing a fixed value in
+  [`hzr_phase()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_phase.md)
+  changed nothing, with no warning
+  ([\#743](https://github.com/ehrlinger/TemporalHazard/issues/743)). The
+  phase is now the source of a fixed value. Code that passed a `theta`
+  disagreeing with a fixed value used to run; it now stops with an error
+  of class `hzr_fixed_theta_conflict`, naming each parameter and both
+  values. A `theta` within 1e-8 of a fixed value is held at the phase’s
+  value. A shape derived by a phase’s `constraint` is unaffected, and a
+  g3 phase with `alpha` fixed at 1 is compared after the hold that folds
+  `tau` into `mu`, so a refit from a fit’s own estimates is not refused.
+  `hazard(fit = FALSE)` makes no fit and does not check.
+
+- A multiphase fit no longer depends on the units of its covariates
+  ([\#416](https://github.com/ehrlinger/TemporalHazard/issues/416)).
+  Before, a covariate measured in large units (for example a count in
+  the hundred thousands) could stop a fit short of its maximum with
+  `converged = TRUE`: the Nelder-Mead warm-up and the perturbed restarts
+  took steps far too large for its coefficient, and the badly
+  conditioned Hessian set off a weak-identification warning that named
+  sound baseline parameters, such as `alpha`, as flat. The restart that
+  warning triggers then rejected the starts that had found the maximum.
+  On the test fixture, multiplying the covariate by 1e5 lowered the
+  log-likelihood by 0.24.
+
+  Each start of a fit with covariates is now searched twice: once on the
+  parameters as given, and once with each covariate coefficient measured
+  per standard deviation of its covariate (weighted, when the fit has
+  weights). The standardised search is kept only when its log-likelihood
+  is higher by more than 1e-6 relative; a tie goes to the search on the
+  parameters as given, the path a fit took before. `fit$fit$starts`
+  gains a `coords` column naming the search each start kept. When the
+  search not kept errors, a warning says so. `rcond` and the
+  weak-identification check use the scaled coordinates, so they no
+  longer change with a covariate’s units. SAS’s gradient test,
+  `fit$fit$rel_gradient`, is still computed on the parameters as given,
+  whichever search found the fit, and so, as in SAS, it does depend on
+  units: it scales each component by `max(|theta|, 1)`, and for a
+  covariate in very large units it can read as failed at the maximum
+  (0.105 against the 6e-6 it requires, on the test fixture with the
+  covariate in units of 1e5;
+  [\#747](https://github.com/ehrlinger/TemporalHazard/issues/747)). The
+  maximum found does not change; the reading starts an
+  [`nlm()`](https://rdrr.io/r/stats/nlm.html) polish, kept only when it
+  raises the log-likelihood.
+
+  Some fits change. A fit with covariates takes about twice as long to
+  search. On a well-identified model the result is unchanged or reaches
+  a higher maximum. On a degenerate one, where a phase has nothing to
+  fit, the second search can reach a higher log-likelihood with a shape
+  parameter at a limit (`nu` at 0, or `t_half` running to infinity). A
+  fit lower than one at a limit is not returned, so such a fit, which
+  before [\#416](https://github.com/ehrlinger/TemporalHazard/issues/416)
+  came back with the limit recorded, now stops with an error of class
+  `hzr_limit_refusal`. In
+  [`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md)
+  such a refit is recorded in `refit_failures`, and the candidate does
+  not enter. The remedy is the one the error gives: fix the shape that
+  ran to its limit in
+  [`hzr_phase()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_phase.md).
+
+- [`?hzr_phase`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_phase.md)
+  and the SAS migration vignette now say which value to fix a shape
+  parameter at: a canonical value (`nu` and `m` at -1, 0 or 1, `eta`
+  at 1) while choosing the shape, and the shape’s estimate once it is
+  chosen and covariates are being tested. They also name the pairs with
+  no decomposition: `nu = 0` needs `m < 0`, and `nu` and `m` cannot both
+  be negative. The `hzr_limit_refusal` error suggests the canonical
+  values, with those restrictions, when the parameter at a limit is
+  `nu`, `m` or `eta`
+  ([\#749](https://github.com/ehrlinger/TemporalHazard/issues/749)).
+
+- Conservation of Events now applies when the data have interval- or
+  left-censored rows
+  ([\#750](https://github.com/ehrlinger/TemporalHazard/issues/750)).
+  Before, a single such row turned it off for the whole fit
+  (`conserve_disabled_reason = "unsupported_censoring"`). Each such row
+  now counts as one event, with its cumulative hazard taken at the
+  interval’s upper bound, as SAS/C HAZARD counts an `ICENSOR` row. Under
+  `objective = "sas"` that is the interval term’s score equation. Under
+  the default `objective = "likelihood"` it is not, so there the
+  conserved fit is a constrained fit, as in HAZARD, a little below the
+  maximum, by an amount that grows with the width of the intervals; its
+  standard errors treat it as the maximum. Fits of data with interval-
+  or left-censored rows and `conserve = TRUE`, the default, change.
+
+- New `hzr_score_candidates(fit, scope, data)` scores every candidate
+  left out of a fitted model without refitting it: SAS `PROC HAZARD`’s
+  “Summary of Variables not in the Model (Based on Q Statistics)”,
+  including the `SELECTION FORWARD ... MAXSTEPS=0` check of a finished
+  model. One row per phase and candidate, with the one-step `estimate`,
+  its `std_error`, the signed `z_stat`, `p_value`, the score statistic
+  `q_stat` and a `reason`. A candidate the score test cannot evaluate
+  keeps its row, with `NA` statistics and `reason` saying why; a warning
+  of class `hzr_score_strong_unscored` counts those whose reason usually
+  marks a large effect. SAS’s “Moves Remaining” column is not
+  reproduced.
+
+- [`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md)
+  now returns `$step_tables`, the two tables SAS prints at each step:
+  for the base model and after every step, the model’s estimated
+  parameters (“Summary of Variables in the Model”, `in_model`) and every
+  candidate the next forward step scored against it (“… not in the
+  Model”, `not_in_model`). Before, only the accepted move of each step
+  was kept. The forward step’s candidate scores also gain `estimate`,
+  `std_error` and `z_stat` columns.
+
+### Known limitations
+
+- **A converged multiphase fit is still not certainly a maximum**
+  ([\#589](https://github.com/ehrlinger/TemporalHazard/issues/589)). The
+  limit check catches a fit whose shape runs to a limit, but not a fit
+  that stopped at an interior point that is not the best optimum. No
+  available signal yet separates a genuine maximum from a stuck one.
+  Refit from a clearly different `theta` and compare log-likelihoods
+  before trusting a multiphase estimate.
+
 ## TemporalHazard 1.3.1
 
 This is a patch release, but some calls that ran under 1.3.0 now give a

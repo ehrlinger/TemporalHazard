@@ -223,6 +223,39 @@ augmented with:
 
   Data frame with one row per accepted / frozen action; see Details.
 
+- `step_tables`:
+
+  The two tables SAS `PROC HAZARD` prints at each step of a selection. A
+  list with one element per model the run passed through, named by step
+  number: `"0"` for the base model, then one per row of `steps`. Each
+  element holds `step`, `action` (`"base"`, `"enter"`, `"drop"` or
+  `"frozen"`), `variable` and `phase` (`NA` for the base), and two data
+  frames. `in_model` is "Summary of Variables in the Model": the model's
+  estimated parameters, with `phase`, `parameter`, `estimate`,
+  `std_error`, `z_stat` and `p_value`; parameters held fixed are left
+  out. Its standard errors come from the full covariance matrix, where
+  SAS's selection steps ignore the shape parameters' covariances, so the
+  two differ when a shape is estimated. `not_in_model` is "Summary of
+  Variables not in the Model": every candidate the next forward step
+  scored against this model, one row per phase and candidate, as
+  [`hzr_score_candidates()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_score_candidates.md)
+  returns them, with `phase`, `variable`, `estimate`, `std_error`,
+  `z_stat`, `p_value`, `stat`, `stat_type`, `df`, `delta_aic` and
+  `reason`. Under `criterion = "score"` the statistics are the score
+  test's one-step estimates, except on rows with `fallback = TRUE`,
+  which the score could not evaluate and which carry the refit's Wald
+  estimate and z instead. Under `"wald"` and `"aic"` every row carries
+  its refit's Wald estimate. A row that could not be tested keeps its
+  place with `NA` statistics and a `reason`, and a step with no
+  candidate left gives a zero-row table. `not_in_model` is `NULL` where
+  no forward step was scored against that model: under
+  `direction = "both"`, a model the same iteration's backward step
+  replaced; a model a freeze then relabeled, whose table is the
+  freeze's; the final model of a run that stopped on `max_steps`; and
+  every model of a backward run. SAS's "Moves Remaining" column is not
+  reproduced. At about 400 candidate rows a step, each element is some
+  50 kilobytes.
+
 - `scope`:
 
   Record of the candidate scope, plus `force_in`, `force_out`, and the

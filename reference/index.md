@@ -49,6 +49,9 @@
 
   Extract the captured console trace from an `hzr_stepwise` fit
 
+- [`hzr_score_candidates()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_score_candidates.md)
+  : Score statistics for the variables not in a fitted model
+
 ## Decomposition
 
 - [`hzr_decompos()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_decompos.md)

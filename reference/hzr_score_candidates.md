@@ -1,0 +1,127 @@
+# Score statistics for the variables not in a fitted model
+
+Scores every candidate variable against a fitted model without refitting
+it, and returns one row per phase and candidate. This is the table SAS
+`PROC HAZARD` prints as "Summary of Variables not in the Model (Based on
+Q Statistics)". SAS prints it at every step of a forward selection, and
+on its own for a model fitted with `SELECTION FORWARD ... MAXSTEPS=0`:
+the variables marked `/I` forced in, then every variable left out scored
+against them, which is how an analyst checks a finished model for
+anything it missed.
+
+## Usage
+
+``` r
+hzr_score_candidates(fit, scope = NULL, data)
+```
+
+## Arguments
+
+- fit:
+
+  A fitted, converged `hazard` object.
+
+- scope:
+
+  Which candidates to score, as in
+  [`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md).
+  `NULL` (the default) scores every column of `data` that could enter,
+  other than the response, in every phase. For a single-distribution
+  model, a one-sided formula (`~ age + mal`) or a character vector of
+  names. For a multiphase model, a named list of one-sided formulas
+  keyed by phase, such as `list(early = ~ age + mal, late = ~ age)`; a
+  phase left out, or given `NULL`, is not scored. A variable already in
+  a phase is not scored in that phase.
+
+- data:
+
+  The data frame `fit` was fitted on, with the candidate columns added,
+  in the same row order. Candidates are read from it position by
+  position, so a sorted or filtered copy is refused.
+
+## Value
+
+A data frame with one row per phase and candidate, in the order of
+`scope`, and columns `phase` (`NA` for a single-distribution model),
+`variable`, `estimate`, `std_error`, `z_stat`, `p_value`, `q_stat` (the
+score statistic, `z_stat^2`) and `reason` (`NA` for a scored row,
+otherwise one of the codes in Details). A zero-row data frame with the
+same columns when there is no candidate.
+
+## Details
+
+For a candidate \\x\\ entered in a phase, let \\u\\ be the score (the
+derivative of the log-likelihood) for its coefficient at the fitted
+model with that coefficient at 0, and \\v\\ its observed information
+adjusted for the model's free parameters. The columns are:
+
+- `estimate`, \\u / v\\: one Newton step from 0, the coefficient the
+  candidate would take if it entered, to a first approximation;
+
+- `std_error`, \\1 / \sqrt{v}\\;
+
+- `z_stat`, `estimate / std_error`, whose square is the score statistic
+  \\Q = u^2 / v\\;
+
+- `p_value`, the two-sided p-value of `z_stat`, which is that of \\Q\\
+  on 1 degree of freedom.
+
+These are the formulas of SAS's `dqstat.c`, so on the same model and
+data the two agree to optimizer tolerance. The fitted model is not
+refitted for any candidate, which is what makes a screen of a few
+hundred candidates fast.
+
+**A candidate that could not be scored keeps its row.** Its statistics
+are `NA` and `reason` says why. Read `reason` before treating such a row
+as an uninteresting candidate:
+
+- `information_indefinite`, `information_nonpositive` and
+  `coefficient_diverging` mean the approximation at 0 broke down. That
+  is what a **large** effect looks like, so these rows are often the
+  strongest candidates on offer, not the weakest. SAS declines the same
+  candidates: its `****` flag is `coefficient_diverging`, and as there,
+  `estimate` is kept for it while the rest is `NA`.
+  [`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md)
+  refits such candidates and tests them by Wald instead; to assess one
+  here, refit the model with it entered.
+
+- `nuisance_singular` means the fitted model's own information could not
+  be inverted, so no candidate could be scored against it.
+
+- `collinear` (SAS's `**` flag), `constant`, `missing_values`,
+  `non_numeric`, `not_single_column`, `duplicate_column` and
+  `not_expandable` describe the candidate's column, and no refit would
+  make it testable.
+
+- `no_information` and `nonfinite` mean the score or information could
+  not be computed for the extended model.
+
+A warning names how many rows carry one of the first four reasons.
+
+Not reproduced: SAS's "Moves Remaining" column, which counts a
+variable's remaining moves within a stepwise run and means nothing for a
+model scored on its own.
+
+## See also
+
+[`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md),
+whose `$step_tables` holds this table for each step of a selection.
+
+## Examples
+
+``` r
+data(avc)
+avc <- na.omit(avc)
+fit <- hazard(survival::Surv(int_dead, dead) ~ age,
+              data = avc, dist = "weibull", fit = TRUE,
+              theta = c(mu = 0.01, nu = 0.5, 0))
+hzr_score_candidates(fit, scope = ~ mal + com_iv + opmos, data = avc)
+#>   phase variable    estimate  std_error    z_stat      p_value     q_stat
+#> 1  <NA>      mal 0.998067824 0.29628977 3.3685531 0.0007556385 11.3471497
+#> 2  <NA>   com_iv 1.031462158 0.26652126 3.8700934 0.0001087937 14.9776232
+#> 3  <NA>    opmos 0.002449757 0.00302929 0.8086901 0.4186934361  0.6539796
+#>   reason
+#> 1   <NA>
+#> 2   <NA>
+#> 3   <NA>
+```
