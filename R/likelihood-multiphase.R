@@ -194,6 +194,14 @@
     # carries such a name onto the product -- through rep() for every n, and
     # through any length-1 operand when n == 1 -- and so into predict().
     contrib <- unname(mu_j * phi_j)
+    # H(0) = 0 for every phase, whatever the decomposition reads at its
+    # clamped time (#753). A time of 0 here is an entry, or the lower bound of
+    # an interval row opening at 0. It is never an exact or right-censored
+    # row's own time: hazard() deletes those at input, as PROC HAZARD does,
+    # so the gradient and Hessian need zero only their start-time terms. If
+    # such a row ever reached here, they would also need its time-row terms
+    # zeroed to keep differentiating this function.
+    contrib <- .hzr_zero_at_origin(contrib, time == 0)
     total <- total + contrib
 
     if (per_phase) phase_contributions[[i]] <- contrib
@@ -438,6 +446,35 @@
   idx <- status %in% c(0L, 1L) & time_lower < time
   entry[idx] <- time_lower[idx]
   entry
+}
+
+
+#' Zero a per-row quantity at time exactly 0
+#'
+#' A cumulative hazard is 0 at time 0 by definition, and so are its
+#' derivatives. The decomposition clamps a time of 0 to
+#' `.Machine$double.xmin` and evaluates there, which is 0 to working precision
+#' for an ordinary shape but not for an extreme one: with `nu` near 50, G
+#' depends on t only through t^(1/nu), and G(double.xmin) is about 0.16
+#' (#753). Every row without an entry is evaluated at 0, so that value was
+#' subtracted from the log-likelihood, the gradient and the conserved sum.
+#'
+#' @param x A numeric vector the length of `at`, or a list of them; other
+#'   elements (a scalar, `NULL`) are returned unchanged.
+#' @param at Logical vector, `TRUE` where the time is exactly 0. An `NA`
+#'   (a missing time) is left alone, so the missing value reaches the data
+#'   checks downstream instead of failing here.
+#' @return `x` with the rows in `at` set to 0.
+#' @noRd
+.hzr_zero_at_origin <- function(x, at) {
+  at <- !is.na(at) & at
+  if (is.null(x) || !any(at)) return(x)
+  if (is.list(x)) {
+    x[] <- lapply(x, .hzr_zero_at_origin, at = at)
+    return(x)
+  }
+  if (is.numeric(x) && length(x) == length(at)) x[at] <- 0
+  x
 }
 
 
@@ -1124,15 +1161,21 @@
           tau_j <- exp(pars$log_tau)
           d3s <- hzr_decompos_g3(start_vec, tau = tau_j, gamma = pars$gamma,
                                    alpha = pars$alpha, eta = pars$eta)
-          phase_Phi_start[[j]] <- d3s$G3
-          phase_deriv_start[[j]] <- .hzr_g3_phase_derivatives(
-            start_vec, tau = tau_j, gamma = pars$gamma,
-            alpha = pars$alpha, eta = pars$eta)
+          # A row without an entry starts at 0, where H and its derivatives
+          # are 0 (#753), as in .hzr_multiphase_cumhaz().
+          phase_Phi_start[[j]] <- .hzr_zero_at_origin(d3s$G3, start_vec == 0)
+          phase_deriv_start[[j]] <- .hzr_zero_at_origin(
+            .hzr_g3_phase_derivatives(
+              start_vec, tau = tau_j, gamma = pars$gamma,
+              alpha = pars$alpha, eta = pars$eta),
+            start_vec == 0)
         } else {
           t_half_j <- exp(pars$log_t_half)
-          pds <- .hzr_phase_derivatives(start_vec, t_half = t_half_j,
-                                          nu = pars$nu, m = pars$m,
-                                          type = phases[[nm]]$type)
+          pds <- .hzr_zero_at_origin(
+            .hzr_phase_derivatives(start_vec, t_half = t_half_j,
+                                   nu = pars$nu, m = pars$m,
+                                   type = phases[[nm]]$type),
+            start_vec == 0)
           phase_Phi_start[[j]]   <- pds$Phi
           phase_deriv_start[[j]] <- pds
         }
