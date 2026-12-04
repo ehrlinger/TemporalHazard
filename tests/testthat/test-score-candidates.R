@@ -247,3 +247,78 @@ test_that("a step with no candidate left gives a zero-row table, not NULL", {
   expect_false(is.null(last))
   expect_identical(nrow(last), 0L)
 })
+
+# Release rollup review before 1.4.0: three defects of the single-distribution
+# screen, each shown on `avc`.
+.sc_avc <- function() {
+  data("avc", package = "TemporalHazard", envir = environment())
+  avc[stats::complete.cases(avc), ]
+}
+
+test_that("a vector-interface fit's default scope leaves the response out", {
+  avc <- .sc_avc()
+  th <- c(mu = 0.01, nu = 0.5, 0)
+  ff <- hazard(Surv(int_dead, dead) ~ age, data = avc, dist = "weibull",
+               theta = th, fit = TRUE)
+  fv <- hazard(time = avc$int_dead, status = avc$dead,
+               x = as.matrix(avc[, "age", drop = FALSE]), dist = "weibull",
+               theta = th, fit = TRUE)
+  tf <- suppressWarnings(hzr_score_candidates(ff, data = avc))
+  tv <- suppressWarnings(hzr_score_candidates(fv, data = avc))
+  # The vector fit names no response, so its columns are found by value. They
+  # were scored as the two strongest candidates, at p = 1e-105 and 1e-18.
+  expect_false(any(c("dead", "int_dead") %in% tv$variable))
+  # `age` is in the formula fit's model and is a candidate for the vector
+  # fit, whose design carries no names; every other candidate matches.
+  expect_setequal(setdiff(tv$variable, "age"), tf$variable)
+  expect_gt(nrow(tf), 3L)
+})
+
+test_that("a converged Weibull with a small mu is scored, not declined", {
+  avc <- .sc_avc()
+  th <- c(mu = 0.01, nu = 0.5, 0, 0)
+  fit_at <- function(scale) {
+    d <- avc
+    d$int_dead <- d$int_dead / scale
+    f <- hazard(Surv(int_dead, dead) ~ age + com_iv, data = d,
+                dist = "weibull", theta = th, fit = TRUE)
+    list(fit = f, d = d)
+  }
+  a <- fit_at(1)
+  b <- fit_at(1000)
+  expect_true(isTRUE(a$fit$fit$converged))
+  # mu here sits below numDeriv's zero tolerance, where its absolute step
+  # took mu negative and every candidate came back `nuisance_singular`.
+  expect_lt(a$fit$fit$theta[[1]], 1e-4)
+  expect_gt(b$fit$fit$theta[[1]], 1e-3)
+  sa <- hzr_score_candidates(a$fit, scope = ~ mal + opmos, data = a$d)
+  sb <- hzr_score_candidates(b$fit, scope = ~ mal + opmos, data = b$d)
+  expect_identical(sa$reason, c(NA_character_, NA_character_))
+  # A score test does not depend on the unit of time, so the same model on
+  # time / 1000, where mu is far from 0, must give the same statistics.
+  expect_equal(sa$q_stat, sb$q_stat, tolerance = 1e-4)
+  expect_true(all(sa$q_stat > 0))
+})
+
+test_that("a factor candidate gets a non_numeric row, not an error", {
+  avc <- .sc_avc()
+  avc$f <- factor(avc$mal)
+  fit <- hazard(Surv(int_dead, dead) ~ age, data = avc, dist = "weibull",
+                theta = c(mu = 0.01, nu = 0.5, 0), fit = TRUE)
+  tab <- hzr_score_candidates(fit, scope = ~ mal + f, data = avc)
+  expect_identical(tab$variable, c("mal", "f"))
+  expect_identical(tab$reason, c(NA_character_, "non_numeric"))
+  expect_true(is.finite(tab$p_value[1]))
+  # A term that is no column warns in the screen's own words, not the
+  # stepwise driver's (this function has no `criterion`).
+  w <- character()
+  withCallingHandlers(
+    hzr_score_candidates(fit, scope = ~ mal + I(opmos^2), data = avc),
+    warning = function(cnd) {
+      w <<- c(w, conditionMessage(cnd))
+      invokeRestart("muffleWarning")
+    })
+  expect_length(w, 1L)
+  expect_false(grepl("criterion = |Stepwise", w))
+  expect_match(w, "hzr_score_candidates\\(\\): candidate")
+})

@@ -112,7 +112,8 @@ hzr_score_candidates <- function(fit, scope = NULL, data) {
   }
   # Inverted once and reused for every candidate.
   nuisance <- .hzr_score_nuisance(fit)
-  rows <- .hzr_score_candidate_rows(fit, cands, data, nuisance)
+  rows <- .hzr_score_candidate_rows(fit, cands, data, nuisance,
+                                    screen = TRUE)
 
   strong <- rows$reason %in% c("information_indefinite",
                                "information_nonpositive",
