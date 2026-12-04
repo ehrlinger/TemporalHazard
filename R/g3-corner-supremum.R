@@ -186,6 +186,8 @@
     gamma_hat = gamma_hat,
     certificate_theta = cert$theta,
     certificate_loglik = cert$ll,
+    # "log-likelihood" under either objective: .hzr_g3_corner_supremum()
+    # reads no interval row, where alone the SAS objective differs (#563).
     detail = paste0(
       "phase '", nm, "' (constraint = \"eta_gamma\") stopped at gamma = ",
       format(gamma_hat, digits = 4), ", but the log-likelihood is ",

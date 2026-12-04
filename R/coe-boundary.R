@@ -36,6 +36,8 @@
 #' @param time,status,time_lower,weights The rows the likelihood read.
 #' @param total_events Weighted observed events.
 #' @param delta The gain the certificate must exceed.
+#' @param objective_name What the detail calls the objective, from
+#'   `.hzr_objective_name_rows()` (#563).
 #' @return A boundary record, or `NULL`.
 #' @keywords internal
 #' @noRd
@@ -43,7 +45,8 @@
                                      fixmu_phase, fixmu_pos, log_mu_positions,
                                      phases, covariate_counts, x_list, time,
                                      status, time_lower, weights,
-                                     total_events, delta = 0.01) {
+                                     total_events, delta = 0.01,
+                                     objective_name = "log-likelihood") {
   if (!isTRUE(converged) || length(value) != 1L || !is.finite(value) ||
         !is.finite(total_events) || total_events <= 0) {
     return(NULL)
@@ -104,7 +107,8 @@
     certificate_loglik = best$ll,
     detail = paste0(
       "Conservation of Events solved phase '", fixmu_phase, "''s log_mu to ",
-      "absorb the events the other phases leave, but the log-likelihood is ",
+      "absorb the events the other phases leave, but the ", objective_name,
+      " is ",
       format(gain, digits = 3), " higher at a point with that phase's scale ",
       "sent to zero, so the reported estimates are not the maximum. A CoE ",
       "fit can stop short of such a point: where the other phases account ",

@@ -67,13 +67,30 @@
 #' @keywords internal
 #' @noRd
 .hzr_objective_not_loglik <- function(fit) {
-  if (!identical(.hzr_fit_objective(fit), "sas")) return(FALSE)
-  status <- fit$data$status
+  .hzr_rows_not_loglik(.hzr_fit_objective(fit), fit$data$status,
+                       weights = fit$data$weights,
+                       rows_used = fit$fit$rows_used)
+}
+
+#' The rule `.hzr_objective_not_loglik()` applies, on rows rather than a fit
+#'
+#' For code that runs before a `hazard` object exists, such as the
+#' optimizer's post-fit checks (#563).
+#' @param objective `"likelihood"` or `"sas"`.
+#' @param status Status codes of the rows.
+#' @param weights,rows_used Optional, the same length as `status`; a row of
+#'   weight 0 or one not used is not read.
+#' @return A single logical.
+#' @keywords internal
+#' @noRd
+.hzr_rows_not_loglik <- function(objective, status, weights = NULL,
+                                 rows_used = NULL) {
+  if (!identical(objective, "sas")) return(FALSE)
   read <- rep(TRUE, length(status))
-  used <- fit$fit$rows_used
-  if (length(used) == length(status)) read <- read & used
-  w <- fit$data$weights
-  if (length(w) == length(status)) read <- read & !is.na(w) & w > 0
+  if (length(rows_used) == length(status)) read <- read & rows_used
+  if (length(weights) == length(status)) {
+    read <- read & !is.na(weights) & weights > 0
+  }
   isTRUE(any(status[read] == 2, na.rm = TRUE))
 }
 
@@ -88,8 +105,29 @@
 #' @keywords internal
 #' @noRd
 .hzr_objective_name <- function(...) {
-  sas <- vapply(list(...), .hzr_objective_not_loglik, logical(1))
-  if (any(sas)) "SAS objective" else "log-likelihood"
+  .hzr_objective_label(vapply(list(...), .hzr_objective_not_loglik,
+                              logical(1)))
+}
+
+#' `.hzr_objective_name()` on rows rather than a fit
+#' @inheritParams .hzr_rows_not_loglik
+#' @return A single string.
+#' @keywords internal
+#' @noRd
+.hzr_objective_name_rows <- function(objective, status, weights = NULL,
+                                     rows_used = NULL) {
+  .hzr_objective_label(.hzr_rows_not_loglik(objective, status,
+                                            weights = weights,
+                                            rows_used = rows_used))
+}
+
+#' The one wording for a maximised objective (#563)
+#' @param not_loglik Logical: is any objective involved not a log-likelihood?
+#' @return A single string.
+#' @keywords internal
+#' @noRd
+.hzr_objective_label <- function(not_loglik) {
+  if (any(not_loglik)) "SAS objective" else "log-likelihood"
 }
 
 #' Why a fit cannot be refit with a mutated scope
