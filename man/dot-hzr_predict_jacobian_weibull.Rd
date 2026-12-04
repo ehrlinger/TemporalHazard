@@ -4,7 +4,7 @@
 \alias{.hzr_predict_jacobian_weibull}
 \title{Jacobian of Weibull predictions with respect to theta}
 \usage{
-.hzr_predict_jacobian_weibull(type, theta, time, x, p)
+.hzr_predict_jacobian_weibull(type, theta, time, x, p, n)
 }
 \arguments{
 \item{type}{Prediction type (see \code{.hzr_predict_with_se}).}
@@ -16,6 +16,11 @@
 \item{x}{Design matrix (n x p_cov) or NULL.}
 
 \item{p}{Length of theta.}
+
+\item{n}{Number of predictions, read only when neither \code{x} nor \code{time}
+gives it (an intercept-only \code{hazard} or \code{linear_predictor} prediction).
+It has no default, so a caller that needs it and omits it errors rather
+than receiving a one-row Jacobian.}
 }
 \value{
 Numeric n x p Jacobian, with respect to \code{log(mu)}, \code{nu} and beta.

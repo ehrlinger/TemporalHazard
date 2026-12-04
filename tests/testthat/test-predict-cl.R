@@ -579,3 +579,37 @@ test_that("survival se.fit is S * se(H) for a multiphase fit", {
   expect_survival_se_is_se_of_s(fit, data.frame(time = c(0.5, 2, 6)),
                                 info = "multiphase")
 })
+
+test_that("an intercept-only Weibull fit gives se.fit for the relative hazard", {
+  skip_on_cran()
+  # With no covariates and no time, the Weibull Jacobian had one row whatever
+  # the rows of newdata, and naming its rows after the result's (#731) then
+  # failed: "length of 'dimnames' [1] not equal to array extent". The other
+  # distributions already answer: relative hazard 1, linear predictor 0, SE 0.
+  data(avc, package = "TemporalHazard", envir = environment())
+  d <- stats::na.omit(avc)
+  nd <- data.frame(time = c(1, 5, 10))
+  converged <- hazard(time = d$int_dead, status = d$dead, dist = "weibull",
+                      theta = c(0.1, 0.5), fit = TRUE)
+  # One BFGS step from a far start: mu underflows to 0 (#760 review).
+  one_step <- suppressWarnings(hazard(
+    time = d$int_dead, status = d$dead, dist = "weibull",
+    theta = c(1, 1), fit = TRUE, control = list(maxit = 1L)
+  ))
+  expect_true(converged$fit$converged)
+  # The answer does not depend on mu; this only confirms the scenario.
+  expect_false(one_step$fit$converged)
+  expect_lt(one_step$fit$theta[[1L]], 1e-300)
+  want <- list(hazard = 1, linear_predictor = 0)
+  for (obj in list(converged, one_step)) {
+    for (ty in names(want)) {
+      r <- predict(obj, newdata = nd, type = ty, se.fit = TRUE)
+      expect_identical(nrow(r), 3L)
+      expect_equal(r$fit, rep(want[[ty]], 3L))
+      expect_equal(r$se.fit, rep(0, 3L))
+      expect_equal(r$lower, r$fit)
+      expect_equal(r$upper, r$fit)
+      expect_identical(nrow(attr(r, "jacobian")$J), 3L)
+    }
+  }
+})

@@ -71,9 +71,13 @@ NULL
 #' @param time Prediction times (may be NULL for `hazard` / `linear_predictor`).
 #' @param x Design matrix (n x p_cov) or NULL.
 #' @param p Length of theta.
+#' @param n Number of predictions, read only when neither `x` nor `time`
+#'   gives it (an intercept-only `hazard` or `linear_predictor` prediction).
+#'   It has no default, so a caller that needs it and omits it errors rather
+#'   than receiving a one-row Jacobian.
 #' @return Numeric n x p Jacobian, with respect to `log(mu)`, `nu` and beta.
 #' @keywords internal
-.hzr_predict_jacobian_weibull <- function(type, theta, time, x, p) {
+.hzr_predict_jacobian_weibull <- function(type, theta, time, x, p, n) {
   n_shape <- 2L
   log_mu <- theta[1]
   nu <- theta[2]
@@ -84,8 +88,10 @@ NULL
   } else if (!is.null(x)) {
     eta <- rep(0, nrow(x))
   } else {
-    # No covariates: treat all rows as a single reference
-    eta <- if (!is.null(time)) rep(0, length(time)) else 0
+    # No covariates: every row is the reference. With no time either, only
+    # the caller knows how many rows there are; one row here failed against
+    # a result of several (#731's row names).
+    eta <- rep(0, if (!is.null(time)) length(time) else n)
   }
   n <- length(eta)
   J <- matrix(0, nrow = n, ncol = p)
@@ -680,7 +686,8 @@ NULL
   # this prediction depends on (#566).
   jacobian <- function() {
     if (dist == "weibull") {
-      .hzr_predict_jacobian_weibull(type, theta, time, x, p)
+      .hzr_predict_jacobian_weibull(type, theta, time, x, p,
+                                    n = length(target))
     } else if (dist == "multiphase") {
       # The analytic multiphase Jacobian is for the cumulative hazard; the
       # instantaneous hazard has no analytic Jacobian here, so fall back to
