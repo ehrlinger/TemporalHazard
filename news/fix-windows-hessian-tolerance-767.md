@@ -1,0 +1,1 @@
+- Two tests of #753's entry-time Hessian compared against an absolute `1e-12`, which is below double precision for a Hessian of about 1e6 and failed on Windows. The bound now scales with the Hessians compared (#767).
