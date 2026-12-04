@@ -303,10 +303,13 @@ test_that("(j) the Hessian's start terms come only from rows with an entry (#753
   # The start terms add row by row. Rows entering at 0 add nothing, so the
   # full data's start terms are row 2's alone. (numDeriv is no reference at
   # this shape: its Hessian of H is itself off by about 20%.)
-  full <- hz(all_rows, lo) - hz(all_rows, NULL)
+  h_all <- hz(all_rows, NULL)
+  full <- hz(all_rows, lo) - h_all
   one <- hz(2L, lo[2]) - hz(2L, NULL)
   expect_gt(max(abs(one)), 0.01)
-  expect_lt(max(abs(full - one)), 1e-12)
+  # Summing over rows rounds at eps times the Hessians' size, so the bound
+  # scales with them; an absolute 1e-12 failed on Windows (#767).
+  expect_lt(max(abs(full - one)), 64 * .Machine$double.eps * max(abs(h_all)))
 })
 
 test_that("(k) a g3 phase also enters at 0 with nothing subtracted (#753)", {
@@ -350,9 +353,13 @@ test_that("(k) a g3 phase also enters at 0 with nothing subtracted (#753)", {
                             covariate_counts = k$counts, x_list = k$x_list)
   }
   all_rows <- seq_along(k$time)
-  full <- hz(all_rows, lo) - hz(all_rows, NULL)
+  h_all <- hz(all_rows, NULL)
+  full <- hz(all_rows, lo) - h_all
   one <- hz(2L, lo[2]) - hz(2L, NULL)
-  expect_lt(max(abs(full - one)), 1e-12)
+  expect_gt(max(abs(one)), 0.01)
+  # Relative, as in (j): this Hessian is about 1e6, where an absolute 1e-12
+  # is below double precision (#767).
+  expect_lt(max(abs(full - one)), 64 * .Machine$double.eps * max(abs(h_all)))
 })
 
 test_that("(l) predict()'s Jacobian at time 0 is 0, as its H is (#753)", {
