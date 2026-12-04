@@ -221,7 +221,8 @@
   NA_integer_
 }
 
-#' Extract PROC HAZARD / PROC HAZPRED blocks and %repeat calls from normalised source.
+#' Extract PROC HAZARD / PROC HAZPRED blocks and %repeat calls from
+#' normalised source.
 #'
 #' Blocks are delimited by parentheses, not by the macro call's name: HAZARD's
 #' own lexer treats `)` as whitespace, so a parenthesised group (not the

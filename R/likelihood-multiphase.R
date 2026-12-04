@@ -301,7 +301,8 @@
 #' coefficient. The sd is weighted by the fit's case weights, with the weights
 #' summing to the denominator, so a weighted data set and the same data with
 #' each row split into pieces whose weights add up to the original get the
-#' same scale, and so the same search. The Hessian is inverted as `H * outer(s, s)` and the inverse
+#' same scale, and so the same search. The Hessian is inverted as
+#' `H * outer(s, s)` and the inverse
 #' scaled back by `outer(s, s)`, so rcond and the inverse's accuracy do not
 #' depend on the units a covariate is measured in: rescaling a column by a
 #' constant rescales its sd by the same constant. A column with no spread (or
@@ -1586,11 +1587,11 @@
 #' `other_times` vary, since the measures here cannot see those.
 #'
 #' @inheritParams .hzr_logl_multiphase
-#' @param tol Threshold for all three tests: the minimum share of \eqn{\Lambda} a
-#'   phase must reach somewhere, and the minimum relative variation its
-#'   contribution must show. Default 1e-8: far above double precision, and
-#'   orders of magnitude below any real contribution, so it fires on dead
-#'   phases rather than merely small ones.
+#' @param tol Threshold for all three tests: the minimum share of
+#'   \eqn{\Lambda} a phase must reach somewhere, and the minimum relative
+#'   variation its contribution must show. Default 1e-8: far above double
+#'   precision, and orders of magnitude below any real contribution, so it
+#'   fires on dead phases rather than merely small ones.
 #' @param other_times Further times the likelihood evaluates beyond `time`:
 #'   counting-process entry times and interval bounds. The share and variation
 #'   measures are taken over `time` alone, so when they are degenerate but
@@ -1764,8 +1765,9 @@
 #'
 #' The generator is that of Matsumoto and Nishimura (1998).  The seeding, the
 #' zero-word substitution and the inversion are derived from R's own
-#' `src/main/RNG.c` and `src/nmath/snorm.c`, and a test pins them against `set.seed()` and
-#' `rnorm()`.  See `system.file("COPYRIGHTS", package = "TemporalHazard")`.
+#' `src/main/RNG.c` and `src/nmath/snorm.c`, and a test pins them against
+#' `set.seed()` and `rnorm()`.  See
+#' `system.file("COPYRIGHTS", package = "TemporalHazard")`.
 #'
 #' @references Matsumoto M, Nishimura T (1998). Mersenne Twister: a
 #'   623-dimensionally equidistributed uniform pseudo-random number generator.
@@ -1914,21 +1916,21 @@
 #' term that reads an outside vector by position,
 #' `function(a) a + g[seq_along(a)]`, gives kept row j the value of `g[j]`
 #' rather than that of its own row (#590). This evaluates each variable of
-#' each formula -- `age`, `scale(age)`, `hf(z)`, one per entry of the terms'
-#' `variables` -- on every row in order, and again on every row with the
+#' each formula (`age`, `scale(age)`, `hf(z)`, one per entry of the terms'
+#' `variables`) on every row in order, and again on every row with the
 #' kept rows first, in their order, and the dropped rows after them. At the
 #' kept rows the second evaluation reads what the fit reads, and the first
 #' what each row's own values give, so a variable that differs between the
 #' two is one the fit would mis-pair, and it is named. All the rows are
-#' present both times, so a term computed from the rows as a set --
-#' `scale()`, `poly()`, `ns()`, a factor -- comes out the same. This is read
+#' present both times, so a term computed from the rows as a set
+#' (`scale()`, `poly()`, `ns()`, a factor) comes out the same. This is read
 #' from behaviour, so it sees inside a function body, where the name-based
 #' check in `hazard()` cannot. A term that depends on the order of the rows,
 #' `cumsum()`, or is random, `jitter()`, is named too, unless the dropped
 #' rows are already last.
 #'
-#' A variable that cannot be evaluated on every row -- `poly()` over an NA
-#' that only a dropped row carries -- is evaluated with the dropped rows
+#' A variable that cannot be evaluated on every row (`poly()` over an NA
+#' that only a dropped row carries) is evaluated with the dropped rows
 #' replaced by copies of the first kept row, the same in both orders. One
 #' that cannot be evaluated even so is named if it can be evaluated on the
 #' kept rows alone, as a phase design is built, since it cannot be checked;
@@ -1940,13 +1942,13 @@
 #' Values are compared as values: a factor by its labels, so one whose
 #' levels are taken in order of appearance passes; anything else without
 #' its class, matrices column by column, numbers to a tolerance scaled to
-#' the spread of the column over both evaluations, at the kept rows only. Columns of `data` named "" are dropped first,
-#' as the fit drops them (#470). The global formula (two-sided) is read by
-#' its right-hand side.
+#' the spread of the column over both evaluations, at the kept rows only.
+#' Columns of `data` named "" are dropped first, as the fit drops them (#470).
+#' The global formula (two-sided) is read by its right-hand side.
 #'
-#' Not covered: a helper that depends on how many rows it is given --
-#' `tail(g, length(a))`, `a * mean(g[seq_along(a)])`, a test of
-#' `length(a)` -- sees `n` rows both times where the fit sees the kept
+#' Not covered: a helper that depends on how many rows it is given
+#' (`tail(g, length(a))`, `a * mean(g[seq_along(a)])`, a test of
+#' `length(a)`) sees `n` rows both times where the fit sees the kept
 #' ones. When the dropped rows are all last, the two orders are the same,
 #' and only such helpers can mis-pair.
 #'

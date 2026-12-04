@@ -101,9 +101,11 @@ NULL
 #'
 #' that is, each status 0/1 row contributes \eqn{H(t_i) - H(s_i)}. The entry
 #' time is \eqn{s_i} = time_lower where time_lower < time on status 0/1 rows,
-#' and \eqn{s_i = 0} otherwise, where \eqn{H(0) = 0} and the entry term vanishes.
+#' and \eqn{s_i = 0} otherwise, where \eqn{H(0) = 0} and the entry term
+#' vanishes.
 #'
-#' Reparameterization: theta\[1\] = log(alpha), theta\[2\] = log(beta) avoids constrained optimization.
+#' Reparameterization: theta\[1\] = log(alpha), theta\[2\] = log(beta)
+#' avoids constrained optimization.
 #'
 #' Mixed censoring status coding:
 #' - 1: exact event at time

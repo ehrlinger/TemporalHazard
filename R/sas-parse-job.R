@@ -72,7 +72,7 @@
 #' count carries through as a fractional weight. A *negative* count SAS
 #' deletes (`c1del`, `del = 1`) and a *missing* one likewise (`mc1del`,
 #' `mdel = 1`); `readobs.c` then skips `setobs()` and subtracts the row from
-#' `Nobs`, so it contributes nothing at all; it is emphatically not a
+#' `Nobs`, so it contributes nothing at all; it is not a
 #' right-censored row of weight 1. This translator has no way to drop a row,
 #' and dropping one silently would change `n` behind the reader's back, so the
 #' hoisted status chunk opens with a guard per named count that stops and
@@ -2300,9 +2300,10 @@
 }
 
 #' The `%MACRO ... %MEND` definitions among a job's statements.
-#' @return `list(scope, ends, versions, nested, nested_in)`: `scope[i]` numbers the
-#'   outermost definition statement `i` belongs to, `%MACRO` and `%MEND`
-#'   included, and is 0 outside every definition; `ends` holds, per name, the
+#' @return `list(scope, ends, versions, nested, nested_in)`: `scope[i]`
+#'   numbers the outermost definition statement `i` belongs to, `%MACRO`
+#'   and `%MEND` included, and is 0 outside every definition; `ends`
+#'   holds, per name, the
 #'   `%MEND` index of each definition and `versions` the body each one
 #'   compiled, in file order, for `.hzr_sas_macro_body_at()`; `nested` names
 #'   every macro with a definition inside another definition, and
@@ -2509,8 +2510,9 @@
 #' is translated.
 #'
 #' A grid is emitted only when every statement that can write a dataset it
-#' reads is one this translation reads. Until the 1.2.13 release review the rule ran the other
-#' way: a short list of constructs that rewrite a dataset was refused and
+#' reads is one this translation reads. Until the 1.2.13 release review the
+#' rule ran the other way: a short list of constructs that rewrite a
+#' dataset was refused and
 #' everything else was assumed harmless, and three reviews in a row each found
 #' a construct that emitted a wrong grid with no `$untranslated` row. Each
 #' statement before the PROC HAZPRED is now one of:
@@ -2520,8 +2522,9 @@
 #'   global statements `.hzr_sas_global_ok` lists, which write no dataset.
 #'   `%LET`, `%PUT`, `%GLOBAL`, `%LOCAL` and `%SYMDEL` are read too, unless
 #'   their text calls a macro or a function that can run code
-#'   (`.hzr_sas_macro_text_ok()`). A procedure on `.hzr_sas_known_procs` is read:
-#'   every dataset it writes is either named by an `OUT=`-style option or, in
+#'   (`.hzr_sas_macro_text_ok()`). A procedure on `.hzr_sas_known_procs` is
+#'   read: every dataset it writes is either named by an `OUT=`-style
+#'   option or, in
 #'   PROC SQL, PROC APPEND and PROC DATASETS, by a statement this reads
 #'   (`.hzr_sas_written_names()`), or is a new `DATAn` dataset no step can name
 #'   (see `.hzr_sas_known_procs`), recorded as `_DATA_`. Each one is an event
@@ -4146,12 +4149,13 @@
 #' `stop()`, and each problem is an `$untranslated` row. That covers an unknown
 #' keyword, a positional argument, a value that is not a plain SAS name (a
 #' `&macro` reference, say), an input column that is also an output
-#' (`EVENTYPE=RCENSOR`: SAS zeroes that indicator before reading it, so the job's
-#' own answer is not the model it describes), and two outputs with one name. A
+#' (`EVENTYPE=RCENSOR`: SAS zeroes that indicator before reading it, so the
+#' job's own answer is not the model it describes), and two outputs with
+#' one name. A
 #' keyword given twice, which SAS rejects, is refused too, and so is an output
 #' named `LAG_IV` or `NUMBER`, the macro's own loop counters. The body is split
-#' on every comma; a value holding parentheses, where a comma could be nested, is
-#' refused as not a plain name either way.
+#' on every comma; a value holding parentheses, where a comma could be
+#' nested, is refused as not a plain name either way.
 #' @noRd
 .hzr_parse_repeat <- function(block) {
   parts <- if (nzchar(block$text)) trimws(strsplit(block$text, ",", fixed = TRUE)[[1L]]) else character(0)
@@ -4256,8 +4260,8 @@
 #' `segment` is the normalised source between the two, and the scan fails
 #' closed. A `DATA` step is a hit when its output list names `out`; a step that
 #' only reads it (`SET out`) is not. Any other step or statement that names
-#' `out` is a hit as well -- `PROC SQL`, `PROC APPEND`, `PROC DATASETS`, a sort
-#' with `NODUPKEY`, `OUT=` or `WHERE=`, a macro call -- because a false stop
+#' `out` is a hit as well (`PROC SQL`, `PROC APPEND`, `PROC DATASETS`, a sort
+#' with `NODUPKEY`, `OUT=` or `WHERE=`, a macro call), because a false stop
 #' costs the reader one deleted chunk and a missed rewrite fits data SAS did
 #' not fit. The one exception is the plain `PROC SORT DATA=out`, which only
 #' reorders rows and so cannot change the likelihood. A `WORK.` prefix names

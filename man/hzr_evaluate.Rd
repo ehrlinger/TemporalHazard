@@ -26,13 +26,14 @@ refused for them rather than mirrored.}
 }
 \value{
 An object of class \code{hzr_evaluation}: a list with \code{theta}, the
-parameters the likelihood was evaluated at -- the vector supplied, with
+parameters the likelihood was evaluated at (the vector supplied, with
 any constrained entry replaced by the value its phase derives, which is
-warned about as \code{\link[=hazard]{hazard()}} warns; \code{logLik}, the log-likelihood there,
+warned about as \code{\link[=hazard]{hazard()}} warns); \code{logLik}, the log-likelihood there,
 or, for a model built with \code{objective = "sas"}, that objective, which
 is not a log-likelihood wherever the data have interval-censored rows;
 \code{objective}, \code{"likelihood"} or \code{"sas"}, saying which of the two
-\code{logLik} holds; \code{dist}; \code{n_obs} and \code{n_events}, the rows the likelihood scored and the
+\code{logLik} holds; \code{dist}; \code{n_obs} and \code{n_events}, the rows the likelihood
+scored and the
 exact events among them (a left- or interval-censored row counts in
 \code{n_obs}, not in \code{n_events}); and, when \code{times} was given, \code{curve}, a
 data frame of \code{time}, \code{hazard} and \code{cumulative_hazard}, which is \code{NA}
@@ -48,7 +49,7 @@ Value). This is what a parity check needs: the objective at another
 program's converged estimates, evaluated by this package's own code.
 }
 \details{
-The result is not a fit and does not pretend to be one. It carries no
+The result is not a fit. It carries no
 standard errors, no convergence status and no covariance matrix, because
 nothing was estimated: \code{\link[=print]{print()}} says so on its first line, and the
 parameters are labelled as supplied. Where a fitted model is what you
@@ -63,9 +64,9 @@ is recomputed at the estimates it returns, except where the fit warns that
 it could not, and then the two can differ.
 
 A \code{theta} that passes the input checks but that the likelihood cannot
-evaluate -- an overflowing rate, a shape outside the family, or a value
+evaluate (an overflowing rate, a shape outside the family, or a value
 past a guard that stops short of where the log-likelihood itself
-overflows -- gives \code{-Inf}, with a warning of class
+overflows) gives \code{-Inf}, with a warning of class
 \code{"hzr_evaluate_not_finite"}, for every distribution. A Weibull \code{mu} or
 \code{nu} at or below 0 is still refused outright by those input checks.
 }

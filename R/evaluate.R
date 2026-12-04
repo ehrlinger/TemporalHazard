@@ -18,7 +18,7 @@
 #' Value). This is what a parity check needs: the objective at another
 #' program's converged estimates, evaluated by this package's own code.
 #'
-#' The result is not a fit and does not pretend to be one. It carries no
+#' The result is not a fit. It carries no
 #' standard errors, no convergence status and no covariance matrix, because
 #' nothing was estimated: [print()] says so on its first line, and the
 #' parameters are labelled as supplied. Where a fitted model is what you
@@ -33,9 +33,9 @@
 #' it could not, and then the two can differ.
 #'
 #' A `theta` that passes the input checks but that the likelihood cannot
-#' evaluate -- an overflowing rate, a shape outside the family, or a value
+#' evaluate (an overflowing rate, a shape outside the family, or a value
 #' past a guard that stops short of where the log-likelihood itself
-#' overflows -- gives `-Inf`, with a warning of class
+#' overflows) gives `-Inf`, with a warning of class
 #' `"hzr_evaluate_not_finite"`, for every distribution. A Weibull `mu` or
 #' `nu` at or below 0 is still refused outright by those input checks.
 #'
@@ -55,13 +55,14 @@
 #'   refused for them rather than mirrored.
 #'
 #' @return An object of class `hzr_evaluation`: a list with `theta`, the
-#'   parameters the likelihood was evaluated at -- the vector supplied, with
+#'   parameters the likelihood was evaluated at (the vector supplied, with
 #'   any constrained entry replaced by the value its phase derives, which is
-#'   warned about as [hazard()] warns; `logLik`, the log-likelihood there,
+#'   warned about as [hazard()] warns); `logLik`, the log-likelihood there,
 #'   or, for a model built with `objective = "sas"`, that objective, which
 #'   is not a log-likelihood wherever the data have interval-censored rows;
 #'   `objective`, `"likelihood"` or `"sas"`, saying which of the two
-#'   `logLik` holds; `dist`; `n_obs` and `n_events`, the rows the likelihood scored and the
+#'   `logLik` holds; `dist`; `n_obs` and `n_events`, the rows the likelihood
+#'   scored and the
 #'   exact events among them (a left- or interval-censored row counts in
 #'   `n_obs`, not in `n_events`); and, when `times` was given, `curve`, a
 #'   data frame of `time`, `hazard` and `cumulative_hazard`, which is `NA`
@@ -363,7 +364,7 @@ hzr_evaluate <- function(object, theta, times = NULL) {
 #' describe rather than a prediction for a row of the data. The covariate
 #' COUNTS are the model's own: `theta` carries one slot per covariate per
 #' phase, and splitting it as though the model had none read a later phase's
-#' scale out of an earlier phase's coefficient -- 18 to 23 times wrong,
+#' scale out of an earlier phase's coefficient, 18 to 23 times wrong,
 #' monotone and finite, with no warning (#144 review). Zero-valued designs
 #' give a covariate-free subject without changing the split.
 #'

@@ -429,7 +429,7 @@
 #' function symbol that exactly matches one of \code{phase_names}.
 #'
 #' This is stricter than a string-regex approach.  A call such as
-#' \code{log(age)} triggers the check only when a phase is actually named
+#' \code{log(age)} triggers the check only when a phase is named
 #' \code{"log"}; with phases named \code{"early"} and \code{"constant"} it
 #' does not.  When a phase is named \code{"log"}, \code{log(age)} does
 #' trigger it and \code{hazard()} refuses the formula (#275); write

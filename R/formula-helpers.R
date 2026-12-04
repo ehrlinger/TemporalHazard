@@ -256,8 +256,8 @@
 #' caller reads it back, so a fit with one was the fit without it. Until
 #' there is a decided answer for how an offset enters each phase of the
 #' multiphase hazard, it is refused. Offsets are found the way `terms()`
-#' finds them, so `stats::offset(x)` -- which `terms()` reads as an ordinary
-#' covariate and `model.matrix()` keeps -- is not refused.
+#' finds them, so `stats::offset(x)`, which `terms()` reads as an ordinary
+#' covariate and `model.matrix()` keeps, is not refused.
 #'
 #' @param formula A one- or two-sided formula. `.` is allowed unexpanded.
 #' @param where Where the formula came from, for the message.
@@ -291,7 +291,7 @@
 #' The one place a `survival::Surv()` object is translated, called by both
 #' interfaces: `.hzr_parse_formula()` for the formula's left-hand side, and
 #' `hazard()` when a `Surv` is passed as `status`. Keeping a single copy is
-#' the point -- the vector path used to take the second column unchanged,
+#' the point. The vector path used to take the second column unchanged,
 #' which misread left-censored rows as right-censored, and for `"interval"`
 #' and `"counting"` is not the status column at all (#226).
 #'
@@ -366,8 +366,8 @@
 #' Refuse `predict(newdata = )` where `newdata`'s `time` would be misread
 #'
 #' A formula symbol is looked up in `newdata` first, so a model whose
-#' formula uses a variable named `time` -- a data column or a constant such
-#' as `I(age > time)` -- would read `newdata$time` for it (#270). For the
+#' formula uses a variable named `time` (a data column or a constant such
+#' as `I(age > time)`) would read `newdata$time` for it (#270). For the
 #' time-based types that column is the prediction time, so any such variable
 #' is refused. For the eta-based types (no prediction time) a `time` data
 #' column is a genuine covariate and is read as one; only a `time` constant
@@ -898,13 +898,13 @@
 #' Matching the CALL rather than the message is deliberate: both base
 #' messages ("variable lengths differ", "length of 'dimnames' ...") come from
 #' C and are translated, so a message test would quietly stop working outside
-#' an English locale -- which no CI here would catch. Our own backstop
+#' an English locale, which no CI here would catch. Our own backstop
 #' carries no call and is recognised by its class instead.
 #'
 #' A user function that itself calls `model.frame()` or `model.matrix()` and
 #' fails inside it is misread as a design failure: `conditionCall()` reports
-#' the same callee for both. That is a known limitation, not an oversight
-#' (#446) -- separating them needs the call stack at signal time, it fails
+#' the same callee for both. That is a known limitation (#446): separating
+#' them needs the call stack at signal time, it fails
 #' loudly either way, and NEWS records the exception. The behaviour is
 #' PINNED by "a nested model.frame() failure is misattributed, as
 #' documented", so fixing #446 fails that test and forces this note and the
@@ -944,9 +944,9 @@
 #' `newdata` supplies only the fit's data columns, so a model-frame
 #' variable evaluated there whose row count is not `newdata`'s cannot be
 #' matched to `newdata`'s rows. The usual cause is row-level values from
-#' outside `data` (a vector in the formula's environment), but it is
-#' **not** the only one:
-#' a length-changing function of a `data` column, `I(unique(age))` or
+#' outside `data` (a vector in the formula's environment), but it is not
+#' the only one: a length-changing function of a `data` column,
+#' `I(unique(age))` or
 #' `I(as.numeric(stats::na.omit(age)))`, lands here too. The row count alone
 #' does not tell them apart, so the message names both
 #' (`.hzr_stop_unmatched_rows()`). Left to `model.frame()`, either failed
@@ -1037,7 +1037,7 @@
 #' The fit's record, `attr(fit$x_list, "from_formula")`, decides when it is
 #' there. A fit saved before that record (no tag through v1.2.9 has it)
 #' falls back to its columns: a phase with no formula inherits, and a phase
-#' with one inherits only if its stored design IS the inherited one -- the
+#' with one inherits only if its stored design IS the inherited one: the
 #' same column names and the same values as `data$x`, expanded at the stored
 #' times under `time_windows`. That keeps a 1.0.3-era fit, which kept neither
 #' the record nor its data, on the phase formula it was fitted with. Names
@@ -1100,9 +1100,9 @@
 #' Closed (`.hzr_formula_closed()`): every value the right-hand side looks
 #' up is a data column, and every function it calls is one of a few pure
 #' design functions, the very object of base R, stats or splines. The check
-#' against `data$x` sees only the fitted rows, so any other lookup -- a
+#' against `data$x` sees only the fitted rows, so any other lookup (a
 #' cutoff `k` in `I(age > k)`, a user's `thr()`, `get("k")`, a shadowed
-#' `pi` -- could have moved since the fit to a value no fitted row tells
+#' `pi`) could have moved since the fit to a value no fitted row tells
 #' from the old one, reproduce `data$x` exactly, and then predict with the
 #' new value at new rows (#301 reviews). A closed formula is exactly its
 #' text and carries every constant in its column names

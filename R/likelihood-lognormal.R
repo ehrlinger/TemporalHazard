@@ -104,7 +104,8 @@ NULL
 #' that is + H(s_i), so the row contributes over (s_i, t_i] only. Rows
 #' entering at 0 add nothing, since log S(0) = 0.
 #'
-#' Reparameterization: theta\[1\] = mu, theta\[2\] = log(sigma) avoids constraints.
+#' Reparameterization: theta\[1\] = mu, theta\[2\] = log(sigma) avoids
+#' constraints.
 #'
 #' Mixed censoring status coding:
 #' - 1: exact event at time

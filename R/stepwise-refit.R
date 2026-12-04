@@ -728,7 +728,7 @@
 #' Each parameter of the refit model that the base model also has starts at
 #' the base's estimate, matched by the fit's own name (`phase.column`, or
 #' `phase.log_mu` and the shapes); a coefficient the base does not have, the
-#' one a step adds, starts at 0. A dropped coefficient is simply absent from
+#' one a step adds, starts at 0. A dropped coefficient is absent from
 #' the refit model. Fixed shapes carry their fixed values, which the base
 #' holds unchanged. So an entry starts at a point where the refit model
 #' reproduces the base log-likelihood, and cannot end below it (#551).
@@ -756,8 +756,8 @@
 
 #' Default-start theta for a multiphase refit
 #'
-#' The phase specs' default starting values -- what the optimizer assembles
-#' when handed no theta -- except that every entry the refit does not search
+#' The phase specs' default starting values (what the optimizer assembles
+#' when handed no theta), except that every entry the refit does not search
 #' over (a fixed or derived shape) carries the base's value. A fixed entry is
 #' held at its START value, and a base fitted with a user `theta` holds it at
 #' that value rather than the spec's, so a start with the spec's value fits a

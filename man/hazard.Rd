@@ -45,7 +45,8 @@ Example: \code{hazard(Surv(time, status) ~ x1 + x2, data = df, dist = "weibull",
 \item{data}{Optional data frame. On the formula path it supplies the model
 frame, and \code{weights} is evaluated in its scope. On the vector path
 \code{time}, \code{status}, \code{time_lower}, \code{time_upper} and \code{weights} are evaluated
-in its scope, the way \code{\link[base:subset]{base::subset()}} and \code{\link[base:transform]{base::transform()}} do: a bare column name resolves to that column, and
+in its scope, the way \code{\link[base:subset]{base::subset()}} and \code{\link[base:transform]{base::transform()}} do: a
+bare column name resolves to that column, and
 anything that is not a column (\code{df$col}, a local vector, a literal)
 falls through to the calling environment. A column of the same name as
 a caller variable wins, and because that silently discards the caller's
@@ -56,7 +57,8 @@ argument is the name alone, it says the column was used. When the name
 is part of a larger expression, it does not say which value was read:
 the expression may never evaluate the name (an unused function
 argument), may rebind it first (a loop variable, an assignment) or may
-evaluate it somewhere else (\code{with()}), and the warning cannot tell. A name chosen at run time, as in \code{get(nm)} or
+evaluate it somewhere else (\code{with()}), and the warning cannot tell. A
+name chosen at run time, as in \code{get(nm)} or
 \code{eval(as.name(nm))}, resolves the same way, column first, as it does in
 \code{\link[stats:lm]{stats::lm()}}, but is not checked; the vector path has behaved so since
 1.2.2. No second evaluation is made to compare the two values, because
@@ -68,12 +70,12 @@ path reaches \code{weights} and stops with \verb{'weights' must be non-negative 
 A named element of \code{data} that is a \strong{function} is refused, on both
 paths, as \code{\link[stats:lm]{stats::lm()}} refuses it. Because the mask sits in front of
 the calling frame, such an element would be called in place of the
-function an expression names -- \code{weights = rep(1, n)} calling a \code{rep}
-held in \code{data} -- and the fit would change with nothing to show for it.
+function an expression names (\code{weights = rep(1, n)} calling a \code{rep}
+held in \code{data}), and the fit would change with nothing to show for it.
 An S4 generic and a reference-class generator are functions for this
 purpose. A list-column of functions is a list, not a function, and is
 unaffected, as is an element with no name, which no expression can look
-up -- but an \code{NA_character_} name is refused, because R binds such an
+up; but an \code{NA_character_} name is refused, because R binds such an
 element under the symbol \code{`NA`} and a call reaches it. Remove the
 element and define the helper in the calling environment. A vector
 argument, \code{weights} and the formula's \code{Surv()} response all see that
@@ -111,7 +113,8 @@ the order of the rows, such as \code{cumsum(age)}, or is random, such as
 \code{jitter(age)}, is refused unless the dropped rows are the last ones. A
 helper that depends on how many rows it is given, such as
 \code{tail(g, length(a))} or \code{a * mean(g[seq_along(a)])}, is not caught,
-because both evaluations see every row. Put such a vector in \code{data}, where it is
+because both evaluations see every row. Put such a vector in \code{data},
+where it is
 dropped with its rows.
 A caller-supplied row-aligned input whose row count differs from
 \code{time}'s is refused before any row is dropped: \code{x} and \code{weights} on the
@@ -206,7 +209,8 @@ formula's environment rather than the caller's, so a formula built
 inside another function does not bring that function's variables with
 it here. See \code{data} for the warning raised when a name is both.
 \code{weights} is evaluated over every row given, so an expression that
-depends on the rows -- \code{weights = w / mean(w)} -- includes any row later
+depends on the rows, such as \code{weights = w / mean(w)}, includes any row
+later
 dropped for time 0 (see \code{time}); compute it in \code{data} on the rows you
 intend to fit if that matters.}
 
@@ -239,7 +243,8 @@ An object of class \code{hazard}, a named list with components:
 \code{fit} (optimisation results: \code{theta}, \code{objective}, the
 maximized log-likelihood, so larger is better, or PROC HAZARD's objective
 under \code{objective = "sas"} (\code{summary()} reports which, as its
-\code{objective}); \code{converged}, \code{se}, \code{vcov}, \code{counts}, \code{message},
+\code{objective}); \code{converged}, \code{se}, \code{vcov},
+\code{counts}, \code{message},
 and \code{rel_gradient}, \code{rel_gradient_reason} and
 \code{polish_code}, the SAS/C acceptance
 test described under "Convergence";
@@ -278,9 +283,11 @@ standard error exceeds 10 log units, and with \code{weights = NA});
 \code{NA} when the check could not run because no usable Hessian was
 available, which includes an unfitted object, an install without
 the suggested \pkg{numDeriv}, a Hessian that is not positive-definite
-(unless a ridge was found, which is reported), and an ill-conditioned fit in which an
+(unless a ridge was found, which is reported), and an ill-conditioned
+fit in which an
 estimated parameter has no finite variance and no ridge was found among
-the others, since that parameter was not examined. Test with \code{is.list(fit$fit$weak)},
+the others, since that parameter was not examined. Test with
+\code{is.list(fit$fit$weak)},
 not \code{!is.null()}: the \code{NA} case has not been examined and
 must not be read as a clean result),
 \code{engine} (implementation tag, \code{"native-r-m2"}), and two
@@ -299,7 +306,7 @@ was lost. \code{fit$fit$weak} is \code{NA} exactly when
 \code{fit$fit$boundary} is its sibling and takes the same three states,
 for phases whose fit sits where their parameterisation breaks down:
 \code{NULL} when the check ran and found nothing, a list of records when
-it found something, and \code{NA} when it did not run --- and it is
+it found something, and \code{NA} when it did not run; it is
 \code{NA} exactly when \code{"boundary_check"} is listed in
 \code{degraded}, with the reason in \code{degraded_causes}. Each record
 carries \code{mechanism}, \code{phase}, \code{parameter} and a
@@ -357,7 +364,8 @@ and the error's \code{$fit} holds the drifted fit for inspection, with
 A fit whose only flag is a flat direction (a ridge), a Hessian that
 cannot be used (no standard errors), or a span check (a \code{t_half}
 that moves across the data's whole range at no cost, or that does better
-moved; see \code{control$limit_restart}), tries the same restart but is never
+moved; see \code{control$limit_restart}), tries the same restart but is
+never
 refused: when no restart does better it is returned unchanged, with
 \code{outcome = "kept"} and \code{winner = NA}. An unusable Hessian
 triggers the restart only on a converged fit that nothing else flagged
@@ -384,7 +392,8 @@ convergence but fails SAS's gradient test is continued with
 \code{maxit} lets that continuation run further too. The Nelder-Mead warm-up
 that a multiphase fit with fixed parameters may run first has its own
 limit, which \code{maxit} does not change. It must be a single finite number
-of at least 1 (a fraction is truncated, as PROC HAZARD truncates \code{MAXITER}):
+of at least 1 (a fraction is truncated, as PROC HAZARD truncates
+\code{MAXITER}):
 anything else stops \code{hazard()} at once, fitted or not (#541). A fit
 with no iterations is its starting values, not an estimate; to
 evaluate a model at parameters you supply, use \code{\link[=hzr_evaluate]{hzr_evaluate()}}.
@@ -430,7 +439,8 @@ by less than \code{0.5 * qchisq(0.5, 1)} (about 0.23), \code{t_half} is not
 identified: with \code{m < 0}, \code{nu} and \code{t_half} run to infinity together and
 the phase is a power law in t over the data. A move that raises it fires
 the check too: the fit is then not a maximum, and the record says the
-move raises the log-likelihood, not that the span is flat. When a move cannot be
+move raises the log-likelihood, not that the span is flat. When a move
+cannot be
 computed (a \code{t_half} near the largest double, or a failed refit) and
 the other move is not flat, the record says the span is unchecked, not
 flat: nothing was measured. This also only tries the grid, and a start
@@ -466,7 +476,8 @@ kept on the fit as \code{fit$fit$phase_share}. Raise it to catch marginal
 phases, set it to 0 to silence the check.
 \item \code{reltol}: Relative convergence tolerance on the objective the optimizer
 minimizes, the negative log-likelihood (default 1e-5). The stored
-\code{fit$fit$objective} has the opposite sign (see Value). BFGS stops when an iteration reduces it by
+\code{fit$fit$objective} has the opposite sign (see Value). BFGS stops when
+an iteration reduces it by
 less than \verb{reltol * (|objective| + reltol)}, so the stopping gap grows
 with the size of the log-likelihood: about 0.0024 at a log-likelihood of
 -240. On a flat surface plain BFGS can stop that far short of the optimum
@@ -631,13 +642,15 @@ against them. Which route it took is recorded in
 conserved scale is re-solved from the other parameters at every step, as
 SAS/C does, and the score used by the optimizer, the continuation and the
 test includes how that scale moves with them. A fit can still end with
-the test not met, under Conservation of Events or without it. A warning is raised only for code 4, the
+the test not met, under Conservation of Events or without it. A warning
+is raised only for code 4, the
 iteration limit (raise \code{control$maxit}), and code 5, where the
 log-likelihood kept rising along some direction and the model may have no
 maximum. Codes 2 and 3, where SAS/C prints a caution, are recorded without
 one, except for the single-distribution fits: there a converged fit with
 a relative gradient above 1e-3 that did not stop on code 4 or 5 (in
-practice code 2 or 3, or no code, which is recorded only when the continuation's point
+practice code 2 or 3, or no code, which is recorded only when the
+continuation's point
 was kept: none is when it found no better point, \code{\link[stats:nlm]{stats::nlm()}} raised
 an error, or its minimum was not finite) warns,
 with class \code{"hzr_possible_false_maximum"}, that the fit may not be a
@@ -843,7 +856,9 @@ nonlinear temporal decomposition mixed effects model. \emph{Stat Methods Med Res
 \code{\link[=hzr_phase]{hzr_phase()}} for specifying multiphase temporal shapes.
 
 Vignettes with worked examples:
-\code{vignette("fitting-hazard-models")}: single-phase through multiphase fitting,
-\code{vignette("prediction-visualization")}: prediction types and decomposed hazard plots,
+\code{vignette("fitting-hazard-models")}: single-phase through multiphase
+fitting,
+\code{vignette("prediction-visualization")}: prediction types and
+decomposed hazard plots,
 \code{vignette("inference-diagnostics")}: bootstrap CIs and model diagnostics.
 }

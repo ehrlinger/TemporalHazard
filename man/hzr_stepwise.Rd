@@ -84,8 +84,9 @@ the fit's other per-row inputs (status, interval bounds, weights and
 covariate design columns) are looked for in \code{data} too, each under the
 column it came from: the column the call named (\code{status = dead},
 \code{status = d$dead}, or the event in \code{Surv(time, event)}), or a
-covariate's own name.  Rows reordered within a tie are refused.  The order is accepted when the inputs found
-tell every row apart, or when all of them are found: rows that could
+covariate's own name.  Rows reordered within a tie are refused.  The
+order is accepted when the inputs found tell every row apart, or when all
+of them are found: rows that could
 still be swapped are then identical in everything the fit reads, and
 the screen's answer is the same.  With no column of event times, or
 tied times the other inputs cannot resolve, the order cannot be
@@ -130,14 +131,16 @@ remainder of the run, in the state it ends that iteration in.  Default
 \item{force_in}{Character vector of variables that must remain in
 the model.  Such variables are still scored and reported in the
 selection trace, but are never dropped.  A factor with several
-coefficients has no one score, so its row reads \code{NA}.  Each name is looked up, not
-parsed, once, when the screen starts: a name that is exactly a column
+coefficients has no one score, so its row reads \code{NA}.  Each name is
+looked up, not parsed, once, when the screen starts: a name that is exactly
+a column
 of \code{data} is that column, so the bare \code{"_X1"} pins the column \verb{_X1}
 although \code{terms()} labels it \code{`_X1`}, and \code{"TRUE"} pins a column
 named \code{TRUE}.  The exception is a column no model formula can hold,
 \code{"."} or \code{""}: it can never become a model term, so it cannot be
-pinned, and naming it warns and lists it in \code{unresolved}.  Otherwise a name that is exactly a term label of the
-model or \code{scope} is that term, so \code{"`_X1`"} and \code{"age:mal"} work
+pinned, and naming it warns and lists it in \code{unresolved}.  Otherwise a
+name that is exactly a term label of the model or \code{scope} is that term, so
+\code{"`_X1`"} and \code{"age:mal"} work
 too.  Any other name, \code{"age "} with a trailing space when there is no
 such column, say, matches nothing and is ignored with a warning naming
 it.  The column is looked up first: when \code{data} has a column literally
@@ -233,7 +236,7 @@ set} section.
 \code{scope}, each the names that could not be used and were therefore
 ignored (\code{character()} when none were). That is usually a name
 matching neither a column of \code{data} nor a term label; for \code{force_in}
-and \code{force_out} it also covers a name that IS a column but which no
+and \code{force_out} it also covers a name that is a column but which no
 model formula can hold, such as \code{"."} or \code{""}, since such a column
 can never become a model term and so can never be pinned.
 The trace, and so \code{print()} and \code{summary()}, carries a
@@ -262,8 +265,9 @@ have converged, \code{loglik_below_base}),
 \code{"var"} / \code{"var@phase"} tokens of variables kept in, or left out,
 on a step whose Wald test for them could not be computed; a
 variable tested, or refused as \code{loglik_below_base}, at a later step
-is not listed.  Entries are listed under \code{criterion = "wald"} only: under \code{"score"} an entry no test
-could reach is reported by its reason, such as
+is not listed.  Entries are listed under \code{criterion = "wald"} only:
+under \code{"score"} an entry no test could reach is reported by its reason,
+such as
 \code{fallback_no_variance}) and
 \code{stopped_uncomputable} (\code{TRUE} when the last iteration had
 candidates for entry or for removal and could test none of them).
@@ -278,25 +282,25 @@ automatically, counted in \code{n_wald_fallbacks}. \code{nuisance_singular}
 is a fault of the score test at the current model, whose
 information matrix could not be formed or inverted, so it applies
 to every candidate at that step and each of them is refitted. A
-candidate still
-reaches \code{uncomputable_reasons} when that refit fails, or when its
+candidate still reaches \code{uncomputable_reasons} when that refit fails,
+or when its
 cause is any other, for which no refit is attempted. Read
 \code{uncomputable_reasons} for which one it was in any given run.  For
 every criterion it also carries
 \code{refit_failures} (the \code{"var"} / \code{"var@phase"} tokens of candidate
 moves whose refit errored, failed to converge, or was refused
-because the move would not change the model -- a drop that removes
+because the move would not change the model: a drop that removes
 no design column, #320),
 \code{refit_failure_reasons} (why each one failed or was refused: the
 refit's error message, shortened to a reason such as
-\code{"limit: early.nu ran to 0"} when \code{hazard()} refused the refit because
-a shape parameter ran to a limit, that it did not converge, or that the move
-changes nothing; named by the same tokens),
+\code{"limit: early.nu ran to 0"} when \code{hazard()} refused the refit
+because a shape parameter ran to a limit, that it did not converge,
+or that the move changes nothing; named by the same tokens),
 \code{n_refit_failures},
 and \code{stopped_refit_failed} (\code{TRUE} when the run ended on an
 iteration in which a refit failed or a move was refused.  A refit
 failure is a screen that could not test its candidates, rather than
-one that tested them and liked none; a refusal is determinate -- the
+one that tested them and liked none; a refusal is determinate: the
 move was tested and would have left the model as it was.  Read
 \code{refit_failure_reasons} for which it was).
 Check it before reading a zero-row \code{steps} as an honest null result.}
@@ -370,8 +374,9 @@ as soon as a step's model reads such a row.}
 where a variable in the model is missing, so entering a variable with
 missing values shrinks the sample every later step is tested on, and
 dropping it grows the sample back.  A step that changes the rows of
-positive weight raises a warning of class \code{hzr_stepwise_sample_changed} naming the
-step, the variable and the row counts before and after.  Which
+positive weight raises a warning of class
+\code{hzr_stepwise_sample_changed} naming the step, the variable and the row
+counts before and after.  Which
 variables enter is not changed by this: compare \code{n_rows} across steps
 to see how many rows each test rested on.}
 }

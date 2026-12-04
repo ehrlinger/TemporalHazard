@@ -25,11 +25,11 @@
 
 \item{x_list}{Named list of per-phase design matrices.}
 
-\item{tol}{Threshold for all three tests: the minimum share of \eqn{\Lambda} a
-phase must reach somewhere, and the minimum relative variation its
-contribution must show. Default 1e-8: far above double precision, and
-orders of magnitude below any real contribution, so it fires on dead
-phases rather than merely small ones.}
+\item{tol}{Threshold for all three tests: the minimum share of
+\eqn{\Lambda} a phase must reach somewhere, and the minimum relative
+variation its contribution must show. Default 1e-8: far above double
+precision, and orders of magnitude below any real contribution, so it
+fires on dead phases rather than merely small ones.}
 
 \item{other_times}{Further times the likelihood evaluates beyond \code{time}:
 counting-process entry times and interval bounds. The share and variation
