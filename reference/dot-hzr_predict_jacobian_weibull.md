@@ -5,7 +5,7 @@ Jacobian of Weibull predictions with respect to theta
 ## Usage
 
 ``` r
-.hzr_predict_jacobian_weibull(type, theta, time, x, p)
+.hzr_predict_jacobian_weibull(type, theta, time, x, p, n)
 ```
 
 ## Arguments
@@ -29,6 +29,13 @@ Jacobian of Weibull predictions with respect to theta
 - p:
 
   Length of theta.
+
+- n:
+
+  Number of predictions, read only when neither `x` nor `time` gives it
+  (an intercept-only `hazard` or `linear_predictor` prediction). It has
+  no default, so a caller that needs it and omits it errors rather than
+  receiving a one-row Jacobian.
 
 ## Value
 

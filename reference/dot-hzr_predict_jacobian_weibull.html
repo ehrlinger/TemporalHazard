@@ -65,7 +65,7 @@
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">.hzr_predict_jacobian_weibull</span><span class="op">(</span><span class="va">type</span>, <span class="va">theta</span>, <span class="va">time</span>, <span class="va">x</span>, <span class="va">p</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">.hzr_predict_jacobian_weibull</span><span class="op">(</span><span class="va">type</span>, <span class="va">theta</span>, <span class="va">time</span>, <span class="va">x</span>, <span class="va">p</span>, <span class="va">n</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -90,6 +90,13 @@
 
 <dt id="arg-p">p<a class="anchor" aria-label="anchor" href="#arg-p"></a></dt>
 <dd><p>Length of theta.</p></dd>
+
+
+<dt id="arg-n">n<a class="anchor" aria-label="anchor" href="#arg-n"></a></dt>
+<dd><p>Number of predictions, read only when neither <code>x</code> nor <code>time</code>
+gives it (an intercept-only <code>hazard</code> or <code>linear_predictor</code> prediction).
+It has no default, so a caller that needs it and omits it errors rather
+than receiving a one-row Jacobian.</p></dd>
 
 </dl></div>
     <div class="section level2">
