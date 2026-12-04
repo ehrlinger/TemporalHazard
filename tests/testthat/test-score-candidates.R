@@ -322,3 +322,43 @@ test_that("a factor candidate gets a non_numeric row, not an error", {
   expect_false(grepl("criterion = |Stepwise", w))
   expect_match(w, "hzr_score_candidates\\(\\): candidate")
 })
+
+test_that("a vector fit's status in another coding is still the response", {
+  set.seed(3L)
+  n <- 200L
+  x1 <- stats::rnorm(n)
+  t <- stats::rweibull(n, 1.2, 5 * exp(-0.3 * x1))
+  cen <- stats::runif(n, 0, 10)
+  ev <- t <= cen
+  left <- ev & stats::runif(n) < 0.15
+  keep <- ev
+  d <- data.frame(tm = pmin(t, cen)[keep], x1 = x1[keep],
+                  x2 = stats::rnorm(n)[keep])
+  # Surv()'s left-censored coding: 1 event, 0 left-censored. The fit stores
+  # this package's 1 and -1, so the column does not EQUAL the stored status.
+  d$surv_code <- as.numeric(!left[keep])
+  s <- survival::Surv(d$tm, d$surv_code, type = "left")
+  fit <- hazard(time = d$tm, status = s,
+                x = as.matrix(d[, "x1", drop = FALSE]), dist = "weibull",
+                theta = c(mu = 0.2, nu = 1, 0), fit = TRUE)
+  expect_setequal(unique(fit$data$status), c(-1, 1))
+  tab <- hzr_score_candidates(fit, data = d[, c("tm", "surv_code", "x2")])
+  # surv_code was scored as the top candidate at p = 2e-10.
+  expect_identical(tab$variable, "x2")
+})
+
+test_that("the Weibull score Hessian maps back from log scale exactly", {
+  skip_if_not_installed("numDeriv")
+  avc <- .sc_avc()
+  fit <- hazard(Surv(int_dead, dead) ~ age, data = avc, dist = "weibull",
+                theta = c(mu = 0.01, nu = 0.5, 0), fit = TRUE)
+  x <- fit$data$x
+  # Away from the maximum, where the gradient term of the log-scale mapping
+  # is not ~0, and with mu large enough for a natural-scale reference.
+  th <- c(0.05, 0.8, 0.01)
+  nll <- function(p) .hzr_score_single_nll(fit, x, p)
+  expect_gt(abs(numDeriv::grad(nll, th)[1]), 100)
+  ref <- numDeriv::hessian(nll, th)
+  got <- .hzr_score_single_hessian(fit, x, th)
+  expect_lt(max(abs(got - ref) / pmax(1, abs(ref))), 1e-4)
+})

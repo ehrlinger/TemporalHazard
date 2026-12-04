@@ -15,8 +15,16 @@
 #' formula fit names the response on its left-hand side. A vector-interface
 #' fit stores the vectors and no names, and its default scope used to score
 #' the time and status columns as the two strongest candidates. Those are
-#' found by value: a column equal to a stored response vector, row for row.
-#' The callers align `data` to the fitted rows first.
+#' found by value, row for row; the callers align `data` to the fitted rows
+#' first.
+#'
+#' A time column matches a stored time vector on every row where it is not
+#' `NA`, so an upper bound left `NA` on event rows still matches. A status
+#' column matches when its values map one-to-one onto the stored codes: the
+#' fit stores this package's coding, and a `Surv()` status (#226), or a 0/1
+#' column for a left-censored fit, is the same response in another coding.
+#' A covariate that copies the response this way is dropped with it, which
+#' is the outcome it would leak.
 #'
 #' @return Character vector of column names, possibly empty.
 #' @keywords internal
@@ -24,17 +32,31 @@
 .hzr_response_vars <- function(fit, data) {
   f <- .hzr_stored_formula(fit)
   if (!is.null(f)) return(all.vars(f[[2L]]))
-  resp <- Filter(Negate(is.null),
-                 fit$data[c("time", "time_lower", "time_upper", "status")])
-  same <- function(col) {
-    (is.numeric(col) || is.logical(col)) &&
-      any(vapply(resp, function(r) {
-        length(r) == length(col) &&
-          isTRUE(all.equal(as.numeric(col), as.numeric(r),
-                           check.attributes = FALSE))
-      }, logical(1)))
+  times <- Filter(Negate(is.null),
+                  fit$data[c("time", "time_lower", "time_upper")])
+  status <- fit$data$status
+  same_time <- function(col) {
+    ok <- !is.na(col)
+    any(vapply(times, function(r) {
+      length(r) == length(col) && sum(ok) * 2L >= length(col) &&
+        isTRUE(all.equal(as.numeric(col[ok]), as.numeric(r[ok]),
+                         check.attributes = FALSE))
+    }, logical(1)))
   }
-  names(data)[vapply(data, same, logical(1))]
+  same_status <- function(col) {
+    if (length(status) != length(col) || anyNA(col) ||
+          length(unique(status)) < 2L) {
+      return(FALSE)
+    }
+    pairs <- unique(paste(as.numeric(col), status))
+    length(pairs) == length(unique(col)) &&
+      length(pairs) == length(unique(status))
+  }
+  hit <- vapply(data, function(col) {
+    (is.numeric(col) || is.logical(col)) &&
+      (same_time(col) || same_status(col))
+  }, logical(1))
+  names(data)[hit]
 }
 
 #' Normalise a user-supplied scope into a flat list of (var, phase) pairs

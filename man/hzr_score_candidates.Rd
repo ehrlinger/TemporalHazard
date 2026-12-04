@@ -11,7 +11,11 @@ hzr_score_candidates(fit, scope = NULL, data)
 
 \item{scope}{Which candidates to score, as in \code{\link[=hzr_stepwise]{hzr_stepwise()}}. \code{NULL}
 (the default) scores every column of \code{data} that could enter, other
-than the response, in every phase. For a single-distribution model, a
+than the response, in every phase. A fit made with \verb{time =} and
+\verb{status =} names no response, so its response columns are found by
+value: a column equal to the fitted times row for row, or whose values
+map one-to-one onto the fitted status, is left out. For a
+single-distribution model, a
 one-sided formula (\code{~ age + mal}) or a character vector of names. For a
 multiphase model, a named list of one-sided formulas keyed by phase,
 such as \code{list(early = ~ age + mal, late = ~ age)}; a phase left out, or

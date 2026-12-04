@@ -36,12 +36,13 @@ fb_screen <- function(fit, d, criterion, scope = fb_scope, ...) {
                                 slentry = 0.30, trace = FALSE, ...))
 }
 
-test_that("a real fit whose score information cannot be formed is refitted (#570)", {
+test_that("a converged fit with a tiny mu is scored, not refitted (#570)", {
   skip_if_not_installed("numDeriv")
-  # avc, a Weibull base. Once com_iv has entered, mu is so small that the
-  # numeric Hessian the score test needs comes back non-finite: there is no
-  # nuisance block, and every remaining candidate reads `nuisance_singular`.
-  # The fit itself is ordinary.
+  # avc, a Weibull base. Once com_iv has entered, mu is about 1e-6. The score
+  # test's numeric Hessian stepped mu on its natural scale, crossed 0, and
+  # every remaining candidate read `nuisance_singular`, so the screen fell
+  # back to a Wald refit for each. It now differentiates mu on the log scale.
+  # The fallback itself is tested on every platform by the next test.
   d <- fb_data()
   fit <- fb_fit(d)
   wald <- fb_screen(fit, d, "wald")
@@ -51,29 +52,28 @@ test_that("a real fit whose score information cannot be formed is refitted (#570
 
   step1 <- fb_screen(fit, d, "score", max_steps = 1L)
   expect_identical(step1$steps$variable, "com_iv")
-  expect_identical(step1$steps$stat_type, "score_q")
   # A stepwise result is the fitted model.
   m1 <- step1
   expect_s3_class(m1, "hazard")
   expect_true(m1$fit$converged)
-  skip_if(isTRUE(.hzr_score_nuisance(m1)$ok),
-          "this platform forms the score information for this fit")
+  expect_lt(m1$fit$theta[[1]], 1e-4)
+  expect_true(isTRUE(.hzr_score_nuisance(m1)$ok))
   for (v in c("age", "mal")) {
-    expect_identical(.hzr_score_q(m1, v, phase = NULL, data = d)$reason,
-                     "nuisance_singular")
+    expect_true(is.na(.hzr_score_q(m1, v, phase = NULL, data = d)$reason))
   }
 
   score <- fb_screen(fit, d, "score")
-  # The screen stopped after com_iv, having tested nothing further. It now
-  # reaches the Wald criterion's selection, with its p-values.
   expect_false(score$criteria$stopped_uncomputable)
-  expect_length(score$criteria$uncomputable_reasons, 0L)
+  expect_identical(score$criteria$n_wald_fallbacks, 0L)
   expect_identical(score$steps$variable, wald$steps$variable)
-  expect_identical(score$steps$stat_type, c("score_q", "wald_z", "wald_z"))
-  expect_equal(log(score$steps$p_value[2:3]), log(wald$steps$p_value[2:3]),
-               tolerance = 1e-6)
-  # mal and age at step 2, age at step 3.
-  expect_identical(score$criteria$n_wald_fallbacks, 3L)
+  expect_identical(score$steps$stat_type, rep("score_q", 3L))
+  # Score and Wald tests of the same hypothesis agree to first order. At the
+  # moderate p-values of steps 2 and 3 that is within 10%; a wrong
+  # information matrix moves them far apart. At step 1 both are far in the
+  # tail, where a ratio of p-values says little.
+  expect_lt(max(score$steps$p_value[1], wald$steps$p_value[1]), 1e-6)
+  ratio <- score$steps$p_value[2:3] / wald$steps$p_value[2:3]
+  expect_true(all(abs(log(ratio)) < 0.1))
 })
 
 test_that("a singular nuisance block sends every candidate to a refit (#570)", {
