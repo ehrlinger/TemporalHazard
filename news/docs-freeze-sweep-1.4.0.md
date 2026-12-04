@@ -1,0 +1,1 @@
+- Help pages, vignettes and the README were edited for clarity before the release: dashes and emphatic wording replaced with plain sentences, and long lines wrapped. No behaviour changes.

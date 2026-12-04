@@ -223,8 +223,7 @@ R's functions, among them \code{mean()}, \code{median()}, \code{min()}, \code{ma
 \code{quantile()}, \code{sd()}, \code{IQR()}, \code{ave()}, \code{rank()}, \code{length()},
 \code{scale()}, \code{factor()} and \code{cut()} with a count of breaks. A function
 not on it, including one you write, is recomputed from \code{newdata}'s
-rows just the same, with no warning: the list is a floor, not a
-boundary.
+rows just the same, with no warning: the list is not exhaustive.
 \item \strong{A column of another type than the fit saw.} A numeric column given
 as character compares as text (\code{"154.6" > 50} is \code{FALSE}), and a
 \code{difftime} in other units is used in those units. The check compares

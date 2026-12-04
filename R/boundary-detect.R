@@ -32,7 +32,7 @@
 #' the phase must span the range, below `tol` somewhere and above `1 - tol`
 #' somewhere, while at most ONE distinct observed time falls strictly inside
 #' the transition. A genuine curve puts many times inside it; a step admits at
-#' most the one sitting on it. That one is not an edge case -- an observed time
+#' most the one sitting on it. That one is not an edge case: an observed time
 #' landing exactly on `t_half`, where \eqn{G} is 0.5, is the mechanism #448
 #' reports.
 #'

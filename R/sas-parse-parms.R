@@ -119,7 +119,7 @@
 #'
 #' Operands are split on whitespace, which cuts `%FLAGS(A, B)` into
 #' `%FLAGS(A,` and `B)`. Only the first fragment then looks like a macro, and
-#' the remainder was classified on its own -- so a job SAS runs collected a
+#' the remainder was classified on its own, so a job SAS runs collected a
 #' false `$untranslated` row and, since 2026-09-22, a false warning (#433
 #' review).
 #'
@@ -920,7 +920,7 @@
 #' The four SETG3 entry refusals, in the C's own order.
 #'
 #' `setg3.c:269-284` (in `src/model/`, at pin `dad7978`) checks TAU, then
-#' GAMMA, then ALPHA, then ETA, and **each one returns immediately**, before
+#' GAMMA, then ALPHA, then ETA, and each one returns immediately, before
 #' `SETG3_ignore_tau()` at `:309-323` and before the WEIBULL branch. So a job
 #' that would also trip a later rule is refused by the FIRST of these that
 #' matches, and a message naming the later code names a refusal PROC HAZARD

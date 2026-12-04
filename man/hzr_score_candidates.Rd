@@ -60,14 +60,14 @@ the two agree to optimizer tolerance. The fitted model is not refitted
 for any candidate, which is what makes a screen of a few hundred
 candidates fast.
 
-\strong{A candidate that could not be scored keeps its row.} Its statistics
+A candidate that could not be scored keeps its row. Its statistics
 are \code{NA} and \code{reason} says why. Read \code{reason} before treating such a row
 as an uninteresting candidate:
 \itemize{
 \item \code{information_indefinite}, \code{information_nonpositive} and
 \code{coefficient_diverging} mean the approximation at 0 broke down. That
-is what a \strong{large} effect looks like, so these rows are often the
-strongest candidates on offer, not the weakest. SAS declines the same
+is what a large effect looks like, so these rows are often the
+strongest candidates on offer. SAS declines the same
 candidates: its \verb{****} flag is \code{coefficient_diverging}, and as there,
 \code{estimate} is kept for it while the rest is \code{NA}. \code{\link[=hzr_stepwise]{hzr_stepwise()}}
 refits such candidates and tests them by Wald instead; to assess one

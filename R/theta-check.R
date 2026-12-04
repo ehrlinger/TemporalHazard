@@ -7,7 +7,7 @@
 
 #' Refuse a single-distribution theta the likelihood cannot use (#375, #383)
 #'
-#' Two rules, length first. **Length (#375):** one entry per parameter, the
+#' Three rules, length first. **Length (#375):** one entry per parameter, the
 #' distribution's shape parameters then one coefficient per design column,
 #' counted as the likelihood counts them: `control$shape_param_count` is
 #' ignored, as `wald.R`, the score test and the stepwise refit and trace

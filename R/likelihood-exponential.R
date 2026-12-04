@@ -211,7 +211,8 @@ NULL
 #' The log-likelihood is:
 #'   \eqn{L = \sum(\delta_i * [\log(\lambda) + \eta_i]) - \sum(\lambda * (t_i - s_i) * \exp(\eta_i))}
 #'
-#' where \eqn{s_i} is the entry time (0 unless status 0/1 and time_lower < time).
+#' where \eqn{s_i} is the entry time (0 unless status 0/1 and
+#' time_lower < time).
 #' With \eqn{H_i = \lambda (t_i - s_i) \exp(\eta_i)}, the derivatives are:
 #' dL/d(log lambda) = sum(delta_i) - sum(H_i)
 #' dL/dbeta_j    = t(X) %*% (delta - H)

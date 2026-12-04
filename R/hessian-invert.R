@@ -168,7 +168,8 @@ NULL
 #' scales (an \code{m} of 27 against a \code{nu} of 0.027), and in raw units a
 #' direction that moves both equally in statistical terms loads almost
 #' entirely on the larger one, so a two-parameter ridge would be reported as a
-#' single unidentified parameter.  Standardising first makes the loadings comparable.
+#' single unidentified parameter.  Standardising first makes the loadings
+#' comparable.
 #'
 #' The pairwise reading cannot see a single parameter the data do not
 #' determine, since a correlation matrix normalises its variance away. When
@@ -423,8 +424,8 @@ NULL
 #' scale, so their variance is relative, and everything else is as it is
 #' (already log-scale, or a coefficient). Only a g3 shape or a log-scale
 #' scale parameter can be NAMED; see the comment at the naming step for why.
-#' Scaling every parameter by its own value instead -- the
-#' candidate measured in #415 -- named `log_mu` on fits whose `gamma` had run
+#' Scaling every parameter by its own value instead (the
+#' candidate measured in #415) named `log_mu` on fits whose `gamma` had run
 #' to 1e7, because a log-scale estimate near 0 inflates its relative
 #' variance without bound.
 #'

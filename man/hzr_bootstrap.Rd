@@ -72,8 +72,8 @@ definitions and defaults.}
 
 \item{criterion}{Entry / retention rule passed through to
 \code{\link[=hzr_stepwise]{hzr_stepwise()}} on each replicate when \code{scope} is supplied; with
-\code{scope = NULL}, a value other than the default is an error. One of \code{"score"} (default), \code{"wald"}, or
-\code{"aic"}.
+\code{scope = NULL}, a value other than the default is an error. One of
+\code{"score"} (default), \code{"wald"}, or \code{"aic"}.
 \code{"score"} reproduces C/SAS HAZARD's \code{SELECTION} statistic and needs no
 per-candidate refit, which is what makes a bootstrap screen over many
 candidates tractable. Following SAS, the variance used during
@@ -135,9 +135,8 @@ objective or one at the optimizer's -1e10 sentinel (which stands in for
 a likelihood that could not be evaluated), did not converge,
 returned a finite objective but no parameter estimates, or reported
 convergence on a likelihood that is flat or still rising past its
-estimate. A
-single-distribution refit that
-ends where the likelihood is not defined reports no objective, so it
+estimate. A single-distribution refit that ends where the likelihood
+is not defined reports no objective, so it
 fails as a non-finite objective, not at the sentinel (#486).}
 \item{failure_reasons}{Named integer vector counting why replicates
 failed, most common first: the refit's error message (or
@@ -202,8 +201,9 @@ automatically, so a candidate reaching this count is one whose refit
 also failed and which therefore went untested, understating its
 selection frequency. \code{rows_differ} (under \code{criterion = "aic"}) and
 \code{loglik_below_base} (under any criterion) mark entries a replicate
-declined without comparing them. Such an entry counts as not selected unless a later
-step of the same replicate tested and entered it, so these can
+declined without comparing them. Such an entry counts as not
+selected unless a later step of the same replicate tested and entered
+it, so these can
 understate a selection frequency; a warning gives how many replicates
 completed after declining one. The tally counts attempts, not
 distinct candidates. Empty in refit mode.}
