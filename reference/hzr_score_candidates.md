@@ -117,8 +117,8 @@ fit <- hazard(survival::Surv(int_dead, dead) ~ age,
               theta = c(mu = 0.01, nu = 0.5, 0))
 hzr_score_candidates(fit, scope = ~ mal + com_iv + opmos, data = avc)
 #>   phase variable    estimate  std_error    z_stat      p_value     q_stat
-#> 1  <NA>      mal 0.998066417 0.29628956 3.3685507 0.0007556450 11.3471337
-#> 2  <NA>   com_iv 1.031462639 0.26652132 3.8700943 0.0001087932 14.9776301
+#> 1  <NA>      mal 0.998067824 0.29628977 3.3685531 0.0007556385 11.3471497
+#> 2  <NA>   com_iv 1.031462158 0.26652126 3.8700934 0.0001087937 14.9776232
 #> 3  <NA>    opmos 0.002449757 0.00302929 0.8086901 0.4186934361  0.6539796
 #>   reason
 #> 1   <NA>
