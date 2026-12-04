@@ -92,6 +92,11 @@ NULL
 #' @export
 hzr_deciles <- function(object, time, groups = 10L,
                         status = NULL, event_time = NULL) {
+  .hzr_infeasible_once(.hzr_deciles_body(object, time, groups,
+                                         status, event_time))
+}
+
+.hzr_deciles_body <- function(object, time, groups, status, event_time) {
   if (!inherits(object, "hazard")) {
     stop("'object' must be a fitted hazard object.", call. = FALSE)
   }
@@ -445,6 +450,26 @@ print.hzr_deciles <- function(x, digits = 3, ...) {
 # hzr_gof -- Observed vs. expected goodness-of-fit
 # =========================================================================
 
+#' Pass one infeasible-fit prediction warning, muffle the rest
+#'
+#' `hzr_deciles()` and `hzr_gof()` call `predict()` more than once, and on a
+#' fit with no objective each call warned, so the user read the same
+#' `hzr_infeasible_prediction` two or more times (#513). The first passes on
+#' to the caller's handlers unchanged; later ones of that class are muffled.
+#' Every other warning passes.
+#'
+#' @param expr The diagnostic's body.
+#' @return The value of `expr`.
+#' @keywords internal
+#' @noRd
+.hzr_infeasible_once <- function(expr) {
+  seen <- FALSE
+  withCallingHandlers(expr, hzr_infeasible_prediction = function(w) {
+    if (seen) invokeRestart("muffleWarning")
+    seen <<- TRUE
+  })
+}
+
 #' Refuse a multiphase fit whose phase designs are shorter than its data
 #'
 #' A multiphase fit drops rows with a missing phase covariate from that
@@ -634,6 +659,10 @@ print.hzr_deciles <- function(x, digits = 3, ...) {
 #'   [predict.hazard()] for prediction types.
 #' @export
 hzr_gof <- function(object, time_grid = NULL) {
+  .hzr_infeasible_once(.hzr_gof_body(object, time_grid))
+}
+
+.hzr_gof_body <- function(object, time_grid) {
   if (!inherits(object, "hazard")) {
     stop("'object' must be a fitted hazard object.", call. = FALSE)
   }

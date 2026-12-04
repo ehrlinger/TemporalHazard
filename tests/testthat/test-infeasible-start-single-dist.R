@@ -151,3 +151,42 @@ test_that("print() and predict() name a cause for an object that recorded none (
                  "did not converge: the optimizer ended where the likelihood is not defined. These",
                  fixed = TRUE, class = "hzr_infeasible_prediction")
 })
+
+test_that("hzr_gof() and hzr_deciles() warn once on an infeasible fit (#513)", {
+  # Each calls predict() more than once, and each call warned: the user read
+  # the same warning twice.
+  bad <- fit_486("exponential", infeasible_486[["exponential"]])$fit
+  infeasible_warnings <- function(expr) {
+    n <- 0L
+    withCallingHandlers(expr, hzr_infeasible_prediction = function(w) {
+      n <<- n + 1L
+      invokeRestart("muffleWarning")
+    })
+    n
+  }
+  expect_identical(infeasible_warnings(hzr_gof(bad)), 1L)
+  expect_identical(infeasible_warnings(hzr_deciles(bad, time = 5)), 1L)
+  # The known positive: a converged fit warns not at all.
+  good <- fit_486("exponential", sane_486[["exponential"]])$fit
+  expect_identical(infeasible_warnings(hzr_gof(good)), 0L)
+  expect_identical(infeasible_warnings(hzr_deciles(good, time = 5)), 0L)
+})
+
+test_that(".hzr_infeasible_once() muffles only repeats of its own class (#513)", {
+  infeasible <- warningCondition("infeasible",
+                                 class = "hzr_infeasible_prediction")
+  seen <- character()
+  withCallingHandlers(
+    .hzr_infeasible_once({
+      warning(infeasible)
+      warning(infeasible)
+      warning("another warning")
+      warning(infeasible)
+    }),
+    warning = function(w) {
+      seen <<- c(seen, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }
+  )
+  expect_identical(seen, c("infeasible", "another warning"))
+})
