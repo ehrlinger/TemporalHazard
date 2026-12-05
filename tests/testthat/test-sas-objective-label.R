@@ -655,3 +655,62 @@ test_that("the g3 corner check never reads an interval row, so names no SAS obje
   expect_length(sweep(st), 0L)
   expect_identical(scored, 0L)
 })
+
+test_that("an objective past the optimizer's penalty is named in print() and summary() (#563)", {
+  skip_on_cran()
+  d <- sas_detail_data()
+  # A constant phase has no infeasible region, so a heavily weighted fit
+  # converges at a genuine objective below -1e10 instead of running onto
+  # the penalty; the gradient test then declines, and says why.
+  phases <- list(const = hzr_phase("constant"))
+  said <- function(objective) {
+    f0 <- suppressWarnings(hazard(
+      time = d$up, status = d$st, time_lower = d$lo, time_upper = d$up,
+      dist = "multiphase", objective = objective, phases = phases, fit = TRUE,
+      control = list(limit_restart = FALSE)))
+    fit <- suppressWarnings(hazard(
+      theta = coef(f0), time = d$up, status = d$st, time_lower = d$lo,
+      time_upper = d$up, weights = rep(3e7, nrow(d)), dist = "multiphase",
+      objective = objective, phases = phases, fit = TRUE,
+      control = list(limit_restart = FALSE, n_starts = 1)))
+    # The premise: a converged fit whose objective is past the penalty.
+    expect_true(isTRUE(fit$fit$converged))
+    expect_lt(fit$fit$objective, -1e10)
+    out <- strsplit(c(printed(fit), printed(summary(fit))), "\n")
+    hit <- grep("past the optimizer's penalty", unlist(out), fixed = TRUE,
+                value = TRUE)
+    expect_length(hit, 2L)
+    hit
+  }
+  sas <- said("sas")
+  expect_match(sas, "evaluated at the estimates: the SAS objective at the",
+               fixed = TRUE)
+  expect_false(any(grepl("log-likelihood", sas, fixed = TRUE)))
+  expect_match(said("likelihood"),
+               "evaluated at the estimates: the log-likelihood at the",
+               fixed = TRUE)
+})
+
+test_that("the multiphase path never reaches the optimizer's other likelihood messages (#563)", {
+  skip_on_cran()
+  # .hzr_optim_generic()'s infeasible-start warnings (mark_infeasible) and
+  # its finite-difference score reason (gradient_exact = FALSE) still say
+  # log-likelihood. Only a multiphase fit takes objective = "sas", and it
+  # turns both branches off; this pins that.
+  seen <- list()
+  real <- .hzr_optim_generic
+  local_mocked_bindings(.hzr_optim_generic = function(...) {
+    a <- list(...)
+    seen[[length(seen) + 1L]] <<- a[c("mark_infeasible", "gradient_exact",
+                                      "objective_name")]
+    real(...)
+  })
+  d <- sas_label_data()
+  sas_label_fit(d, "sas")
+  expect_gt(length(seen), 0L)
+  for (s in seen) {
+    expect_identical(s$mark_infeasible, FALSE)
+    expect_identical(s$gradient_exact, TRUE)
+    expect_identical(s$objective_name, "SAS objective")
+  }
+})
