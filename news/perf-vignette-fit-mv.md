@@ -1,0 +1,1 @@
+- The clinical-analysis-walkthrough vignette now loads its multivariable fit from a stored file, as it already did for the stepwise fit, to keep `R CMD check` inside CRAN's time limit. A test refits the vignette's code and fails if the stored fit differs. The vignette's output is unchanged.

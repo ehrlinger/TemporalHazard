@@ -1,8 +1,9 @@
 # Runs a Quarto vignette's code up to and including the chunk labelled
 # `label`, and returns the environment it ran in.
 #
-# Used by test-vignette-fit-step.R and by data-raw/vignette-fit-step.R, so
-# both refit exactly the code the vignette shows. The labelled chunk may be
+# Used by test-vignette-fit-step.R and by data-raw/vignette-fit-step.R and
+# data-raw/vignette-fit-mv.R, so all of them refit exactly the code the
+# vignette shows. The labelled chunk may be
 # `eval: false`, which purl() would comment out, so its body is read from the
 # .qmd directly. eval() runs this package's own vignette code, nothing
 # external.

@@ -385,6 +385,7 @@ working model you'd report from this analysis.
 
 ```{r}
 #| label: multivariable-fit
+#| eval: false
 fit_mv <- hazard(
   survival::Surv(int_dead, dead) ~ age + status + mal + com_iv,
   data   = avc,
@@ -397,6 +398,26 @@ fit_mv <- hazard(
   fit     = TRUE,
   control = list(n_starts = 5, maxit = 1000)
 )
+```
+
+```{r}
+#| label: multivariable-fit-load
+#| include: false
+#| eval: !expr requireNamespace("TemporalHazard", quietly = TRUE)
+# As with fit_step below: data-raw/vignette-fit-mv.R stores this fit to keep
+# R CMD check inside CRAN's time limit, and test-vignette-fit-step.R refits
+# and compares. Without the file, refit.
+stored <- system.file("extdata", "vignette-fit-mv.rds",
+                      package = "TemporalHazard")
+if (nzchar(stored)) {
+  fit_mv <- readRDS(stored)
+} else {
+  eval(parse(text = knitr::knit_code$get("multivariable-fit")))
+}
+```
+
+```{r}
+#| eval: !expr requireNamespace("TemporalHazard", quietly = TRUE)
 summary(fit_mv)
 ```
 

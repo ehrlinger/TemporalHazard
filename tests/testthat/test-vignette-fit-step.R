@@ -1,7 +1,8 @@
-# The clinical-analysis-walkthrough vignette loads a stored stepwise fit
-# instead of refitting it (CRAN check time). This refits the vignette's own
-# code and compares, so a fit the code no longer produces fails here rather
-# than shipping in a vignette. Regenerate with data-raw/vignette-fit-step.R.
+# The clinical-analysis-walkthrough vignette loads a stored stepwise fit and
+# a stored multivariable fit instead of refitting them (CRAN check time).
+# This refits the vignette's own code and compares, so a fit the code no
+# longer produces fails here rather than shipping in a vignette. Regenerate
+# with data-raw/vignette-fit-step.R and data-raw/vignette-fit-mv.R.
 skip_on_cran()
 
 test_that("the vignette's stored stepwise fit matches a refit", {
@@ -44,4 +45,37 @@ test_that("the vignette's stored stepwise fit matches a refit", {
   expect_equal(refit$fit$objective, stored$fit$objective, tolerance = 1e-6)
   expect_equal(unname(refit$fit$theta), unname(stored$fit$theta),
                tolerance = 1e-4)
+})
+
+test_that("the vignette's stored multivariable fit matches a refit", {
+  skip_if_not_installed("knitr")
+  skip_if(identical(Sys.getenv("R_COVR"), "true"),
+          "vignette source is not installed under covr")
+  name <- "clinical-analysis-walkthrough.qmd"
+  qmd <- c(
+    system.file("doc", name, package = "TemporalHazard"),
+    test_path("..", "..", "vignettes", name)
+  )
+  qmd <- qmd[nzchar(qmd) & file.exists(qmd)]
+  expect_gt(length(qmd), 0L)
+  stored_path <- system.file("extdata", "vignette-fit-mv.rds",
+                             package = "TemporalHazard")
+  expect_true(nzchar(stored_path))
+  stored <- readRDS(stored_path)
+
+  utils::capture.output(refit <- suppressWarnings(
+    run_vignette_through(qmd[1], "multivariable-fit")$fit_mv
+  ))
+
+  # What summary(fit_mv), the AIC comparison and the predict(),
+  # hzr_deciles() and hzr_gof() chunks read.
+  expect_true(isTRUE(refit$fit$converged))
+  expect_identical(refit$fit$fixed_mask, stored$fit$fixed_mask)
+  expect_equal(refit$fit$objective, stored$fit$objective, tolerance = 1e-6)
+  expect_equal(unname(refit$fit$theta), unname(stored$fit$theta),
+               tolerance = 1e-4)
+  co_new <- summary(refit)$coefficients
+  co_old <- summary(stored)$coefficients
+  expect_identical(rownames(co_new), rownames(co_old))
+  expect_equal(co_new, co_old, tolerance = 1e-4)
 })
