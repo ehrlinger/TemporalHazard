@@ -414,9 +414,13 @@ minutes.
 The vignette rebuild’s largest cost was one stepwise fit in
 `clinical-analysis-walkthrough`. It now loads a stored result,
 `inst/extdata/vignette-fit-step.rds`, written by
-`data-raw/vignette-fit-step.R`. **Regenerate it whenever the fitting
-code changes:** `test-vignette-fit-step.R` refits the vignette’s code
-and fails when the stored fit differs.
+`data-raw/vignette-fit-step.R`. The next largest, the
+`multivariable-fit` chunk in the same vignette (8 s here, 39% of all
+vignette compute on 2026-12-04), is stored the same way in
+`inst/extdata/vignette-fit-mv.rds` by `data-raw/vignette-fit-mv.R`.
+**Regenerate both whenever the fitting code changes:**
+`test-vignette-fit-step.R` refits the vignette’s code and fails when
+either stored fit differs.
 
 Re-measure these when you change them, and stamp the commit.
 

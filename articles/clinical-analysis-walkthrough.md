@@ -471,14 +471,10 @@ fit_mv <- hazard(
   fit     = TRUE,
   control = list(n_starts = 5, maxit = 1000)
 )
-#> Warning in .hzr_safe_solve(hess_result * ss): Hessian is ill-conditioned (rcond
-#> = 3.49e-09); standard errors may be unreliable
-#> Warning in .hzr_safe_solve(hess_result * ss): Hessian is ill-conditioned (rcond
-#> = 1.99e-10); standard errors may be unreliable
-#> Warning in .hzr_safe_solve(hess_result * ss): Hessian is ill-conditioned (rcond
-#> = 2.37e-09); standard errors may be unreliable
-#> Warning in .hzr_safe_solve(H_unc * ss_unc): Hessian is ill-conditioned (rcond =
-#> 1.43e-11); standard errors may be unreliable
+```
+
+``` r
+
 summary(fit_mv)
 #> Multiphase hazard model (2 phases)
 #>   observations: 305 
@@ -510,12 +506,12 @@ summary(fit_mv)
 #>   com_iv      1.220199927 0.401483273  3.039230 2.371839e-03
 #> 
 #>   Phase: constant (constant)
-#>               estimate    std_error       z_stat      p_value
-#>   log_mu  -9.382415139 1.320326e+00 -7.106135447 1.193373e-12
-#>   age     -0.001650775 2.498765e-03 -0.660636410 5.088455e-01
-#>   status   1.068010078 4.075660e-01  2.620459314 8.781141e-03
-#>   mal      0.583277928 1.140547e+00  0.511402043 6.090696e-01
-#>   com_iv -20.367312069 1.395749e+04 -0.001459239 9.988357e-01
+#>               estimate    std_error      z_stat      p_value
+#>   log_mu  -9.382415139 1.320326e+00 -7.10613545 1.193373e-12
+#>   age     -0.001650775 2.498765e-03 -0.66063641 5.088455e-01
+#>   status   1.068010078 4.075660e-01  2.62045931 8.781141e-03
+#>   mal      0.583277928 1.140547e+00  0.51140204 6.090696e-01
+#>   com_iv -20.367309539 1.395747e+04 -0.00145924 9.988357e-01
 ```
 
 The coefficient table shows phase-specific covariate effects. A positive
