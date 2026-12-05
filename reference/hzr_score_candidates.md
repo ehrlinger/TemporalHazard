@@ -26,12 +26,16 @@ hzr_score_candidates(fit, scope = NULL, data)
   Which candidates to score, as in
   [`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md).
   `NULL` (the default) scores every column of `data` that could enter,
-  other than the response, in every phase. For a single-distribution
-  model, a one-sided formula (`~ age + mal`) or a character vector of
-  names. For a multiphase model, a named list of one-sided formulas
-  keyed by phase, such as `list(early = ~ age + mal, late = ~ age)`; a
-  phase left out, or given `NULL`, is not scored. A variable already in
-  a phase is not scored in that phase.
+  other than the response, in every phase. A fit made with `time =` and
+  `status =` names no response, so its response columns are found by
+  value: a column equal to the fitted times row for row, or whose values
+  map one-to-one onto the fitted status, is left out. For a
+  single-distribution model, a one-sided formula (`~ age + mal`) or a
+  character vector of names. For a multiphase model, a named list of
+  one-sided formulas keyed by phase, such as
+  `list(early = ~ age + mal, late = ~ age)`; a phase left out, or given
+  `NULL`, is not scored. A variable already in a phase is not scored in
+  that phase.
 
 - data:
 
@@ -117,9 +121,9 @@ fit <- hazard(survival::Surv(int_dead, dead) ~ age,
               theta = c(mu = 0.01, nu = 0.5, 0))
 hzr_score_candidates(fit, scope = ~ mal + com_iv + opmos, data = avc)
 #>   phase variable    estimate  std_error    z_stat      p_value     q_stat
-#> 1  <NA>      mal 0.998067824 0.29628977 3.3685531 0.0007556385 11.3471497
-#> 2  <NA>   com_iv 1.031462158 0.26652126 3.8700934 0.0001087937 14.9776232
-#> 3  <NA>    opmos 0.002449757 0.00302929 0.8086901 0.4186934361  0.6539796
+#> 1  <NA>      mal 0.998070140 0.29629012 3.3685570 0.0007556278 11.3471761
+#> 2  <NA>   com_iv 1.031452724 0.26652004 3.8700757 0.0001088016 14.9774862
+#> 3  <NA>    opmos 0.002449757 0.00302929 0.8086901 0.4186934383  0.6539796
 #>   reason
 #> 1   <NA>
 #> 2   <NA>

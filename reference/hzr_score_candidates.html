@@ -100,7 +100,11 @@ anything it missed.</p>
 <dt id="arg-scope">scope<a class="anchor" aria-label="anchor" href="#arg-scope"></a></dt>
 <dd><p>Which candidates to score, as in <code><a href="hzr_stepwise.html">hzr_stepwise()</a></code>. <code>NULL</code>
 (the default) scores every column of <code>data</code> that could enter, other
-than the response, in every phase. For a single-distribution model, a
+than the response, in every phase. A fit made with <code>time =</code> and
+<code>status =</code> names no response, so its response columns are found by
+value: a column equal to the fitted times row for row, or whose values
+map one-to-one onto the fitted status, is left out. For a
+single-distribution model, a
 one-sided formula (<code>~ age + mal</code>) or a character vector of names. For a
 multiphase model, a named list of one-sided formulas keyed by phase,
 such as <code>list(early = ~ age + mal, late = ~ age)</code>; a phase left out, or
@@ -177,9 +181,9 @@ step of a selection.</p></div>
 <span class="r-in"><span>              theta <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>mu <span class="op">=</span> <span class="fl">0.01</span>, nu <span class="op">=</span> <span class="fl">0.5</span>, <span class="fl">0</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu">hzr_score_candidates</span><span class="op">(</span><span class="va">fit</span>, scope <span class="op">=</span> <span class="op">~</span> <span class="va">mal</span> <span class="op">+</span> <span class="va">com_iv</span> <span class="op">+</span> <span class="va">opmos</span>, data <span class="op">=</span> <span class="va">avc</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   phase variable    estimate  std_error    z_stat      p_value     q_stat</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1  &lt;NA&gt;      mal 0.998067824 0.29628977 3.3685531 0.0007556385 11.3471497</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2  &lt;NA&gt;   com_iv 1.031462158 0.26652126 3.8700934 0.0001087937 14.9776232</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3  &lt;NA&gt;    opmos 0.002449757 0.00302929 0.8086901 0.4186934361  0.6539796</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1  &lt;NA&gt;      mal 0.998070140 0.29629012 3.3685570 0.0007556278 11.3471761</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2  &lt;NA&gt;   com_iv 1.031452724 0.26652004 3.8700757 0.0001088016 14.9774862</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3  &lt;NA&gt;    opmos 0.002449757 0.00302929 0.8086901 0.4186934383  0.6539796</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   reason</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1   &lt;NA&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2   &lt;NA&gt;</span>

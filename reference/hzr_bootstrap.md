@@ -483,7 +483,6 @@ base <- hazard(
 bs_sel <- hzr_bootstrap(base, n_boot = 20, seed = 123,
                          scope = ~ age + mal,
                          slentry = 0.3, slstay = 0.2)
-#> Warning: 9 of 20 successful replicates entered at least one variable on a Wald test rather than on the score statistic (9 candidate(s) in total), because the score could not test them. Those entries were decided by a different criterion from the rest of the run, and they are in the pooled frequencies on the same footing as everything else. See `$n_wald_fallbacks`.
 print(bs_sel)
 #> Bootstrap inference for hazard model
 #> Mode: embedded stepwise selection 
