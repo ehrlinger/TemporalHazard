@@ -1,3 +1,7 @@
+# Too slow for the CRAN check time budget; runs on CI and locally.
+# See "Where the check's time actually goes" in AGENTS.md.
+skip_on_cran()
+
 # hzr_bootstrap(seed = ) and the caller's random number stream.
 #
 # `seed = k` is set.seed(k) followed by the bootstrap's own draws, and it
