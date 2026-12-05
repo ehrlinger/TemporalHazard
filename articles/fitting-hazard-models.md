@@ -777,9 +777,9 @@ fit_robust$fit$converged
 **Optimizer strategy (automatic).** The package always uses BFGS as the
 primary optimizer. For fixed-shape multiphase models with 2–10 free
 parameters, a Nelder-Mead pass runs first on each start to find a good
-basin, then BFGS polishes the solution. This warm-up is transparent: it
-happens automatically when the conditions are met and there is no
-user-facing control to switch it on or off.
+basin, then BFGS polishes the solution. The warm-up runs automatically
+when the conditions are met, and no user-facing control switches it on
+or off.
 
 **Acceptance test (automatic).** BFGS stops when an iteration improves
 the log-likelihood by less than `reltol` relative to its size, which on

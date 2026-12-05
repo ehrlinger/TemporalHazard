@@ -272,10 +272,10 @@ summary(fit_mp)
 #>   log_mu -7.609476 0.4495826 -16.92564 2.911456e-64
 ```
 
-Note the use of `fixed = "shapes"`. We fix the temporal shape parameters
-and only estimate the scale (log_mu) for each phase. This matches the
-standard HAZARD workflow: shapes are set from clinical knowledge or
-preliminary exploration, then scales and covariates are estimated.
+`fixed = "shapes"` fixes the temporal shape parameters, so we estimate
+only the scale (log_mu) for each phase. This matches the standard HAZARD
+workflow: shapes are set from clinical knowledge or preliminary
+exploration, then scales and covariates are estimated.
 
 ``` r
 

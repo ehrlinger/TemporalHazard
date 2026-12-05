@@ -136,8 +136,8 @@ its predictions track the Kaplan-Meier step function. Plot the
 median-profile survival curve from the previous chunk on top of the KM
 estimate from the raw cohort. Where the parametric curve hugs the steps,
 the model is faithful to the data; where it drifts, it’s imposing a
-shape the data doesn’t support. This isn’t a hypothesis test; it’s an
-eyeball check, and it’s the single most informative thing you can do
+shape the data doesn’t support. This is an eyeball check rather than a
+hypothesis test, and it is the single most informative thing you can do
 with a fitted model before trusting its predictions.
 
 ``` r

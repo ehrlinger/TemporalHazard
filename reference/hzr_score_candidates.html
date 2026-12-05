@@ -139,12 +139,12 @@ on 1 degree of freedom.</p></li>
 the two agree to optimizer tolerance. The fitted model is not refitted
 for any candidate, which is what makes a screen of a few hundred
 candidates fast.</p>
-<p><strong>A candidate that could not be scored keeps its row.</strong> Its statistics
+<p>A candidate that could not be scored keeps its row. Its statistics
 are <code>NA</code> and <code>reason</code> says why. Read <code>reason</code> before treating such a row
 as an uninteresting candidate:</p><ul><li><p><code>information_indefinite</code>, <code>information_nonpositive</code> and
 <code>coefficient_diverging</code> mean the approximation at 0 broke down. That
-is what a <strong>large</strong> effect looks like, so these rows are often the
-strongest candidates on offer, not the weakest. SAS declines the same
+is what a large effect looks like, so these rows are often the
+strongest candidates on offer. SAS declines the same
 candidates: its <code>****</code> flag is <code>coefficient_diverging</code>, and as there,
 <code>estimate</code> is kept for it while the rest is <code>NA</code>. <code><a href="hzr_stepwise.html">hzr_stepwise()</a></code>
 refits such candidates and tests them by Wald instead; to assess one

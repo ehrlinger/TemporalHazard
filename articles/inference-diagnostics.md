@@ -549,10 +549,8 @@ difference is statistically meaningful.
 
 ## 7 Analysis workflow summary
 
-The pieces in this vignette chain together into a single analytical
-workflow that goes from raw covariates to a defensible,
-uncertainty-quantified, well-calibrated fitted model. The complete
-sequence:
+The pieces in this vignette chain into one workflow, from raw covariates
+to a calibrated fitted model with uncertainty estimates:
 
 1.  **Exploratory screening** (`glm`,
     [`hzr_calibrate()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_calibrate.md)):

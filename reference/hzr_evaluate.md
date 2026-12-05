@@ -45,11 +45,11 @@ hzr_evaluate(object, theta, times = NULL)
 ## Value
 
 An object of class `hzr_evaluation`: a list with `theta`, the parameters
-the likelihood was evaluated at – the vector supplied, with any
+the likelihood was evaluated at (the vector supplied, with any
 constrained entry replaced by the value its phase derives, which is
 warned about as
 [`hazard()`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md)
-warns; `logLik`, the log-likelihood there, or, for a model built with
+warns); `logLik`, the log-likelihood there, or, for a model built with
 `objective = "sas"`, that objective, which is not a log-likelihood
 wherever the data have interval-censored rows; `objective`,
 `"likelihood"` or `"sas"`, saying which of the two `logLik` holds;
@@ -61,11 +61,11 @@ throughout where `logLik` is `-Inf`.
 
 ## Details
 
-The result is not a fit and does not pretend to be one. It carries no
-standard errors, no convergence status and no covariance matrix, because
-nothing was estimated: [`print()`](https://rdrr.io/r/base/print.html)
-says so on its first line, and the parameters are labelled as supplied.
-Where a fitted model is what you want, use `hazard(..., fit = TRUE)`.
+The result is not a fit. It carries no standard errors, no convergence
+status and no covariance matrix, because nothing was estimated:
+[`print()`](https://rdrr.io/r/base/print.html) says so on its first
+line, and the parameters are labelled as supplied. Where a fitted model
+is what you want, use `hazard(..., fit = TRUE)`.
 
 A phase built with `hzr_phase(constraint = )` derives one of its shapes
 from the others, and that rule is applied to `theta` here as the fit
@@ -76,9 +76,9 @@ objective is recomputed at the estimates it returns, except where the
 fit warns that it could not, and then the two can differ.
 
 A `theta` that passes the input checks but that the likelihood cannot
-evaluate – an overflowing rate, a shape outside the family, or a value
+evaluate (an overflowing rate, a shape outside the family, or a value
 past a guard that stops short of where the log-likelihood itself
-overflows – gives `-Inf`, with a warning of class
+overflows) gives `-Inf`, with a warning of class
 `"hzr_evaluate_not_finite"`, for every distribution. A Weibull `mu` or
 `nu` at or below 0 is still refused outright by those input checks.
 

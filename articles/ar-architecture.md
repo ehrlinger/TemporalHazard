@@ -476,8 +476,8 @@ directly supported via `hzr_phase("g3", ...)`:
 The G3 formula (for `alpha > 0`) is: \\G_3(t) =
 \left(\left((t/\tau)^\gamma + 1\right)^{1/\alpha} - 1\right)^\eta\\
 
-Unlike G1, G3 is unbounded: it can grow without limit, making it
-suitable for late-phase rising hazards. For the KUL benchmark with
+Unlike G1, G3 is unbounded: it can grow without limit, so it suits
+late-phase rising hazards. For the KUL benchmark with
 `tau = 1, gamma = 3, alpha = 1, eta = 1`, this simplifies to \\G_3(t) =
 t^3\\.
 

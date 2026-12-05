@@ -281,7 +281,7 @@ augmented with:
   ([`character()`](https://rdrr.io/r/base/character.html) when none
   were). That is usually a name matching neither a column of `data` nor
   a term label; for `force_in` and `force_out` it also covers a name
-  that IS a column but which no model formula can hold, such as `"."` or
+  that is a column but which no model formula can hold, such as `"."` or
   `""`, since such a column can never become a model term and so can
   never be pinned. The trace, and so
   [`print()`](https://rdrr.io/r/base/print.html) and
@@ -331,7 +331,7 @@ augmented with:
   for which one it was in any given run. For every criterion it also
   carries `refit_failures` (the `"var"` / `"var@phase"` tokens of
   candidate moves whose refit errored, failed to converge, or was
-  refused because the move would not change the model – a drop that
+  refused because the move would not change the model: a drop that
   removes no design column, \#320), `refit_failure_reasons` (why each
   one failed or was refused: the refit's error message, shortened to a
   reason such as `"limit: early.nu ran to 0"` when
@@ -342,7 +342,7 @@ augmented with:
   the run ended on an iteration in which a refit failed or a move was
   refused. A refit failure is a screen that could not test its
   candidates, rather than one that tested them and liked none; a refusal
-  is determinate – the move was tested and would have left the model as
+  is determinate: the move was tested and would have left the model as
   it was. Read `refit_failure_reasons` for which it was). Check it
   before reading a zero-row `steps` as an honest null result.
 

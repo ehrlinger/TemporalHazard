@@ -71,16 +71,16 @@ data the two agree to optimizer tolerance. The fitted model is not
 refitted for any candidate, which is what makes a screen of a few
 hundred candidates fast.
 
-**A candidate that could not be scored keeps its row.** Its statistics
-are `NA` and `reason` says why. Read `reason` before treating such a row
-as an uninteresting candidate:
+A candidate that could not be scored keeps its row. Its statistics are
+`NA` and `reason` says why. Read `reason` before treating such a row as
+an uninteresting candidate:
 
 - `information_indefinite`, `information_nonpositive` and
   `coefficient_diverging` mean the approximation at 0 broke down. That
-  is what a **large** effect looks like, so these rows are often the
-  strongest candidates on offer, not the weakest. SAS declines the same
-  candidates: its `****` flag is `coefficient_diverging`, and as there,
-  `estimate` is kept for it while the rest is `NA`.
+  is what a large effect looks like, so these rows are often the
+  strongest candidates on offer. SAS declines the same candidates: its
+  `****` flag is `coefficient_diverging`, and as there, `estimate` is
+  kept for it while the rest is `NA`.
   [`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md)
   refits such candidates and tests them by Wald instead; to assess one
   here, refit the model with it entered.

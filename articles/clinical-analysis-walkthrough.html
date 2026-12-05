@@ -302,7 +302,7 @@ Figure 2: Single Weibull vs. Kaplan-Meier
 <span><span class="co">#&gt;           estimate std_error    z_stat      p_value</span></span>
 <span><span class="co">#&gt;   log_mu -7.609476 0.4495826 -16.92564 2.911456e-64</span></span></code></pre></div>
 </div>
-<p>Note the use of <code>fixed = "shapes"</code>. We fix the temporal shape parameters and only estimate the scale (log_mu) for each phase. This matches the standard HAZARD workflow: shapes are set from clinical knowledge or preliminary exploration, then scales and covariates are estimated.</p>
+<p><code>fixed = "shapes"</code> fixes the temporal shape parameters, so we estimate only the scale (log_mu) for each phase. This matches the standard HAZARD workflow: shapes are set from clinical knowledge or preliminary exploration, then scales and covariates are estimated.</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">surv_mp</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_mp</span>,</span>

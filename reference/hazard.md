@@ -83,15 +83,15 @@ hazard(
   A named element of `data` that is a **function** is refused, on both
   paths, as [`stats::lm()`](https://rdrr.io/r/stats/lm.html) refuses it.
   Because the mask sits in front of the calling frame, such an element
-  would be called in place of the function an expression names –
-  `weights = rep(1, n)` calling a `rep` held in `data` – and the fit
+  would be called in place of the function an expression names
+  (`weights = rep(1, n)` calling a `rep` held in `data`), and the fit
   would change with nothing to show for it. An S4 generic and a
   reference-class generator are functions for this purpose. A
   list-column of functions is a list, not a function, and is unaffected,
-  as is an element with no name, which no expression can look up – but
-  an `NA_character_` name is refused, because R binds such an element
-  under the symbol `` `NA` `` and a call reaches it. Remove the element
-  and define the helper in the calling environment. A vector argument,
+  as is an element with no name, which no expression can look up; but an
+  `NA_character_` name is refused, because R binds such an element under
+  the symbol `` `NA` `` and a call reaches it. Remove the element and
+  define the helper in the calling environment. A vector argument,
   `weights` and the formula's `Surv()` response all see that environment
   (the response since \#447).
 
@@ -255,9 +255,10 @@ hazard(
   so a formula built inside another function does not bring that
   function's variables with it here. See `data` for the warning raised
   when a name is both. `weights` is evaluated over every row given, so
-  an expression that depends on the rows – `weights = w / mean(w)` –
-  includes any row later dropped for time 0 (see `time`); compute it in
-  `data` on the rows you intend to fit if that matters.
+  an expression that depends on the rows, such as
+  `weights = w / mean(w)`, includes any row later dropped for time 0
+  (see `time`); compute it in `data` on the rows you intend to fit if
+  that matters.
 
 - control:
 
@@ -349,7 +350,7 @@ reason for each. [`print()`](https://rdrr.io/r/base/print.html) and
 `fit$fit$boundary` is its sibling and takes the same three states, for
 phases whose fit sits where their parameterisation breaks down: `NULL`
 when the check ran and found nothing, a list of records when it found
-something, and `NA` when it did not run — and it is `NA` exactly when
+something, and `NA` when it did not run; it is `NA` exactly when
 `"boundary_check"` is listed in `degraded`, with the reason in
 `degraded_causes`. Each record carries `mechanism`, `phase`, `parameter`
 and a printable `detail`. The mechanisms are `"unbounded_phase"`, a

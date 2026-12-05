@@ -307,11 +307,10 @@ summary(fit_mp)
 ```
 
 The summary marks the shape rows `NA` in the `std_error`, `z_stat`, and
-`p_value` columns. This is deliberate: the seven shape parameters carry
-`fixed = "shapes"` and act as user-supplied constants (`t_half`, `nu`,
-`m` on the early phase; `tau`, `gamma`, `alpha`, `eta` on the late
-phase). The optimizer never moves them, so they have no estimated
-variance to report.
+`p_value` columns. The seven shape parameters carry `fixed = "shapes"`
+and act as user-supplied constants (`t_half`, `nu`, `m` on the early
+phase; `tau`, `gamma`, `alpha`, `eta` on the late phase). The optimizer
+never moves them, so they have no estimated variance to report.
 
 All three `log_mu` scale parameters have standard errors. By default the
 multiphase optimizer enforces Conservation of Events (Turner’s theorem):

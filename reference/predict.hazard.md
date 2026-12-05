@@ -270,8 +270,8 @@ without the warning.
   [`factor()`](https://rdrr.io/r/base/factor.html) and
   [`cut()`](https://rdrr.io/r/base/cut.html) with a count of breaks. A
   function not on it, including one you write, is recomputed from
-  `newdata`'s rows just the same, with no warning: the list is a floor,
-  not a boundary.
+  `newdata`'s rows just the same, with no warning: the list is not
+  exhaustive.
 
 - **A column of another type than the fit saw.** A numeric column given
   as character compares as text (`"154.6" > 50` is `FALSE`), and a
