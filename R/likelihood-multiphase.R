@@ -3036,7 +3036,8 @@
           sign_bounded = m_free_idx,
           # Each start is scored against the likelihood below and an
           # infeasible one recorded in `starts` (#486).
-          mark_infeasible = FALSE
+          mark_infeasible = FALSE,
+          objective_name = objective_name
         ),
         warning = keep
       ),

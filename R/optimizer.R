@@ -127,6 +127,13 @@ NULL
 #'   (#518). The multiphase path passes
 #'   `FALSE`: it scores each start against the likelihood itself and records
 #'   such a start as `"infeasible"` in its `starts` table.
+#' @param objective_name What `rel_gradient_reason` calls the objective, from
+#'   `.hzr_objective_name_rows()` (#563). The `mark_infeasible` warnings
+#'   (`hzr_infeasible_start`, `hzr_start_past_penalty`,
+#'   `hzr_unverified_convergence`) and the finite-difference score reason
+#'   keep "log-likelihood":
+#'   only the multiphase path fits an objective that is not one, and it
+#'   passes `mark_infeasible = FALSE` and `gradient_exact = TRUE`.
 #'
 #' @return List with par, value (log-likelihood), convergence, counts, message,
 #'   hessian, vcov. Includes \code{se_unavailable_reason}, and
@@ -152,7 +159,8 @@ NULL
     coord_scale = NULL,
     gradient_exact = TRUE,
     sign_bounded = integer(0),
-    mark_infeasible = TRUE) {
+    mark_infeasible = TRUE,
+    objective_name = "log-likelihood") {
 
   control <- utils::modifyList(
     list(maxit = 1000, reltol = 1e-5, abstol = 1e-6),
@@ -380,8 +388,8 @@ NULL
       return(na("the estimates are not all finite"))
     }
     if (!is.finite(value) || value >= 1e10) {
-      return(na(paste0("the log-likelihood at the estimates is non-finite ",
-                       "or past the optimizer's penalty")))
+      return(na(paste0("the ", objective_name, " at the estimates is ",
+                       "non-finite or past the optimizer's penalty")))
     }
     g <- if (gradient_exact) {
       tryCatch(
