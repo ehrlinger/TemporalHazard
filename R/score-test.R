@@ -234,14 +234,35 @@
       call. = FALSE
     )
   }
-  h <- .hzr_score_try(
-    .hzr_numeric_hessian(
-      function(par) .hzr_score_single_nll(current, x, par), theta
-    )
-  )
+  # Weibull's mu and nu are stored on their natural scale and must stay
+  # positive. A mu below numDeriv's zero tolerance (about 1.8e-5) got an
+  # absolute step of 1e-4, which crossed 0, so every candidate of an ordinary
+  # converged fit was declined as `nuisance_singular`. Differentiate those two
+  # on the log scale and map back: with theta_i = exp(phi_i),
+  # d2f/dtheta_i dtheta_j = (H_phi[i, j] - [i == j] g_phi[i]) /
+  # (theta_i theta_j).
+  pos <- if (identical(current$spec$dist, "weibull")) 1:2 else integer()
+  pos <- pos[theta[pos] > 0]
+  to_theta <- function(phi) {
+    th <- phi
+    th[pos] <- exp(phi[pos])
+    th
+  }
+  phi <- theta
+  phi[pos] <- log(theta[pos])
+  nll_phi <- function(par) .hzr_score_single_nll(current, x, to_theta(par))
+  h <- .hzr_score_try(.hzr_numeric_hessian(nll_phi, phi))
   if (is.null(h) || !is.matrix(h) || nrow(h) != length(theta) ||
         !all(is.finite(h))) {
     return(NULL)
+  }
+  if (length(pos)) {
+    g <- .hzr_score_try(numDeriv::grad(nll_phi, phi))
+    if (is.null(g) || !all(is.finite(g))) return(NULL)
+    scale <- rep(1, length(theta))
+    scale[pos] <- theta[pos]
+    h[cbind(pos, pos)] <- h[cbind(pos, pos)] - g[pos]
+    h <- h / outer(scale, scale)
   }
   h
 }

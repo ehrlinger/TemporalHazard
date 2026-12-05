@@ -9,6 +9,56 @@
 # Candidate enumeration
 # ---------------------------------------------------------------------------
 
+#' The columns of `data` that hold the response
+#'
+#' A default scope offers every column of `data` except the response. A
+#' formula fit names the response on its left-hand side. A vector-interface
+#' fit stores the vectors and no names, and its default scope used to score
+#' the time and status columns as the two strongest candidates. Those are
+#' found by value, row for row; the callers align `data` to the fitted rows
+#' first.
+#'
+#' A time column matches a stored time vector on every row where it is not
+#' `NA`, so an upper bound left `NA` on event rows still matches. A status
+#' column matches when its values map one-to-one onto the stored codes: the
+#' fit stores this package's coding, and a `Surv()` status (#226), or a 0/1
+#' column for a left-censored fit, is the same response in another coding.
+#' A covariate that copies the response this way is dropped with it, which
+#' is the outcome it would leak.
+#'
+#' @return Character vector of column names, possibly empty.
+#' @keywords internal
+#' @noRd
+.hzr_response_vars <- function(fit, data) {
+  f <- .hzr_stored_formula(fit)
+  if (!is.null(f)) return(all.vars(f[[2L]]))
+  times <- Filter(Negate(is.null),
+                  fit$data[c("time", "time_lower", "time_upper")])
+  status <- fit$data$status
+  same_time <- function(col) {
+    ok <- !is.na(col)
+    any(vapply(times, function(r) {
+      length(r) == length(col) && sum(ok) * 2L >= length(col) &&
+        isTRUE(all.equal(as.numeric(col[ok]), as.numeric(r[ok]),
+                         check.attributes = FALSE))
+    }, logical(1)))
+  }
+  same_status <- function(col) {
+    if (length(status) != length(col) || anyNA(col) ||
+          length(unique(status)) < 2L) {
+      return(FALSE)
+    }
+    pairs <- unique(paste(as.numeric(col), status))
+    length(pairs) == length(unique(col)) &&
+      length(pairs) == length(unique(status))
+  }
+  hit <- vapply(data, function(col) {
+    (is.numeric(col) || is.logical(col)) &&
+      (same_time(col) || same_status(col))
+  }, logical(1))
+  names(data)[hit]
+}
+
 #' Normalise a user-supplied scope into a flat list of (var, phase) pairs
 #'
 #' Drops variables already in the model, variables in `force_out`, and
@@ -41,9 +91,7 @@
     if (is.null(scope)) {
       # Default: all data-frame vars (excluding Surv components and
       # force_out) are candidates for every phase.
-      stored <- .hzr_stored_formula(fit)
-      lhs_vars <- if (is.null(stored)) character() else all.vars(stored[[2L]])
-      data_vars <- setdiff(colnames(data), lhs_vars)
+      data_vars <- setdiff(colnames(data), .hzr_response_vars(fit, data))
       data_ids <- .hzr_column_label(data_vars)
       data_vars <- data_vars[!data_ids %in% force_out &
                                !.hzr_is_label_placeholder(data_ids)]
@@ -108,9 +156,7 @@
 
   # Single-distribution
   if (is.null(scope)) {
-    f <- .hzr_stored_formula(fit)
-    lhs_vars <- if (is.null(f)) character() else all.vars(f[[2L]])
-    data_vars <- setdiff(colnames(data), lhs_vars)
+    data_vars <- setdiff(colnames(data), .hzr_response_vars(fit, data))
     data_ids  <- .hzr_column_label(data_vars)
     keep <- !data_ids %in% force_out & !.hzr_is_label_placeholder(data_ids)
     data_vars <- data_vars[keep]
@@ -457,19 +503,23 @@
 #' @param cands List of candidates from `.hzr_stepwise_candidates()`.
 #' @param nuisance `.hzr_score_nuisance(current)`, inverted once by the caller
 #'   and reused for every candidate.
+#' @param screen `TRUE` from [hzr_score_candidates()]; see
+#'   `.hzr_score_check_numeric()`.
 #' @return Data frame with one row per candidate: `variable`, `phase`,
 #'   `score`, `p_value`, `delta_aic`, `stat`, `stat_type`, `df`, `reason`,
 #'   `estimate`, `std_error`, `z_stat` and `id`.
 #' @keywords internal
 #' @noRd
-.hzr_score_candidate_rows <- function(current, cands, data, nuisance) {
+.hzr_score_candidate_rows <- function(current, cands, data, nuisance,
+                                      screen = FALSE) {
   rows <- vector("list", length(cands))
   for (i in seq_along(cands)) {
     cand <- cands[[i]]
     # Read by the column the candidate resolved to, never by its spelling or
     # label (#438, #449); NA when it is no column, which the score declines.
     col <- .hzr_candidate_column(cand, data)
-    .hzr_score_check_numeric(data, cand$var, cand$phase, col = col)
+    .hzr_score_check_numeric(data, cand$var, cand$phase, col = col,
+                             screen = screen)
 
     s_q <- .hzr_score_q(current, col, phase = cand$phase, data = data,
                         term = .hzr_candidate_term(cand),
@@ -814,22 +864,34 @@
 #' the run continues past it. A present-but-non-numeric column still
 #' errors, unchanged.
 #'
+#' `screen = TRUE` is [hzr_score_candidates()], which reports every candidate
+#' as a row: a non-numeric column gets its `non_numeric` row instead of
+#' stopping the screen, and the warnings name the screen, which has no
+#' `criterion` to suggest.
+#'
 #' @keywords internal
 #' @noRd
-.hzr_score_check_numeric <- function(data, var, phase, col = var) {
+.hzr_score_check_numeric <- function(data, var, phase, col = var,
+                                     screen = FALSE) {
+  who <- if (screen) "hzr_score_candidates(): candidate " else
+    "Stepwise forward: candidate "
   if (is.na(col)) {
     # The candidate resolved to a term that is no column: an interaction or
     # a transform. A column spelled the same, when there is one, is another
     # variable, so "not found in `data`" would be false (#449).
     where <- if (is.null(phase)) "" else paste0(" in phase ", sQuote(phase))
     warning(
-      "Stepwise forward: candidate ", sQuote(var), where, " is not a single ",
+      who, sQuote(var), where, " is not a single ",
       "column of `data`, which is all the score criterion can test",
       if (var %in% names(data)) {
         paste0(" (the column named ", sQuote(var), " is a different ",
                "variable, written `` `", var, "` `` in a formula)")
       },
-      "; skipping. `criterion = \"wald\"` refits it instead.",
+      if (screen) {
+        "; its row is left unscored. Refit with the term entered to test it."
+      } else {
+        "; skipping. `criterion = \"wald\"` refits it instead."
+      },
       call. = FALSE
     )
     return(invisible(NULL))
@@ -838,13 +900,13 @@
   if (is.null(xcand)) {
     where <- if (is.null(phase)) "" else paste0(" in phase ", sQuote(phase))
     warning(
-      "Stepwise forward: candidate ", sQuote(var), where,
-      " not found in `data`; skipping.",
+      who, sQuote(var), where, " not found in `data`; ",
+      if (screen) "its row is left unscored." else "skipping.",
       call. = FALSE
     )
     return(invisible(NULL))
   }
-  if (!is.null(.hzr_candidate_numeric(xcand))) {
+  if (screen || !is.null(.hzr_candidate_numeric(xcand))) {
     return(invisible(NULL))
   }
   where <- if (is.null(phase)) "" else paste0(" in phase ", sQuote(phase))

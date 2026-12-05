@@ -62,7 +62,11 @@
 #' @param fit A fitted, converged `hazard` object.
 #' @param scope Which candidates to score, as in [hzr_stepwise()]. `NULL`
 #'   (the default) scores every column of `data` that could enter, other
-#'   than the response, in every phase. For a single-distribution model, a
+#'   than the response, in every phase. A fit made with `time =` and
+#'   `status =` names no response, so its response columns are found by
+#'   value: a column equal to the fitted times row for row, or whose values
+#'   map one-to-one onto the fitted status, is left out. For a
+#'   single-distribution model, a
 #'   one-sided formula (`~ age + mal`) or a character vector of names. For a
 #'   multiphase model, a named list of one-sided formulas keyed by phase,
 #'   such as `list(early = ~ age + mal, late = ~ age)`; a phase left out, or
@@ -112,7 +116,8 @@ hzr_score_candidates <- function(fit, scope = NULL, data) {
   }
   # Inverted once and reused for every candidate.
   nuisance <- .hzr_score_nuisance(fit)
-  rows <- .hzr_score_candidate_rows(fit, cands, data, nuisance)
+  rows <- .hzr_score_candidate_rows(fit, cands, data, nuisance,
+                                    screen = TRUE)
 
   strong <- rows$reason %in% c("information_indefinite",
                                "information_nonpositive",
