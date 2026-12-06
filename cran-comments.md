@@ -17,11 +17,13 @@ opens each section with these changes.
 
 ## Test environments
 
-TO FILL before submitting, from the logs of this tarball's checks:
+All on the same tarball, built from a clean `git archive` export of commit
+538a1e12:
 
-* **Local:** `R CMD check --as-cran` with the PDF manual, on a tarball built
-  from a clean `git archive` export.
-* **win-builder:** R-devel, R-release and R-oldrelease, with per-step timings.
+* **Local:** macOS (aarch64-apple-darwin23), R 4.6.1, `R CMD check --as-cran`
+  with the PDF manual: Status OK.
+* **win-builder:** R-devel (2026-11-17 r90926), R-release (4.6.2) and
+  R-oldrelease (4.5.3): Status OK on all three.
 * **GitHub Actions, `R CMD check --as-cran` with the manual:** the
   `check-release.yaml` run on `main` after this bump.
 * **GitHub Actions, on every merge:** ubuntu-latest (R-devel, R-release,
@@ -30,16 +32,19 @@ TO FILL before submitting, from the logs of this tarball's checks:
 
 ## Check time
 
-TO FILL from win-builder's `00check.log`. 1.3.0 took 5 min 3 s on win-builder
+The timed steps on win-builder sum to 371 s on R-devel, 381 s on R-release
+and 267 s on R-oldrelease. The largest is re-building the vignettes, 124 s
+to 170 s; the tests take 41 s to 58 s. 1.3.0 took 5 min 3 s on win-builder
 R-devel and was accepted.
 
 ## Reverse dependencies
 
-TO FILL from `tools::package_dependencies(reverse = TRUE, which = "all")`.
+There are none on CRAN
+(`tools::package_dependencies(reverse = TRUE, which = "all")`).
 
 ## NOTEs
 
-TO FILL from the win-builder checks.
+None. All three win-builder checks and the local check report Status OK.
 
 ## Background
 
