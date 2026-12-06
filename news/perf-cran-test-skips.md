@@ -1,1 +1,0 @@
-- Two more tests skip under `R CMD check` on CRAN, to keep the check inside the CRAN time limit on Windows: one conservation-of-events test that fitted a model before reaching its own skip, and the bootstrap seed tests. Both still run on CI and with `NOT_CRAN=true`.
