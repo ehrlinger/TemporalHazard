@@ -1,3 +1,108 @@
+# TemporalHazard 1.4.0
+
+This release follows 1.3.0 on CRAN. It also carries 1.3.1 and 1.3.2, which
+were tagged on GitHub and not submitted; their sections below open with the
+changes that make some fits that ran under 1.3.0 give a different result or
+stop. The changes new in 1.4.0 are listed first.
+
+* `?hazard` no longer says that `weights` implements the SAS `WEIGHT`
+  statement. `weights` is a case weight and multiplies every row, censored
+  rows included; `WEIGHT` multiplies event and interval-censored rows only,
+  so a right-censored row counts 1 whatever its `WEIGHT`. The SAS equivalent
+  is `weights = ifelse(status == 0, 1, WT)`, times the event count where
+  `EVENT` counts events, which is what `hzr_translate_sas()` already writes.
+  Passing the `WEIGHT` variable straight through fits a different model.
+  The fractional-weight SAS parity test now uses the SAS form too (#755).
+
+* A multiphase fit no longer subtracts a non-zero cumulative hazard at time
+  0. Every row without an entry time is evaluated at 0, and the code relied on
+  H(0) = 0. The decomposition evaluates a time of 0 at
+  `.Machine$double.xmin`, which is 0 to working precision for an ordinary
+  shape but not for an extreme one: with `nu` near 50 the early phase's G is
+  about 0.16 there. A fit that reached such a shape with `time_lower = 0` on
+  its rows (as `Surv(type = "interval2")` gives right-censored rows) had that
+  amount subtracted from its log-likelihood, gradient, Hessian and conserved
+  event sum, with no warning. The cumulative hazard and its start-time
+  derivatives are now exactly 0 at time 0, and `predict()` at time 0 returns
+  a cumulative hazard of 0 with a standard error of 0 at every shape (#753).
+
+* `predict()` on a fit that did not converge because the optimizer ended where
+  the likelihood is not defined, or below its penalty, now warns with class
+  `hzr_infeasible_prediction`: the parameters it predicts from are not
+  estimates. It returned survival 0 and cumulative hazard `Inf` with no
+  warning of its own. `print()` of such a fit now shows `converged: FALSE`
+  and the cause; it showed neither (#513).
+
+* On an `objective = "sas"` fit that reads interval-censored rows, the
+  remaining messages that called the maximized value a log-likelihood now
+  call it the SAS objective, as `print()`, `summary()` and the stepwise trace
+  already did (#544): `hzr_stepwise()`'s warning when a forward step lowers
+  it, its refusal of an AIC screen on an unfitted base, and the reasons it
+  gives for declining a candidate entry (`rows_differ`,
+  `loglik_below_base`); and `hzr_bootstrap()`'s matching warnings and
+  `print()` line. `hzr_bootstrap()` results gain an `objective_name` field
+  that records which it is. The values were right; only the wording was
+  wrong (#563).
+
+* `hzr_gof()` and `hzr_deciles()` on a fit whose likelihood is not defined
+  now give the `hzr_infeasible_prediction` warning once. Each calls
+  `predict()` more than once, and each call warned, so the same warning
+  appeared two or more times. Other warnings are unaffected (#513).
+
+* `predict(type = "hazard", se.fit = TRUE)` and
+  `predict(type = "linear_predictor", se.fit = TRUE)` on a Weibull fit with
+  no covariates now return the relative hazard 1 or linear predictor 0 with
+  standard error 0, one row per prediction, as the other distributions do.
+  Since 1.3.1, for more than one prediction row, they stopped with "length
+  of 'dimnames' [1] not equal to array extent", whether or not the fit had
+  converged.
+
+* On an `objective = "sas"` fit that reads interval-censored rows, the
+  multiphase fit's own boundary messages now call the maximized value the
+  SAS objective rather than a log-likelihood: the record of a Conservation
+  of Events fit that stops short of a higher value with the conserved phase
+  switched off, the record of a phase collapsed to a step, the span check's
+  record of a `t_half` move that does better, and the warning when the value
+  cannot be recomputed at the conserved estimates. The corner check of a
+  `"g3"` phase keeps its wording: it does not run on a fit with any
+  interval-censored row (#563).
+
+* Two tests of #753's entry-time Hessian compared against an absolute `1e-12`,
+  which is below double precision for a Hessian of about 1e6 and failed on
+  Windows. The bound now scales with the Hessians compared (#767).
+
+* Help pages, vignettes and the README were edited for clarity before the
+  release: dashes and emphatic wording replaced with plain sentences, and long
+  lines wrapped. No behaviour changes.
+
+* `hzr_score_candidates()` fixes, all found in the release review: on a fit
+  made with `time =` and `status =`, the default scope no longer scores the
+  time and status columns as candidates; a converged Weibull fit whose `mu` is
+  near 0 is scored instead of every candidate being declined as
+  `nuisance_singular`; and a factor candidate gets its documented
+  `non_numeric` row instead of stopping the call. The second fix also lets
+  `hzr_stepwise()` use the score criterion on such fits where it fell back to
+  Wald refits.
+
+* The clinical-analysis-walkthrough vignette now loads its multivariable fit
+  from a stored file, as it already did for the stepwise fit, to keep `R CMD
+  check` inside the CRAN time limit. A test refits the vignette's code and
+  fails if the stored fit differs. The fit's own warnings no longer print in
+  the vignette; `summary(fit_mv)` still reports the ill-conditioned Hessian
+  they warned about.
+
+* On an `objective = "sas"` fit that reads interval-censored rows, the
+  reason `print()` and `summary()` give for not evaluating the gradient test
+  at an objective past the optimizer's penalty now names the SAS objective
+  rather than a log-likelihood. The optimizer's other messages keep their
+  wording: they are reached only by the single-distribution fits, which take
+  no SAS objective (#563).
+
+* Two more tests skip under `R CMD check` on CRAN, to keep the check inside
+  the CRAN time limit on Windows: one conservation-of-events test that fitted
+  a model before reaching its own skip, and the bootstrap seed tests. Both
+  still run on CI and with `NOT_CRAN=true`.
+
 # TemporalHazard 1.3.2
 
 This is a patch release, but some fits that ran under 1.3.1 now give a

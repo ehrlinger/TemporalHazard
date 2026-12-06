@@ -1,13 +1,13 @@
-# CRAN submission comments -- TemporalHazard 1.3.2
+# CRAN submission comments -- TemporalHazard 1.4.0
 
 ## Summary
 
 This is an update to TemporalHazard 1.3.0, accepted 2026-11-08. It carries
-the changes of 1.3.1, which was tagged on GitHub and not submitted, and of
-1.3.2.
+the changes of 1.3.1 and 1.3.2, which were tagged on GitHub and not
+submitted, and the fixes of 1.4.0.
 
-Both are patch releases, but some calls that ran under 1.3.0 now give a
-different result. A multiphase fit whose shape parameter has run to a hard
+1.3.1 and 1.3.2 were patch releases, but some calls that ran under 1.3.0
+now give a different result. A multiphase fit whose shape parameter has run to a hard
 limit is now refitted from a grid of starts with a warning, or refused with
 an error that names the parameter (1.3.1). Fits of data with interval- or
 left-censored rows now conserve events, and a multiphase fit with covariates
