@@ -26,6 +26,13 @@
 #' so two predictions can have different columns. A Weibull fit's first
 #' column is `log(mu)`, not `mu`.
 #'
+#' A prediction can depend on no parameter at all. The relative hazard and
+#' linear predictor of a fit with no covariates in use (intercept-only, or
+#' every covariate 0 in `newdata`) are exactly 1 and 0, with a standard
+#' error of 0. Then `J` has a row per row of `object` and no columns, `vcov`
+#' is 0 by 0, and `names` is `character(0)`; the formula below still gives
+#' the standard error, 0.
+#'
 #' @param object A data frame returned by [predict.hazard()] with
 #'   `se.fit = TRUE`, possibly with its rows selected, reordered or repeated.
 #' @return A list with three elements: `J`, a matrix with one row per row of

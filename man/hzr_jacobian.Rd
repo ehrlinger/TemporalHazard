@@ -45,6 +45,13 @@ fixed in the fit without a variance, or one the prediction does not depend
 on (such as a coefficient whose covariate is 0 in every row), is left out,
 so two predictions can have different columns. A Weibull fit's first
 column is \code{log(mu)}, not \code{mu}.
+
+A prediction can depend on no parameter at all. The relative hazard and
+linear predictor of a fit with no covariates in use (intercept-only, or
+every covariate 0 in \code{newdata}) are exactly 1 and 0, with a standard
+error of 0. Then \code{J} has a row per row of \code{object} and no columns, \code{vcov}
+is 0 by 0, and \code{names} is \code{character(0)}; the formula below still gives
+the standard error, 0.
 }
 \examples{
 set.seed(1)
