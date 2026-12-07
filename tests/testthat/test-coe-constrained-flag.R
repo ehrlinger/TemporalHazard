@@ -109,7 +109,37 @@ test_that("right-censored data and weight-0 interval rows are not flagged", {
   expect_identical(zw$warned, 0L)
 })
 
-test_that("hzr_stepwise(criterion = 'score') warns on a constrained base", {
+test_that("left-censored rows: flagged, and objective = 'sas' not offered", {
+  d <- coe_iv_data()
+  # Half the interval rows read as left-censored at their upper bound.
+  iv <- which(d$st == 2)
+  left <- iv[seq(1, length(iv), by = 2)]
+  d$st[left] <- -1
+  d$lo[left] <- d$hi[left]
+  expect_identical(sum(d$st == -1), 57L)
+  msgs <- character(0)
+  fit <- withCallingHandlers(
+    hazard(time = d$lo, status = d$st, time_upper = d$hi,
+           dist = "multiphase", phases = coe_iv_phases, fit = TRUE,
+           control = list(n_starts = 1L)),
+    warning = function(w) {
+      if (inherits(w, "hzr_coe_constrained")) {
+        msgs <<- c(msgs, conditionMessage(w))
+      }
+      invokeRestart("muffleWarning")
+    })
+  expect_true(fit$fit$conserve_constrained)
+  expect_true(fit$fit$conserve_constrained_left)
+  expect_length(msgs, 1L)
+  expect_match(msgs, "does not accept the left-censored rows", fixed = TRUE)
+  expect_no_match(msgs, "to conserve exactly, as SAS/C", fixed = TRUE)
+  out <- paste(utils::capture.output(print(fit)), collapse = "\n")
+  expect_match(out, "objective = \"sas\" refuses left rows", fixed = TRUE)
+  # The interval-only fit offers it.
+  expect_false(coe_iv_fit(coe_iv_data())$fit$fit$conserve_constrained_left)
+})
+
+test_that("hzr_stepwise() warns once on a constrained base", {
   set.seed(3)
   n <- 200
   d <- data.frame(time = rexp(n, 0.2), status = rbinom(n, 1, 0.8),
@@ -124,18 +154,35 @@ test_that("hzr_stepwise(criterion = 'score') warns on a constrained base", {
   # the check at the top of hzr_stepwise() is under test; the deliberately
   # invalid scope stops the screen right after it.
   expect_false(fit$fit$conserve_constrained)
-  fit$fit$conserve_constrained <- TRUE
-  screen <- function(criterion) {
-    seen <- 0L
+  screen <- function(f, criterion) {
+    msgs <- character(0)
     tryCatch(withCallingHandlers(
-      hzr_stepwise(fit, scope = ~ x, data = d, criterion = criterion,
+      hzr_stepwise(f, scope = ~ x, data = d, criterion = criterion,
                    max_steps = 1L, trace = FALSE),
       hzr_coe_constrained = function(w) {
-        seen <<- seen + 1L
+        msgs <<- c(msgs, conditionMessage(w))
         invokeRestart("muffleWarning")
       }), error = function(e) NULL)
-    seen
+    msgs
   }
-  expect_identical(screen("score"), 1L)
-  expect_identical(screen("wald"), 0L)
+  expect_length(screen(fit, "score"), 0L)
+  fit$fit$conserve_constrained <- TRUE
+  score <- screen(fit, "score")
+  expect_length(score, 1L)
+  expect_match(score, "score statistic also carries", fixed = TRUE)
+  wald <- screen(fit, "wald")
+  expect_length(wald, 1L)
+  expect_match(wald, "Every fit in this screen is constrained", fixed = TRUE)
+  expect_match(wald, "control = list(conserve = FALSE)", fixed = TRUE)
+})
+
+test_that("a refit's own constrained warning is dropped, others kept", {
+  r <- .hzr_refit_capture({
+    warning(.hzr_coe_constrained_condition())
+    warning("kept")
+    1
+  })
+  expect_identical(r$value, 1)
+  expect_length(r$warnings, 1L)
+  expect_identical(conditionMessage(r$warnings[[1L]]), "kept")
 })

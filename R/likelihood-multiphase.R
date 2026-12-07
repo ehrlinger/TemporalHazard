@@ -3457,10 +3457,14 @@
   # enter the likelihood, so they do not make it constrained.
   bounded_rows <- status %in% c(-1, 2)
   if (length(weights) == length(status)) {
-    bounded_rows <- bounded_rows & !is.na(weights) & weights > 0
+    bounded_rows <- bounded_rows & weights > 0
   }
   best_result$conserve_constrained <- best_result$conserve_applied &&
     identical(objective, "likelihood") && any(bounded_rows)
+  # objective = "sas" refuses left-censored rows, so it is no alternative
+  # for a fit that has them.
+  best_result$conserve_constrained_left <-
+    best_result$conserve_constrained && any(bounded_rows & status == -1)
 
   # A FIXGE2 g3 phase that stopped short of its gamma = Inf supremum (#418).
   # Post-fit and report-only: its records join the setup holds' channel, so

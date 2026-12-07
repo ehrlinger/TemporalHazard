@@ -502,14 +502,14 @@ right-censored rows. Under the default \code{objective = "likelihood"} it is
 not: an interval's score along a common scale shift is not one event.
 There the conserved fit is a constrained fit, as HAZARD's is, its
 maximum below the likelihood's, by an amount that grows with the width
-of the intervals (1.25 to 1.42 log-likelihood units on 400 rows with
-wide intervals, #778), and its standard errors, z-tests and stepwise
+of the intervals (1.2 to 1.6 log-likelihood units on the 400 rows of
+the #778 example), and its standard errors, z-tests and stepwise
 score tests are computed as if it were the unconstrained maximum. Such
 a fit is flagged: \code{fit$fit$conserve_constrained} is \code{TRUE}, \code{hazard()}
 warns with class \code{hzr_coe_constrained}, and \code{print()} and \code{summary()}
 say so. For the maximum-likelihood fit use \code{conserve = FALSE}; to
 conserve exactly, as HAZARD's own objective does, use
-\code{objective = "sas"}.
+\code{objective = "sas"}, which does not accept left-censored rows.
 CoE is \strong{automatically disabled} when the model has fewer than two
 phases. On a fitted multiphase object the outcome is recorded next to the
 request, both fields living under \code{fit$spec$control}:

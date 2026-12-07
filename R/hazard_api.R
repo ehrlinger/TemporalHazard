@@ -681,14 +681,14 @@ NULL
 #'   not: an interval's score along a common scale shift is not one event.
 #'   There the conserved fit is a constrained fit, as HAZARD's is, its
 #'   maximum below the likelihood's, by an amount that grows with the width
-#'   of the intervals (1.25 to 1.42 log-likelihood units on 400 rows with
-#'   wide intervals, #778), and its standard errors, z-tests and stepwise
+#'   of the intervals (1.2 to 1.6 log-likelihood units on the 400 rows of
+#'   the #778 example), and its standard errors, z-tests and stepwise
 #'   score tests are computed as if it were the unconstrained maximum. Such
 #'   a fit is flagged: `fit$fit$conserve_constrained` is `TRUE`, `hazard()`
 #'   warns with class `hzr_coe_constrained`, and `print()` and `summary()`
 #'   say so. For the maximum-likelihood fit use `conserve = FALSE`; to
 #'   conserve exactly, as HAZARD's own objective does, use
-#'   `objective = "sas"`.
+#'   `objective = "sas"`, which does not accept left-censored rows.
 #'   CoE is **automatically disabled** when the model has fewer than two
 #'   phases. On a fitted multiphase object the outcome is recorded next to the
 #'   request, both fields living under `fit$spec$control`:
@@ -1941,6 +1941,8 @@ hazard <- function(formula = NULL,
     control$conserve_disabled_reason <- optim_result$conserve_disabled_reason
     # On the fit, not in control: refits read spec$control (#778).
     fit_state$conserve_constrained <- isTRUE(optim_result$conserve_constrained)
+    fit_state$conserve_constrained_left <-
+      isTRUE(optim_result$conserve_constrained_left)
     fit_ran <- TRUE
     degraded_reasons$se <- optim_result$se_unavailable_reason
     degraded_reasons$conserved_variance <- optim_result$conserved_variance_reason
@@ -2230,7 +2232,8 @@ hazard <- function(formula = NULL,
     warning(.hzr_boundary_condition(boundary_records))
   }
   if (isTRUE(fit_state$conserve_constrained)) {
-    warning(.hzr_coe_constrained_condition())
+    warning(.hzr_coe_constrained_condition(
+      left = fit_state$conserve_constrained_left))
   }
 
   # Refit-based tooling (hzr_bootstrap()) re-evaluates $call, so it needs the
@@ -3390,7 +3393,9 @@ print.hazard <- function(x, ...) {
                         ridge = .hzr_limit_ridge_possible(x$spec$phases)),
         "\n", sep = "")
   }
-  cat(.hzr_coe_constrained_line(x$fit$conserve_constrained), sep = "\n")
+  cat(.hzr_coe_constrained_line(x$fit$conserve_constrained,
+                                x$fit$conserve_constrained_left),
+      sep = "\n")
   cat(.hzr_format_not_done(x$degraded, x$degraded_causes), sep = "\n")
   invisible(x)
 }
@@ -3543,7 +3548,8 @@ summary.hazard <- function(object, ...) {
     objective = .hzr_fit_objective(object),
     objective_value = object$fit$objective,
     # #778: a conserved fit below the likelihood's maximum.
-    conserve_constrained = isTRUE(object$fit$conserve_constrained)
+    conserve_constrained = isTRUE(object$fit$conserve_constrained),
+    conserve_constrained_left = isTRUE(object$fit$conserve_constrained_left)
   )
 
   class(out) <- "summary.hazard"
@@ -3641,7 +3647,9 @@ print.summary.hazard <- function(x, ...) {
                         ridge = .hzr_limit_ridge_possible(x$phases)),
         "\n", sep = "")
   }
-  cat(.hzr_coe_constrained_line(x$conserve_constrained), sep = "\n")
+  cat(.hzr_coe_constrained_line(x$conserve_constrained,
+                                x$conserve_constrained_left),
+      sep = "\n")
   cat(.hzr_format_not_done(x$degraded, x$degraded_causes), sep = "\n")
   if (!is.null(x$counts)) {
     fn_count <- x$counts[["function"]] %||% x$counts[["fn"]] %||% NA_integer_
