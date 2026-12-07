@@ -803,8 +803,10 @@ test_that("a multiphase fit with no usable start names a SAS objective (#563)", 
     r
   })
   d <- sas_label_data()
+  # The real optimizer warns about the Hessian at its own optimum before the
+  # mock discards it; those warnings are not what this test reads.
   err <- function(objective) {
-    e <- expect_error(sas_label_fit_raw(d, objective),
+    e <- expect_error(suppressWarnings(sas_label_fit_raw(d, objective)),
                       "produced no usable fit")
     conditionMessage(e)
   }

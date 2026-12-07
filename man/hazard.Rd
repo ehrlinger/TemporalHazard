@@ -645,8 +645,9 @@ test includes how that scale moves with them. A fit can still end with
 the test not met, under Conservation of Events or without it. A warning
 is raised only for code 4, the
 iteration limit (raise \code{control$maxit}), and code 5, where the
-log-likelihood kept rising along some direction and the model may have no
-maximum. Codes 2 and 3, where SAS/C prints a caution, are recorded without
+log-likelihood, or the SAS objective under \code{objective = "sas"}, kept rising
+along some direction and the model may have no maximum. Codes 2 and 3,
+where SAS/C prints a caution, are recorded without
 one, except for the single-distribution fits: there a converged fit with
 a relative gradient above 1e-3 that did not stop on code 4 or 5 (in
 practice code 2 or 3, or no code, which is recorded only when the
