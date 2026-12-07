@@ -137,6 +137,18 @@ test_that("left-censored rows: flagged, and objective = 'sas' not offered", {
   expect_match(out, "objective = \"sas\" refuses left rows", fixed = TRUE)
   # The interval-only fit offers it.
   expect_false(coe_iv_fit(coe_iv_data())$fit$fit$conserve_constrained_left)
+  # Left rows at weight 0 do not constrain the fit, but objective = "sas"
+  # still refuses them, so it is not offered either.
+  zl <- coe_iv_fit(d, weights = ifelse(d$st == -1, 0, 1))
+  expect_true(zl$fit$fit$conserve_constrained)
+  expect_true(zl$fit$fit$conserve_constrained_left)
+  expect_identical(zl$warned, 1L)
+  expect_error(
+    suppressWarnings(hazard(
+      time = d$lo, status = d$st, time_upper = d$hi,
+      weights = ifelse(d$st == -1, 0, 1), dist = "multiphase",
+      phases = coe_iv_phases, fit = FALSE, objective = "sas")),
+    "left")
 })
 
 test_that("hzr_stepwise() warns once on a constrained base", {
