@@ -595,11 +595,24 @@
 
 #' The always-printed limit line (a line shown only on bad news cannot be
 #' told from one its author forgot to write; R/degraded.R)
+#'
+#' A NULL `limit` has two readings. On a usable fit the checks ran and found
+#' nothing, but they do not cover every limit: the ridge where `nu` goes to 0
+#' while `m` grows without bound triggers none of them (#779), so the line
+#' says so rather than read as clean. On a fit that did not converge, or has
+#' no finite objective, the checks that need an optimum return early, so
+#' "none" would claim an examination that did not happen (#780).
+#' @param limit `fit$fit$limit`.
+#' @param converged,objective `fit$fit$converged` and `fit$fit$objective`.
 #' @keywords internal
 #' @noRd
-.hzr_limit_line <- function(limit) {
-  paste0("  Limit check: ", if (is.null(limit)) {
-    "none"
+.hzr_limit_line <- function(limit, converged = TRUE, objective = 0) {
+  paste0("  Limit check: ", if (is.null(limit) && isFALSE(converged)) {
+    "not checked (the fit did not converge)"
+  } else if (is.null(limit) && !isTRUE(is.finite(objective))) {
+    "not checked (the fit has no finite objective)"
+  } else if (is.null(limit)) {
+    "none found (not checked: nu -> 0 with m -> Inf; see ?hazard)"
   } else if (!is.list(limit)) {
     "not run"
   } else if (identical(limit$outcome, "kept")) {

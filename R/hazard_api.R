@@ -629,6 +629,11 @@ NULL
 #'   With `FALSE` the grid is skipped: a limit found by the boundary checks then
 #'   refuses at once, and a flat direction, an unusable Hessian or a flat
 #'   span returns the original fit.
+#'   None of these checks sees the ridge where `nu` goes to 0 while `m`
+#'   grows without bound: such a fit passes them, and `print()` says that
+#'   ridge was not checked. A large `m` with a `nu` near 0 is that ridge,
+#'   whatever its z-test says; fix one of them (`fixed = "nu"` or
+#'   `fixed = "m"`) and compare the fits.
 #' - `phase_share_tol`: Threshold for the multiphase identifiability warning
 #'   (default 1e-8). A phase is reported as having left the model when it
 #'   supplies less than this share of the cumulative hazard at every observed
@@ -1007,7 +1012,9 @@ NULL
 #'   \code{"hzr_boundary"}, so one handler catches the whole family.
 #' - \code{fit$fit$limit}: \code{NA} when the limit check did not run (an
 #'   unfitted object, or a non-multiphase model); \code{NULL} when it ran and
-#'   found no shape parameter at a limit; or a list when \code{hazard()}
+#'   found no shape parameter at a limit (on a fit that did not converge,
+#'   \code{NULL} too, but \code{print()} says "not checked", since the
+#'   checks that need an optimum did not run); or a list when \code{hazard()}
 #'   tried a restart (\code{trigger}, \code{original}, \code{grid},
 #'   \code{winner}, \code{outcome}), which also raises a warning of class
 #'   \code{"hzr_limit_restarted"} when a restart replaced the fit. A fit that
@@ -3355,7 +3362,8 @@ print.hazard <- function(x, ...) {
   # NULL ("none", examined and clean); it was never examined.
   if (identical(x$spec$dist, "multiphase")) {
     lim <- if ("limit" %in% names(x$fit)) x$fit$limit else NA
-    cat(.hzr_limit_line(lim), "\n", sep = "")
+    cat(.hzr_limit_line(lim, converged = x$fit$converged,
+                        objective = x$fit$objective), "\n", sep = "")
   }
   cat(.hzr_format_not_done(x$degraded, x$degraded_causes), sep = "\n")
   invisible(x)
@@ -3599,7 +3607,10 @@ print.summary.hazard <- function(x, ...) {
   # the notes that said "not examined for a weakly identified direction" and
   # "standard errors unavailable; the Hessian could not be inverted", both of
   # which could name the wrong cause.
-  if (identical(x$dist, "multiphase")) cat(.hzr_limit_line(x$limit), "\n", sep = "")
+  if (identical(x$dist, "multiphase")) {
+    cat(.hzr_limit_line(x$limit, converged = x$converged,
+                        objective = x$objective_value), "\n", sep = "")
+  }
   cat(.hzr_format_not_done(x$degraded, x$degraded_causes), sep = "\n")
   if (!is.null(x$counts)) {
     fn_count <- x$counts[["function"]] %||% x$counts[["fn"]] %||% NA_integer_

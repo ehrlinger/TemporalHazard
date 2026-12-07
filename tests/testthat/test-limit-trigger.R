@@ -160,7 +160,14 @@ test_that("a row of weight 0 does not place the grid (#737 review)", {
 })
 
 test_that("the limit line has a sentence for each state", {
-  expect_identical(.hzr_limit_line(NULL), "  Limit check: none")
+  expect_identical(.hzr_limit_line(NULL), paste0(
+    "  Limit check: none found (not checked: nu -> 0 with m -> Inf; ",
+    "see ?hazard)"))
+  # A fit that did not converge was never examined (#780).
+  expect_identical(.hzr_limit_line(NULL, converged = FALSE),
+                   "  Limit check: not checked (the fit did not converge)")
+  expect_identical(.hzr_limit_line(NULL, converged = TRUE, objective = NA),
+                   "  Limit check: not checked (the fit has no finite objective)")
   expect_identical(.hzr_limit_line(NA), "  Limit check: not run")
   trig <- list(list(phase = "early", parameter = "nu",
                     limit = "0 (a step at t_half)",
@@ -196,11 +203,25 @@ test_that("a fit saved before the limit check prints \"not run\", not \"none\"",
                "Limit check: not run", fixed = TRUE)
   expect_match(paste(utils::capture.output(print(summary(obj))), collapse = "\n"),
                "Limit check: not run", fixed = TRUE)
-  # A fit that was examined and found clean still reads "none".
+  # A converged fit that was examined and found clean reads "none found",
+  # and names the ridge the checks do not see (#779).
   obj$fit["limit"] <- list(NULL)
+  obj$fit$converged <- TRUE
+  obj$fit$objective <- -10
   expect_true("limit" %in% names(obj$fit))
   expect_match(paste(utils::capture.output(print(obj)), collapse = "\n"),
-               "Limit check: none", fixed = TRUE)
+               "Limit check: none found (not checked: nu -> 0 with m -> Inf",
+               fixed = TRUE)
+  # The same record on a fit that did not converge was never examined, in
+  # print() and in summary() (#780).
+  obj$fit$converged <- FALSE
+  for (out in list(utils::capture.output(print(obj)),
+                   utils::capture.output(print(summary(obj))))) {
+    out <- paste(out, collapse = "\n")
+    expect_match(out, "Limit check: not checked (the fit did not converge)",
+                 fixed = TRUE)
+    expect_no_match(out, "Limit check: none", fixed = TRUE)
+  }
 })
 
 test_that("print() shows the limit line for a multiphase object", {
