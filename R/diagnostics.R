@@ -189,10 +189,10 @@ hzr_deciles <- function(object, time, groups = 10L,
       nd$time <- times
       # Fitted design rows: take them as they are, never rebuild (#272).
       attr(nd, "hzr_design_columns") <- TRUE
-      predict(object, newdata = nd, type = "cumulative_hazard")
+      stats::predict(object, newdata = nd, type = "cumulative_hazard")
     } else {
-      predict(object, newdata = data.frame(time = times),
-              type = "cumulative_hazard")
+      stats::predict(object, newdata = data.frame(time = times),
+                     type = "cumulative_hazard")
     }
   }
 
