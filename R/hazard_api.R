@@ -630,7 +630,8 @@ NULL
 #'   refuses at once, and a flat direction, an unusable Hessian or a flat
 #'   span returns the original fit.
 #'   None of these checks sees the ridge where `nu` goes to 0 while `m`
-#'   grows without bound: such a fit passes them, and `print()` says that
+#'   grows without bound: such a fit passes them, and on a fit with a cdf
+#'   or hazard phase whose `nu` and `m` are both free `print()` says that
 #'   ridge was not checked. A large `m` with a `nu` near 0 is that ridge,
 #'   whatever its z-test says; fix one of them (`fixed = "nu"` or
 #'   `fixed = "m"`) and compare the fits.
@@ -1013,8 +1014,9 @@ NULL
 #' - \code{fit$fit$limit}: \code{NA} when the limit check did not run (an
 #'   unfitted object, or a non-multiphase model); \code{NULL} when it ran and
 #'   found no shape parameter at a limit (on a fit that did not converge,
-#'   \code{NULL} too, but \code{print()} says "not checked", since the
-#'   checks that need an optimum did not run); or a list when \code{hazard()}
+#'   or has no finite objective, \code{NULL} means less: the checks that
+#'   need an optimum, the unusable-Hessian and flat-span checks, did not
+#'   run, and \code{print()} says so); or a list when \code{hazard()}
 #'   tried a restart (\code{trigger}, \code{original}, \code{grid},
 #'   \code{winner}, \code{outcome}), which also raises a warning of class
 #'   \code{"hzr_limit_restarted"} when a restart replaced the fit. A fit that
@@ -3363,7 +3365,9 @@ print.hazard <- function(x, ...) {
   if (identical(x$spec$dist, "multiphase")) {
     lim <- if ("limit" %in% names(x$fit)) x$fit$limit else NA
     cat(.hzr_limit_line(lim, converged = x$fit$converged,
-                        objective = x$fit$objective), "\n", sep = "")
+                        objective = x$fit$objective,
+                        ridge = .hzr_limit_ridge_possible(x$spec$phases)),
+        "\n", sep = "")
   }
   cat(.hzr_format_not_done(x$degraded, x$degraded_causes), sep = "\n")
   invisible(x)
@@ -3609,7 +3613,9 @@ print.summary.hazard <- function(x, ...) {
   # which could name the wrong cause.
   if (identical(x$dist, "multiphase")) {
     cat(.hzr_limit_line(x$limit, converged = x$converged,
-                        objective = x$objective_value), "\n", sep = "")
+                        objective = x$objective_value,
+                        ridge = .hzr_limit_ridge_possible(x$phases)),
+        "\n", sep = "")
   }
   cat(.hzr_format_not_done(x$degraded, x$degraded_causes), sep = "\n")
   if (!is.null(x$counts)) {
