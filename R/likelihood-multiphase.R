@@ -3187,7 +3187,10 @@
       if (n_starts == 1L) " start" else " starts", ": ",
       sum(start_status == "error", na.rm = TRUE), " errored, ",
       sum(start_status == "infeasible", na.rm = TRUE),
-      " ended where the likelihood is not defined, ",
+      " ended where the ",
+      if (identical(objective_name, "SAS objective")) "SAS objective"
+      else "likelihood",
+      " is not defined, ",
       sum(start_status == "nonfinite", na.rm = TRUE),
       " returned a non-finite objective.",
       if (length(errs)) paste0(" Error(s) raised: ",

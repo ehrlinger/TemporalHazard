@@ -23,6 +23,16 @@ sas_label_fit <- function(d, objective) {
     control = list(n_starts = 1)))
 }
 
+# sas_label_fit() without suppressWarnings(), for a test that reads them.
+sas_label_fit_raw <- function(d, objective) {
+  hazard(
+    time = d$tt, status = d$st, time_lower = d$lo, time_upper = d$tt,
+    dist = "multiphase", objective = objective, fit = TRUE, data = d,
+    phases = list(early = hzr_phase("cdf", t_half = 0.8, nu = 0.4, m = -0.6),
+                  constant = hzr_phase("constant")),
+    control = list(n_starts = 1))
+}
+
 printed <- function(x) paste(utils::capture.output(print(x)), collapse = "\n")
 
 test_that("a SAS objective is not printed or summarised as a log-likelihood (#544)", {
@@ -713,4 +723,97 @@ test_that("the multiphase path never reaches the optimizer's other likelihood me
     expect_identical(s$gradient_exact, TRUE)
     expect_identical(s$objective_name, "SAS objective")
   }
+})
+
+test_that("a polish that found no maximum names a SAS objective (#563)", {
+  skip_on_cran()
+  # The optimizer's return is the real one with the polish's result
+  # overridden, as in test-sas-gradient-check.R, so everything else hazard()
+  # reads from it is genuine.
+  d <- sas_label_data()
+  real <- .hzr_optim_multiphase
+  local_mocked_bindings(.hzr_optim_multiphase = function(...) {
+    r <- real(...)
+    r$polish_code <- 5L
+    r$rel_gradient <- 1e-2
+    r$convergence <- 0L
+    r
+  })
+  said <- function(objective) {
+    msgs <- character(0)
+    withCallingHandlers(
+      sas_label_fit_raw(d, objective),
+      warning = function(w) {
+        msgs <<- c(msgs, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      })
+    grep("kept rising", msgs, fixed = TRUE, value = TRUE)
+  }
+  sas <- said("sas")
+  expect_length(sas, 1L)
+  expect_match(sas, "The SAS objective kept rising", fixed = TRUE)
+  expect_false(grepl("likelihood", sas, fixed = TRUE))
+  lik <- said("likelihood")
+  expect_length(lik, 1L)
+  expect_match(lik, "The log-likelihood kept rising", fixed = TRUE)
+})
+
+test_that("predicting from a fit stuck off its objective names a SAS objective (#563)", {
+  skip_on_cran()
+  # A fit that ended where its objective is undefined: converged FALSE, no
+  # objective. Set on a real fit so the rows the label reads are genuine.
+  stuck <- function(objective) {
+    fit <- sas_label_fit(sas_label_data(), objective)
+    fit$fit$converged <- FALSE
+    fit$fit$objective <- NA_real_
+    fit
+  }
+  msg <- function(fit) {
+    w <- expect_warning(predict(fit, type = "survival"),
+                        class = "hzr_infeasible_prediction")
+    conditionMessage(w)
+  }
+  sas_fit <- stuck("sas")
+  sas <- msg(sas_fit)
+  expect_match(sas, "where the SAS objective is not defined", fixed = TRUE)
+  expect_match(sas, "at which the SAS objective is finite", fixed = TRUE)
+  expect_false(grepl("likelihood", sas, fixed = TRUE))
+  lik_fit <- stuck("likelihood")
+  lik <- msg(lik_fit)
+  expect_match(lik, "where the likelihood is not defined", fixed = TRUE)
+  expect_match(lik, "at which the log-likelihood is finite", fixed = TRUE)
+  # print() gives the same reason on its converged line.
+  conv_line <- function(fit) {
+    grep("converged:", strsplit(printed(fit), "\n")[[1]], value = TRUE)
+  }
+  expect_match(conv_line(sas_fit), "where the SAS objective is not defined",
+               fixed = TRUE)
+  expect_match(conv_line(lik_fit), "where the likelihood is not defined",
+               fixed = TRUE)
+})
+
+test_that("a multiphase fit with no usable start names a SAS objective (#563)", {
+  skip_on_cran()
+  # Every start returns parameters where the objective cannot be evaluated,
+  # so each is classed infeasible and the fit stops, counting them.
+  real <- .hzr_optim_generic
+  local_mocked_bindings(.hzr_optim_generic = function(...) {
+    r <- real(...)
+    r$par[] <- NaN
+    r
+  })
+  d <- sas_label_data()
+  err <- function(objective) {
+    e <- expect_error(sas_label_fit_raw(d, objective),
+                      "produced no usable fit")
+    conditionMessage(e)
+  }
+  sas <- err("sas")
+  # The premise: the starts were classed infeasible, not errored.
+  expect_match(sas, "0 errored, 1 ended where", fixed = TRUE)
+  expect_match(sas, "ended where the SAS objective is not defined",
+               fixed = TRUE)
+  expect_false(grepl("likelihood", sas, fixed = TRUE))
+  expect_match(err("likelihood"),
+               "ended where the likelihood is not defined", fixed = TRUE)
 })
