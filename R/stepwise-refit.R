@@ -800,7 +800,9 @@
     withCallingHandlers(
       expr,
       warning = function(w) {
-        if (!inherits(w, "hzr_intercept_removed")) {
+        # The base fit already said both of these, and hzr_stepwise() says
+        # the CoE one once at entry (#778); do not repeat them per refit.
+        if (!inherits(w, c("hzr_intercept_removed", "hzr_coe_constrained"))) {
           caught[[length(caught) + 1L]] <<- w
         }
         invokeRestart("muffleWarning")

@@ -3451,6 +3451,21 @@
   } else {
     coe_reason
   }
+  # Conserved with interval or left rows under "likelihood": a constrained
+  # fit below the likelihood's maximum, whose SEs and score tests are
+  # computed as if it were the maximum (#778, #754). Weight-0 rows do not
+  # enter the likelihood, so they do not make it constrained.
+  bounded_rows <- status %in% c(-1, 2)
+  if (length(weights) == length(status)) {
+    bounded_rows <- bounded_rows & weights > 0
+  }
+  best_result$conserve_constrained <- best_result$conserve_applied &&
+    identical(objective, "likelihood") && any(bounded_rows)
+  # objective = "sas" refuses left-censored rows, so it is no alternative
+  # for a fit that has them. Its check reads every row, weight 0 included,
+  # so a weight-0 left row rules it out too.
+  best_result$conserve_constrained_left <-
+    best_result$conserve_constrained && any(status == -1)
 
   # A FIXGE2 g3 phase that stopped short of its gamma = Inf supremum (#418).
   # Post-fit and report-only: its records join the setup holds' channel, so

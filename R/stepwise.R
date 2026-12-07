@@ -584,6 +584,30 @@ hzr_stepwise <- function(fit,
          "direction = 'forward'.",
          call. = FALSE)
   }
+  # A conserved base fit with interval or left rows under "likelihood" lies
+  # below the maximum (#778). The refits each carry the same flag, and their
+  # own warnings are dropped (`.hzr_refit_capture()`), so the screen says it
+  # once here. Under the score criterion the base is also not stationary in
+  # its nuisance parameters, so each candidate's score statistic picks up
+  # the nuisance score (#754).
+  if (isTRUE(fit$fit$conserve_constrained)) {
+    warning(warningCondition(paste0(
+      if (criterion == "score") {
+        paste0("criterion = 'score' is evaluated at the base fit as if it ",
+               "were the maximum, but")
+      } else {
+        "Every fit in this screen is constrained:"
+      },
+      " this fit is constrained by Conservation of Events (interval- or ",
+      "left-censored rows under objective = \"likelihood\") and lies below ",
+      "the maximum",
+      if (criterion == "score") {
+        ", so each candidate's score statistic also carries the base's own non-zero score"
+      },
+      ". ", .hzr_coe_constrained_alternatives(
+        fit$fit$conserve_constrained_left)),
+      class = "hzr_coe_constrained"))
+  }
   # An AIC entry is the candidate's AIC minus the base's, so a base that
   # stopped short of its maximum credits every candidate with the shortfall:
   # each warm-starts from the base's point and finishes the climb the base
