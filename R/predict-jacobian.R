@@ -94,5 +94,7 @@ hzr_jacobian <- function(object) {
   }
   J <- jac$J[idx, , drop = FALSE]
   rownames(J) <- rn
-  list(J = J, vcov = jac$vcov, names = jac$names)
+  # as.character(): a result saved before #770 stored NULL names for a
+  # prediction that depends on no parameter.
+  list(J = J, vcov = jac$vcov, names = as.character(jac$names))
 }

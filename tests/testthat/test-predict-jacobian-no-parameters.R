@@ -36,7 +36,7 @@ test_that("intercept-only Weibull: the attribute reproduces se.fit (#770)", {
       # The shapes are used: two columns, and standard errors that vary.
       expect_identical(j$names, c("log(mu)", "nu"), info = type)
       expect_true(all(res$se.fit > 0), info = type)
-      expect_gt(stats::sd(res$se.fit), 0)
+      expect_gt(stats::sd(res$se.fit), 0, label = type)
     } else {
       # No parameter is used: an exact prediction, and an empty J that says
       # so in every component rather than a NULL `names`.
@@ -64,11 +64,24 @@ test_that("a covariate fit: columns follow the covariate in newdata (#770)", {
                     se.fit = TRUE)
     expect_equal(res0$se.fit, se_from_attr(res0), tolerance = 1e-10,
                  info = type)
-    n_col <- ncol(hzr_jacobian(res0)$J)
+    j0 <- hzr_jacobian(res0)
+    n_col <- ncol(j0$J)
     if (type %in% c("hazard", "linear_predictor")) {
       expect_identical(n_col, 0L, info = type)
+      expect_identical(j0$names, character(0), info = type)
     } else {
       expect_identical(n_col, 2L, info = type)
     }
   }
+})
+
+test_that("a result saved with NULL names reads character(0) (#770)", {
+  fit <- hazard(survival::Surv(time, status) ~ 1, data = nopar_toy(),
+                dist = "weibull", theta = c(0.3, 1), fit = TRUE)
+  res <- predict(fit, newdata = nd["time"], type = "hazard", se.fit = TRUE)
+  old <- attr(res, "jacobian")
+  old["names"] <- list(NULL)
+  attr(res, "jacobian") <- old
+  expect_null(attr(res, "jacobian")$names)
+  expect_identical(hzr_jacobian(res)$names, character(0))
 })
