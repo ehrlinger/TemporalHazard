@@ -2,7 +2,7 @@
 
 CRAN R package. A native R implementation of the multiphase parametric hazard model of
 Blackstone, Naftel and Turner (1986) — the model the SAS/C `HAZARD` program implements. The
-public API is `hazard()` plus the `hzr_*` family (26 exports, 21 S3 methods, as declared in
+public API is `hazard()` plus the `hzr_*` family (27 exports, 21 S3 methods, as declared in
 `NAMESPACE`).
 
 The package exists to **reproduce a reference implementation**. That shapes almost every rule
@@ -122,6 +122,12 @@ reading "NOT CHECKED on pull requests" in the job summary. A green macOS or Wind
 means nothing was checked. They do the full check after each merge to `main`, and on a manual
 run of the workflow. That was the maintainer's call on 2026-09-16: the package is used on Linux,
 and those two jobs took a median 14 and 45 minutes a run, against 18 to 19 for each Linux job.
+They no longer take that. On the four pushes to `main` up to `8db74828` (measured 2026-12-07),
+Windows took 141 to 221 minutes, macOS 99 to 105 and the Linux jobs 46 to 87; one earlier
+Windows run, at `16ac1359`, took 4 h 45 m (#768). Each job now has a `timeout-minutes` above
+those worst cases (Linux 150, macOS 180, Windows 330), so a hung run fails instead of holding
+`main`'s queue for GitHub's six-hour limit. A job that hits it is a finding, not a flake: read
+where its test time went before raising the limit.
 
 They are not taken out of the matrix. Removing them would need the two contexts deleted from
 the ruleset at the moment of the merge, or every open PR blocks. And the gating is per step, not
@@ -221,7 +227,7 @@ was a backstop: the maintainer's decision to merge is the only human review a PR
 to get.
 
 Required checks are *not* strict: a PR is not forced to re-run the matrix every time `main`
-moves. That is a deliberate trade against a roughly 45-minute Windows job, and it means a branch
+moves. That is a deliberate trade against a Windows job of two hours or more (see above), and it means a branch
 can merge green having never been tested against the current `main`. When a change depends on
 something `main` gained after the branch was cut, merge `main` in and re-run rather than trusting
 the badge.
