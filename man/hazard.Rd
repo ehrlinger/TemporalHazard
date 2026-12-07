@@ -353,7 +353,10 @@ plus each such record's mechanism, all inheriting
 \itemize{
 \item \code{fit$fit$limit}: \code{NA} when the limit check did not run (an
 unfitted object, or a non-multiphase model); \code{NULL} when it ran and
-found no shape parameter at a limit; or a list when \code{hazard()}
+found no shape parameter at a limit (on a fit that did not converge,
+or has no finite objective, \code{NULL} means less: the checks that
+need an optimum, the unusable-Hessian and flat-span checks, did not
+run, and \code{print()} says so); or a list when \code{hazard()}
 tried a restart (\code{trigger}, \code{original}, \code{grid},
 \code{winner}, \code{outcome}), which also raises a warning of class
 \code{"hzr_limit_restarted"} when a restart replaced the fit. A fit that
@@ -448,6 +451,12 @@ wins only if this check is clean for it too and its Hessian can be used.
 With \code{FALSE} the grid is skipped: a limit found by the boundary checks then
 refuses at once, and a flat direction, an unusable Hessian or a flat
 span returns the original fit.
+None of these checks sees the ridge where \code{nu} goes to 0 while \code{m}
+grows without bound: such a fit passes them, and on a fit with a cdf
+or hazard phase whose \code{nu} and \code{m} are both free \code{print()} says that
+ridge was not checked. A large \code{m} with a \code{nu} near 0 is that ridge,
+whatever its z-test says; fix one of them (\code{fixed = "nu"} or
+\code{fixed = "m"}) and compare the fits.
 \item \code{phase_share_tol}: Threshold for the multiphase identifiability warning
 (default 1e-8). A phase is reported as having left the model when it
 supplies less than this share of the cumulative hazard at every observed

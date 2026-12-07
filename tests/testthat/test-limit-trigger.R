@@ -160,7 +160,20 @@ test_that("a row of weight 0 does not place the grid (#737 review)", {
 })
 
 test_that("the limit line has a sentence for each state", {
-  expect_identical(.hzr_limit_line(NULL), "  Limit check: none")
+  expect_identical(.hzr_limit_line(NULL), paste0(
+    "  Limit check: none found (not checked: nu -> 0 with m -> Inf; ",
+    "see ?hazard)"))
+  # No phase that can run along the ridge: plain "none found" (#779 review).
+  expect_identical(.hzr_limit_line(NULL, ridge = FALSE),
+                   "  Limit check: none found")
+  # A fit with no optimum was only partly examined (#780).
+  expect_identical(.hzr_limit_line(NULL, converged = FALSE), paste0(
+    "  Limit check: none found, but the fit did not converge, so the checks ",
+    "that need an optimum (unusable Hessian, flat span) did not run"))
+  expect_identical(.hzr_limit_line(NULL, converged = TRUE, objective = NA),
+    paste0("  Limit check: none found, but the fit has no finite objective, ",
+           "so the checks that need an optimum (unusable Hessian, flat span) ",
+           "did not run"))
   expect_identical(.hzr_limit_line(NA), "  Limit check: not run")
   trig <- list(list(phase = "early", parameter = "nu",
                     limit = "0 (a step at t_half)",
@@ -196,11 +209,53 @@ test_that("a fit saved before the limit check prints \"not run\", not \"none\"",
                "Limit check: not run", fixed = TRUE)
   expect_match(paste(utils::capture.output(print(summary(obj))), collapse = "\n"),
                "Limit check: not run", fixed = TRUE)
-  # A fit that was examined and found clean still reads "none".
+  # A converged fit that was examined and found clean reads "none found",
+  # in print() and in summary(). This one has only a constant phase, which
+  # cannot run along the nu -> 0, m -> Inf ridge, so the ridge is not named.
   obj$fit["limit"] <- list(NULL)
+  obj$fit$converged <- TRUE
+  obj$fit$objective <- -10
   expect_true("limit" %in% names(obj$fit))
-  expect_match(paste(utils::capture.output(print(obj)), collapse = "\n"),
-               "Limit check: none", fixed = TRUE)
+  both <- function(o) {
+    list(paste(utils::capture.output(print(o)), collapse = "\n"),
+         paste(utils::capture.output(print(summary(o))), collapse = "\n"))
+  }
+  for (out in both(obj)) {
+    expect_match(out, "Limit check: none found\n", fixed = TRUE)
+    expect_no_match(out, "nu -> 0", fixed = TRUE)
+  }
+  # The same record on a fit that did not converge: only partly examined
+  # (#780).
+  obj$fit$converged <- FALSE
+  for (out in both(obj)) {
+    expect_match(out, "none found, but the fit did not converge", fixed = TRUE)
+  }
+})
+
+test_that("the clean line names the ridge only where a phase can run on it", {
+  # #779: a cdf or hazard phase with nu and m both free.
+  cdf <- function(...) hzr_phase("cdf", t_half = 1, nu = 1, m = 1, ...)
+  expect_true(.hzr_limit_ridge_possible(list(e = cdf())))
+  expect_true(.hzr_limit_ridge_possible(
+    list(e = hzr_phase("hazard", t_half = 1, nu = 1, m = 1))))
+  expect_false(.hzr_limit_ridge_possible(list(e = cdf(fixed = "nu"))))
+  expect_false(.hzr_limit_ridge_possible(list(e = cdf(fixed = "m"))))
+  expect_false(.hzr_limit_ridge_possible(list(e = cdf(fixed = "shapes"))))
+  expect_false(.hzr_limit_ridge_possible(list(c = hzr_phase("constant"))))
+  # Through print() and summary(): an unfitted object with a free cdf phase,
+  # given a clean, converged record.
+  obj <- hazard(time = c(1, 2, 3), status = c(1, 0, 1), dist = "multiphase",
+    phases = list(early = cdf(), constant = hzr_phase("constant")),
+    fit = FALSE)
+  obj$fit["limit"] <- list(NULL)
+  obj$fit$converged <- TRUE
+  obj$fit$objective <- -10
+  for (out in list(utils::capture.output(print(obj)),
+                   utils::capture.output(print(summary(obj))))) {
+    expect_match(paste(out, collapse = "\n"),
+                 "Limit check: none found (not checked: nu -> 0 with m -> Inf",
+                 fixed = TRUE)
+  }
 })
 
 test_that("print() shows the limit line for a multiphase object", {

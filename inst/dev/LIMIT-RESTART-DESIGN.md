@@ -218,8 +218,11 @@ ordinary meaning (#683 question 4). The only new state is `$limit`.
 - `NULL`: examined, and nothing found.
 - a list: a restart happened.
 
-`print()` and `summary()` **always** show a line: `Limit check: none`,
-`Limit check: restarted (<phase>.<param> -> <limit>)`, or `Limit check: not run`. A line
+`print()` and `summary()` **always** show a line: `Limit check: none found`,
+`Limit check: restarted (<phase>.<param> -> <limit>)`, or `Limit check: not run`. Since
+#779 and #780 "none found" names the `nu -> 0, m -> Inf` ridge no check sees, on a fit
+with a cdf or hazard phase whose `nu` and `m` are free, and says on a fit that did not
+converge that the checks needing an optimum did not run. A line
 that appears only on bad news cannot be told from a line its author forgot to write
 (`R/degraded.R`).
 

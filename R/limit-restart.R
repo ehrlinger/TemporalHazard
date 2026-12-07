@@ -595,11 +595,35 @@
 
 #' The always-printed limit line (a line shown only on bad news cannot be
 #' told from one its author forgot to write; R/degraded.R)
+#'
+#' A NULL `limit` is "no trigger", which does not mean "examined and
+#' clean" in every case. The boundary and flat-direction checks run on any
+#' fitted model, but the unusable-Hessian and flat-span checks need an
+#' optimum and return early on a fit that did not converge or has no finite
+#' objective, so the line says those did not run (#780). And no check sees
+#' the ridge where `nu` goes to 0 while `m` grows without bound (#779), so on
+#' a fit that has a cdf or hazard phase with `nu` and `m` both free the line
+#' names it rather than read as clean.
+#' @param limit `fit$fit$limit`.
+#' @param converged,objective `fit$fit$converged` and `fit$fit$objective`.
+#' @param ridge Can the fit run along that ridge
+#'   (`.hzr_limit_ridge_possible()`)?
 #' @keywords internal
 #' @noRd
-.hzr_limit_line <- function(limit) {
-  paste0("  Limit check: ", if (is.null(limit)) {
-    "none"
+.hzr_limit_line <- function(limit, converged = TRUE, objective = 0,
+                            ridge = TRUE) {
+  no_optimum <- if (isFALSE(converged)) {
+    "the fit did not converge"
+  } else if (!isTRUE(is.finite(objective))) {
+    "the fit has no finite objective"
+  }
+  paste0("  Limit check: ", if (is.null(limit) && !is.null(no_optimum)) {
+    paste0("none found, but ", no_optimum, ", so the checks that need an ",
+           "optimum (unusable Hessian, flat span) did not run")
+  } else if (is.null(limit) && isTRUE(ridge)) {
+    "none found (not checked: nu -> 0 with m -> Inf; see ?hazard)"
+  } else if (is.null(limit)) {
+    "none found"
   } else if (!is.list(limit)) {
     "not run"
   } else if (identical(limit$outcome, "kept")) {
@@ -615,6 +639,21 @@
     paste0("restarted (", .hzr_limit_describe(limit$trigger), "); start ",
            limit$winner, " of ", nrow(limit$grid), " kept")
   })
+}
+
+#' Does a fit have a phase that can run along the nu -> 0, m -> Inf ridge?
+#'
+#' A cdf or hazard phase with neither `nu` nor `m` fixed (#779). Read from
+#' the phase specs, which `print()` and `summary()` both carry.
+#' @param phases Named list of `hzr_phase` objects.
+#' @return `TRUE` or `FALSE`.
+#' @keywords internal
+#' @noRd
+.hzr_limit_ridge_possible <- function(phases) {
+  any(vapply(phases, function(ph) {
+    isTRUE(ph$type %in% c("cdf", "hazard")) &&
+      !any(c("nu", "m", "shapes") %in% ph$fixed)
+  }, logical(1)))
 }
 
 #' The refusal condition
