@@ -90,6 +90,11 @@ jobs:
     name: R-CMD-check (${{ matrix.config.os }}, ${{ matrix.config.r }})
     needs: changes
     runs-on: ${{ matrix.config.os }}
+    # No timeout meant GitHub's six hours: a hung Windows run held main's queue
+    # that long (#768). Each is above the worst job time measured on main up
+    # to 8db74828 (2026-12-07): Linux 87 min, macOS 105, Windows 285 (one run
+    # at 16ac1359; 141 to 221 since). Hitting it is a finding, not a flake.
+    timeout-minutes: ${{ matrix.config.os == 'windows-latest' && 330 || (matrix.config.os == 'macos-latest' && 180 || 150) }}
     strategy:
       fail-fast: false
       matrix:
@@ -111,7 +116,8 @@ jobs:
       # Whether this entry does the check or only reports. The Linux entries
       # check every pull request. macOS and Windows check after each merge to
       # main and on a manual run, never on a pull request: they took 14 and
-      # 45 minutes a run, and the maintainer's use is Linux.
+      # 45 minutes a run (2026-09-16; two hours or more for Windows by
+      # 2026-12, #768), and the maintainer's use is Linux.
       #
       # They stay in the matrix because main's ruleset requires their
       # contexts. A job-level `if:` cannot do this: a skipped matrix job
