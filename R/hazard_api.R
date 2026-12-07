@@ -288,8 +288,9 @@ NULL
 #' the test not met, under Conservation of Events or without it. A warning
 #' is raised only for code 4, the
 #' iteration limit (raise `control$maxit`), and code 5, where the
-#' log-likelihood kept rising along some direction and the model may have no
-#' maximum. Codes 2 and 3, where SAS/C prints a caution, are recorded without
+#' log-likelihood, or the SAS objective under `objective = "sas"`, kept rising
+#' along some direction and the model may have no maximum. Codes 2 and 3,
+#' where SAS/C prints a caution, are recorded without
 #' one, except for the single-distribution fits: there a converged fit with
 #' a relative gradient above 1e-3 that did not stop on code 4 or 5 (in
 #' practice code 2 or 3, or no code, which is recorded only when the
@@ -2048,7 +2049,10 @@ hazard <- function(formula = NULL,
         },
         "). ",
         if (identical(fit_state$polish_code, 5L)) {
-          paste0("The likelihood kept rising along a direction in which no ",
+          paste0("The ",
+                 .hzr_objective_name_rows(objective, status, weights,
+                                          fit_state$rows_used),
+                 " kept rising along a direction in which no ",
                  "maximum was found; the model may not have one.")
         } else {
           paste0("Further optimization stopped at its iteration limit; ",
@@ -2835,10 +2839,11 @@ predict.hazard <- function(object, newdata = NULL,
   if (isFALSE(object$fit$converged) && anyNA(object$fit$objective)) {
     warning(warningCondition(paste0(
       "This fit did not converge: ",
-      .hzr_infeasible_reason(object$fit$rel_gradient_reason),
+      .hzr_infeasible_reason(object$fit$rel_gradient_reason,
+                             .hzr_objective_not_loglik(object)),
       ". These predictions come from the parameters where the optimizer ",
       "stopped, which are not estimates. Refit from starting values ",
-      "(`theta`) at which the log-likelihood is finite."
+      "(`theta`) at which the ", .hzr_objective_name(object), " is finite."
     ), class = "hzr_infeasible_prediction"))
   }
   if (se.fit) {
@@ -3295,10 +3300,13 @@ predict.hazard <- function(object, newdata = NULL,
 }
 
 # Why a fit has no objective, for print() and predict() (#513): the reason
-# the optimizer recorded, or #486's when an object carries none.
-.hzr_infeasible_reason <- function(reason) {
+# the optimizer recorded, or #486's when an object carries none. A SAS
+# objective is not a likelihood, so it is named as itself (#563).
+.hzr_infeasible_reason <- function(reason, not_loglik = FALSE) {
   if (length(reason) == 1L && !is.na(reason) && nzchar(reason)) return(reason)
-  "the optimizer ended where the likelihood is not defined"
+  paste0("the optimizer ended where the ",
+         if (isTRUE(not_loglik)) "SAS objective" else "likelihood",
+         " is not defined")
 }
 
 #' Print method for fitted hazard models
@@ -3348,7 +3356,9 @@ print.hazard <- function(x, ...) {
     # No objective because the fit ended where the likelihood is not defined
     # (#486) or below its penalty (#512); saying nothing hid the flag (#513).
     cat("  converged:    FALSE: ",
-        .hzr_infeasible_reason(x$fit$rel_gradient_reason), "\n", sep = "")
+        .hzr_infeasible_reason(x$fit$rel_gradient_reason,
+                               .hzr_objective_not_loglik(x)),
+        "\n", sep = "")
   }
   # Always printed, "none" included (#242).
   # A fit saved before the limit check has no `limit` element, which reads
