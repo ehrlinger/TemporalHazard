@@ -73,6 +73,7 @@ summary(fit)
 #>   converged:    TRUE 
 #>   gradient:     relative 3.9e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -293.553 
+#> 
 #>   Not done in this run: none
 #>   evaluations: fn=36, gr=8
 #>   message:      continued with nlm() for 21 iterations (code 1) 
@@ -280,6 +281,7 @@ summary(fit_mp)
 #>   gradient:     relative 9.29e-07 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -3740.52 
 #>   Limit check: none found
+#> 
 #>   Not done in this run: none
 #>   evaluations: fn=5, gr=1
 #>   message:      continued with nlm() for 1 iterations (code 1) 

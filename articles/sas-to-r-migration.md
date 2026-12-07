@@ -631,6 +631,7 @@ summary(fit)
 #>   gradient:     relative 0.00328 (SAS/C requires <= 6.06e-06; not met, nlm code 1)
 #>   log-lik:      -160.408 
 #>   Limit check: none found
+#> 
 #>   Not done in this run: none
 #>   evaluations: fn=67, gr=27
 #>   message:      continued with nlm() for 44 iterations (code 1) 

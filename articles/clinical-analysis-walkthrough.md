@@ -178,6 +178,7 @@ summary(fit_weib)
 #>   converged:    TRUE 
 #>   gradient:     relative 2.99e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -234.774 
+#> 
 #>   Not done in this run: none
 #>   evaluations: fn=34, gr=9
 #>   message:      continued with nlm() for 4 iterations (code 1) 
@@ -254,6 +255,7 @@ summary(fit_mp)
 #>   gradient:     relative 1.27e-09 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -228.029 
 #>   Limit check: none found
+#> 
 #>   Not done in this run: none
 #>   evaluations: fn=26, gr=3
 #>   message:      continued with nlm() for 1 iterations (code 1) 
@@ -488,6 +490,7 @@ summary(fit_mv)
 #>   log-lik:      -189.702 
 #>   Note: Hessian ill-conditioned (rcond = 1.43e-11); standard errors may be unreliable.
 #>   Limit check: none found
+#> 
 #>   Not done in this run: none
 #>   evaluations: fn=10, gr=1
 #>   message:      continued with nlm() for 139 iterations (code 1) 

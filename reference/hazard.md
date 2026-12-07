@@ -544,12 +544,21 @@ Control parameters:
   as it is for exact and right-censored rows. Under the default
   `objective = "likelihood"` it is not: an interval's score along a
   common scale shift is not one event. There the conserved fit is a
-  constrained fit, as HAZARD's is, its maximum a little below the
-  likelihood's, by an amount that grows with the width of the intervals,
-  and its standard errors are computed as if it were the unconstrained
-  maximum. CoE is **automatically disabled** when the model has fewer
-  than two phases. On a fitted multiphase object the outcome is recorded
-  next to the request, both fields living under `fit$spec$control`:
+  constrained fit, as HAZARD's is, its maximum below the likelihood's,
+  by an amount that grows with the width of the intervals (1.2 to 1.6
+  log-likelihood units on the 400 rows of the \#778 example), and its
+  standard errors, z-tests and stepwise score tests are computed as if
+  it were the unconstrained maximum. Such a fit is flagged:
+  `fit$fit$conserve_constrained` is `TRUE`, `hazard()` warns with class
+  `hzr_coe_constrained`, and
+  [`print()`](https://rdrr.io/r/base/print.html) and
+  [`summary()`](https://rdrr.io/r/base/summary.html) say so. For the
+  maximum-likelihood fit use `conserve = FALSE`; to conserve exactly, as
+  HAZARD's own objective does, use `objective = "sas"`, which does not
+  accept left-censored rows. CoE is **automatically disabled** when the
+  model has fewer than two phases. On a fitted multiphase object the
+  outcome is recorded next to the request, both fields living under
+  `fit$spec$control`:
 
   - `fit$spec$control$conserve_applied`: logical, whether CoE was
     actually applied;
@@ -848,6 +857,7 @@ summary(fit)
 #>   converged:    TRUE 
 #>   gradient:     relative 1.24e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -89.5172 
+#> 
 #>   Not done in this run: none
 #>   evaluations: fn=23, gr=7
 #>   message:      continued with nlm() for 3 iterations (code 1) 
@@ -885,6 +895,7 @@ summary(fit2)
 #>   converged:    TRUE 
 #>   gradient:     relative 3.9e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -293.553 
+#> 
 #>   Not done in this run: none
 #>   evaluations: fn=36, gr=8
 #>   message:      continued with nlm() for 21 iterations (code 1) 
@@ -958,6 +969,7 @@ summary(fit_mp)
 #>   gradient:     relative 3.75e-10 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -321.926 
 #>   Limit check: none found
+#> 
 #>   Not done in this run: none
 #>   evaluations: fn=26, gr=7
 #>   message:      continued with nlm() for 1 iterations (code 1) 

@@ -123,6 +123,7 @@ summary(fit)
 #>   gradient:     relative 2.69e-06 (SAS/C requires <= 6.06e-06; met)
 #>   log-lik:      -211.468 
 #>   Limit check: none found (not checked: nu -> 0 with m -> Inf; see ?hazard)
+#> 
 #>   Not done in this run: none
 #>   evaluations: fn=5, gr=1
 #> 

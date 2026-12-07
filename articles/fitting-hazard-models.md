@@ -68,6 +68,7 @@ fit_kul
 #>   log-lik:      -3935.72 
 #>   converged:    TRUE 
 #>   gradient:     relative 3.13e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#> 
 #>   Not done in this run: none
 ```
 
@@ -168,6 +169,7 @@ fit_avc
 #>   log-lik:      -197.159 
 #>   converged:    TRUE 
 #>   gradient:     relative 4.87e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#> 
 #>   Not done in this run: none
 ```
 
@@ -234,6 +236,7 @@ summary(fit_mp)
 #>   gradient:     relative 1.27e-09 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -228.029 
 #>   Limit check: none found
+#> 
 #>   Not done in this run: none
 #>   evaluations: fn=26, gr=3
 #>   message:      continued with nlm() for 1 iterations (code 1) 
@@ -341,6 +344,7 @@ fit_death
 #>   log-lik:      -1820.55 
 #>   converged:    TRUE 
 #>   gradient:     relative 4.55e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#> 
 #>   Not done in this run: none
 ```
 
@@ -372,6 +376,7 @@ fit_pve
 #>   log-lik:      -391.125 
 #>   converged:    TRUE 
 #>   gradient:     relative 5.55e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#> 
 #>   Not done in this run: none
 ```
 
@@ -529,6 +534,7 @@ fit_ic
 #>   log-lik:      -674.374 
 #>   converged:    TRUE 
 #>   gradient:     relative 3.91e-07 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#> 
 #>   Not done in this run: none
 ```
 
