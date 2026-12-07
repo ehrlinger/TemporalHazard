@@ -791,7 +791,9 @@ NULL
   # the rows a caller holds and refuse rows it cannot vouch for.
   rownames(J_fit) <- rownames(res)
   attr(res, "jacobian") <- list(J = J_fit, vcov = vcov_use,
-                                names = colnames(J_fit),
+                                # character(0), not NULL, when the
+                                # prediction depends on no parameter (#770).
+                                names = as.character(colnames(J_fit)),
                                 fit = res$fit, se.fit = res$se.fit)
   res
 }
