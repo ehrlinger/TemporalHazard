@@ -451,7 +451,10 @@ count as observed times. A fit with any record that has no
 plus each such record's mechanism, all inheriting
 <code>"hzr_boundary"</code>, so one handler catches the whole family.</p><ul><li><p><code>fit$fit$limit</code>: <code>NA</code> when the limit check did not run (an
 unfitted object, or a non-multiphase model); <code>NULL</code> when it ran and
-found no shape parameter at a limit; or a list when <code>hazard()</code>
+found no shape parameter at a limit (on a fit that did not converge,
+or has no finite objective, <code>NULL</code> means less: the checks that
+need an optimum, the unusable-Hessian and flat-span checks, did not
+run, and <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> says so); or a list when <code>hazard()</code>
 tried a restart (<code>trigger</code>, <code>original</code>, <code>grid</code>,
 <code>winner</code>, <code>outcome</code>), which also raises a warning of class
 <code>"hzr_limit_restarted"</code> when a restart replaced the fit. A fit that
@@ -537,7 +540,13 @@ flat: nothing was measured. This also only tries the grid, and a start
 wins only if this check is clean for it too and its Hessian can be used.
 With <code>FALSE</code> the grid is skipped: a limit found by the boundary checks then
 refuses at once, and a flat direction, an unusable Hessian or a flat
-span returns the original fit.</p></li>
+span returns the original fit.
+None of these checks sees the ridge where <code>nu</code> goes to 0 while <code>m</code>
+grows without bound: such a fit passes them, and on a fit with a cdf
+or hazard phase whose <code>nu</code> and <code>m</code> are both free <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> says that
+ridge was not checked. A large <code>m</code> with a <code>nu</code> near 0 is that ridge,
+whatever its z-test says; fix one of them (<code>fixed = "nu"</code> or
+<code>fixed = "m"</code>) and compare the fits.</p></li>
 <li><p><code>phase_share_tol</code>: Threshold for the multiphase identifiability warning
 (default 1e-8). A phase is reported as having left the model when it
 supplies less than this share of the cumulative hazard at every observed
@@ -951,7 +960,7 @@ decomposed hazard plots,
 <span class="r-out co"><span class="r-pr">#&gt;</span>   converged:    TRUE </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   gradient:     relative 3.75e-10 (SAS/C requires &lt;= 6.06e-06; met, nlm code 1)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   log-lik:      -321.926 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   Limit check: none</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Limit check: none found</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Not done in this run: none</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   evaluations: fn=26, gr=7</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   message:      continued with nlm() for 1 iterations (code 1) </span>

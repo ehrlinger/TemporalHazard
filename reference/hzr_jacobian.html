@@ -120,6 +120,12 @@ fixed in the fit without a variance, or one the prediction does not depend
 on (such as a coefficient whose covariate is 0 in every row), is left out,
 so two predictions can have different columns. A Weibull fit's first
 column is <code>log(mu)</code>, not <code>mu</code>.</p>
+<p>A prediction can depend on no parameter at all. The relative hazard and
+linear predictor of a fit with no covariates in use (intercept-only, or
+every covariate 0 in <code>newdata</code>) are exactly 1 and 0, with a standard
+error of 0. Then <code>J</code> has a row per row of <code>object</code> and no columns, <code>vcov</code>
+is 0 by 0, and <code>names</code> is <code>character(0)</code>; the formula below still gives
+the standard error, 0.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

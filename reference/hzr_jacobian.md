@@ -57,6 +57,13 @@ depend on (such as a coefficient whose covariate is 0 in every row), is
 left out, so two predictions can have different columns. A Weibull fit's
 first column is `log(mu)`, not `mu`.
 
+A prediction can depend on no parameter at all. The relative hazard and
+linear predictor of a fit with no covariates in use (intercept-only, or
+every covariate 0 in `newdata`) are exactly 1 and 0, with a standard
+error of 0. Then `J` has a row per row of `object` and no columns,
+`vcov` is 0 by 0, and `names` is `character(0)`; the formula below still
+gives the standard error, 0.
+
 ## See also
 
 [`predict.hazard()`](https://ehrlinger.github.io/TemporalHazard/reference/predict.hazard.md)

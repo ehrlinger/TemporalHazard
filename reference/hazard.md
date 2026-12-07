@@ -393,24 +393,27 @@ family.
 
 - `fit$fit$limit`: `NA` when the limit check did not run (an unfitted
   object, or a non-multiphase model); `NULL` when it ran and found no
-  shape parameter at a limit; or a list when `hazard()` tried a restart
-  (`trigger`, `original`, `grid`, `winner`, `outcome`), which also
-  raises a warning of class `"hzr_limit_restarted"` when a restart
-  replaced the fit. A fit that cannot be rescued is not returned:
-  `hazard()` stops with class `"hzr_limit_refusal"`, and the error's
-  `$fit` holds the drifted fit for inspection, with
-  `outcome = "refused"`. A fit whose only flag is a flat direction (a
-  ridge), a Hessian that cannot be used (no standard errors), or a span
-  check (a `t_half` that moves across the data's whole range at no cost,
-  or that does better moved; see `control$limit_restart`), tries the
-  same restart but is never refused: when no restart does better it is
-  returned unchanged, with `outcome = "kept"` and `winner = NA`. An
-  unusable Hessian triggers the restart only on a converged fit that
-  nothing else flagged and that has a cdf or hazard phase with a free
-  `t_half`. A restart then counts as better only when its objective is
-  higher by more than a relative 1e-6 and its own identification can be
-  checked. It does not trigger the restart when the cause is that the
-  numDeriv package is not installed.
+  shape parameter at a limit (on a fit that did not converge, or has no
+  finite objective, `NULL` means less: the checks that need an optimum,
+  the unusable-Hessian and flat-span checks, did not run, and
+  [`print()`](https://rdrr.io/r/base/print.html) says so); or a list
+  when `hazard()` tried a restart (`trigger`, `original`, `grid`,
+  `winner`, `outcome`), which also raises a warning of class
+  `"hzr_limit_restarted"` when a restart replaced the fit. A fit that
+  cannot be rescued is not returned: `hazard()` stops with class
+  `"hzr_limit_refusal"`, and the error's `$fit` holds the drifted fit
+  for inspection, with `outcome = "refused"`. A fit whose only flag is a
+  flat direction (a ridge), a Hessian that cannot be used (no standard
+  errors), or a span check (a `t_half` that moves across the data's
+  whole range at no cost, or that does better moved; see
+  `control$limit_restart`), tries the same restart but is never refused:
+  when no restart does better it is returned unchanged, with
+  `outcome = "kept"` and `winner = NA`. An unusable Hessian triggers the
+  restart only on a converged fit that nothing else flagged and that has
+  a cdf or hazard phase with a free `t_half`. A restart then counts as
+  better only when its objective is higher by more than a relative 1e-6
+  and its own identification can be checked. It does not trigger the
+  restart when the cause is that the numDeriv package is not installed.
 
 ## Details
 
@@ -484,7 +487,13 @@ Control parameters:
   clean for it too and its Hessian can be used. With `FALSE` the grid is
   skipped: a limit found by the boundary checks then refuses at once,
   and a flat direction, an unusable Hessian or a flat span returns the
-  original fit.
+  original fit. None of these checks sees the ridge where `nu` goes to 0
+  while `m` grows without bound: such a fit passes them, and on a fit
+  with a cdf or hazard phase whose `nu` and `m` are both free
+  [`print()`](https://rdrr.io/r/base/print.html) says that ridge was not
+  checked. A large `m` with a `nu` near 0 is that ridge, whatever its
+  z-test says; fix one of them (`fixed = "nu"` or `fixed = "m"`) and
+  compare the fits.
 
 - `phase_share_tol`: Threshold for the multiphase identifiability
   warning (default 1e-8). A phase is reported as having left the model
@@ -948,7 +957,7 @@ summary(fit_mp)
 #>   converged:    TRUE 
 #>   gradient:     relative 3.75e-10 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -321.926 
-#>   Limit check: none
+#>   Limit check: none found
 #>   Not done in this run: none
 #>   evaluations: fn=26, gr=7
 #>   message:      continued with nlm() for 1 iterations (code 1) 
