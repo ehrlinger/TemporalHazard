@@ -312,3 +312,37 @@
   }
   problems
 }
+
+# A conserved fit with interval- or left-censored rows under objective =
+# "likelihood" is constrained: Conservation of Events counts each such row as
+# one event at its upper bound, which is the interval term's score equation
+# under objective = "sas" but not under "likelihood" (#750). The fit then sits
+# below the likelihood's maximum, and its standard errors, z-tests and the
+# stepwise score test treat it as the maximum (#778, #754). It is flagged
+# rather than changed: SAS/C HAZARD conserves the same way.
+.hzr_coe_constrained_alternatives <- paste0(
+  "For the maximum-likelihood fit, refit with control = list(conserve = ",
+  "FALSE); to conserve exactly, as SAS/C HAZARD's objective does, use ",
+  "objective = \"sas\".")
+
+.hzr_coe_constrained_condition <- function() {
+  warningCondition(paste0(
+    "Conservation of Events was applied with interval- or left-censored ",
+    "rows under objective = \"likelihood\". It counts each such row as one ",
+    "event, which is not the likelihood's score equation, so this fit is ",
+    "constrained and lies below the likelihood's maximum. Its standard ",
+    "errors, z-tests and score tests are computed as if it were the ",
+    "maximum. ", .hzr_coe_constrained_alternatives),
+    class = "hzr_coe_constrained")
+}
+
+# The print() and summary() line, or NULL when the fit is not constrained.
+.hzr_coe_constrained_line <- function(constrained) {
+  if (!isTRUE(constrained)) return(NULL)
+  c(paste0("  Conservation of Events: constrained, below the maximum ",
+           "(interval or left-censored rows"),
+    paste0("    under objective = \"likelihood\"); standard errors and ",
+           "tests treat it as the maximum."),
+    paste0("    For the maximum use control = list(conserve = FALSE); ",
+           "to conserve exactly, objective = \"sas\"."))
+}
