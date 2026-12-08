@@ -547,7 +547,20 @@
       term <- .hzr_outside_rows_term(
         design$terms, .hzr_newdata_frame(newdata, design$data_vars)
       )
-      if (length(term)) .hzr_stop_unmatched_rows(term, where, nrow(newdata))
+      if (length(term)) {
+        # Our own backstop says nothing the note does not. Any other build
+        # failure is APPENDED, not replaced: the named term is a fact about
+        # row counts, not a verified cause, and the build may have failed for
+        # another reason first (a list-valued term, a model.frame() call
+        # inside the user's own term). Appending keeps both true and loses
+        # neither, so no test of causation is needed (#446).
+        cause <- if (.hzr_row_symptom(mm, design$terms)) {
+          NULL
+        } else {
+          conditionMessage(mm)
+        }
+        .hzr_stop_unmatched_rows(term, where, nrow(newdata), cause)
+      }
     }
     stop(mm)
   }
@@ -873,8 +886,17 @@
 #' @param term Character vector of term labels.
 #' @param where Text naming the design.
 #' @param n Number of rows in `newdata`.
+#' @param cause The failed build's own message, appended after the note so
+#'   the user sees what the build actually reported. The note names a term
+#'   that is row-mismatched, which is true whatever the build failed on; it
+#'   does not claim to explain that failure (#446). `NULL` for our own
+#'   backstop, whose message the note already covers.
 #' @noRd
-.hzr_stop_unmatched_rows <- function(term, where, n) {
+.hzr_stop_unmatched_rows <- function(term, where, n, cause = NULL) {
+  cause <- if (length(cause) && any(nzchar(cause))) {
+    paste0("\nRebuilding the design for 'newdata' failed with: ",
+           paste(cause, collapse = " "))
+  }
   stop("term ", .hzr_term_list(term), " of ", where,
        " does not give one value per row of 'newdata' (", n, " row(s)), so ",
        "predict(newdata =) cannot rebuild it for new rows. Either the term ",
@@ -882,7 +904,56 @@
        "formula's environment, in which case move those into `data` as ",
        "columns and refit; or it uses a length-changing function, such as ",
        "unique() or stats::na.omit(), which has no value to give for a new ",
-       "row.", call. = FALSE)
+       "row.", cause, call. = FALSE)
+}
+
+
+#' Is this build failure only the row mismatch the note already reports?
+#'
+#' True for our own backstop, and for `model.frame()`'s length error when the
+#' variable it names is one of the design's own. Appending either after the
+#' named-term note adds nothing but a second name, and in `~ zz + mal` that
+#' name is `mal`, a column `newdata` supplied correctly (#409). Anything else
+#' is appended so the user sees it (#446): a list-valued term, a factor in
+#' the formula's environment whose levels changed, or a length error from a
+#' `model.frame()` call inside the user's own term when its variable is not
+#' one of the design's. When it is, that inner error is read as the same
+#' mismatch and not appended, as before #446.
+#'
+#' An unseen level of a `newdata` factor is not reached here: when some term
+#' is row-mismatched, `model.frame()` fails on lengths before it reads
+#' `xlev`, so the note is all the user sees until that term is fixed.
+#'
+#' The template is read through `gettext()` in the domain the C code uses, so
+#' the match follows the session's language. If it ever fails to match, the
+#' message is appended: a redundant line, never a lost one.
+#' @param e The condition the build raised.
+#' @param terms The stored terms object.
+#' @return `TRUE` when the condition says nothing beyond the note.
+#' @noRd
+.hzr_row_symptom <- function(e, terms) {
+  if (inherits(e, "hzr_design_rows_error")) {
+    return(TRUE)
+  }
+  tmpl <- gettext("variable lengths differ (found for '%s')",
+                  domain = "stats")
+  parts <- strsplit(tmpl, "%s", fixed = TRUE)[[1L]]
+  # One string, or no match: a message of any other shape is appended, never
+  # allowed to stop the note from being raised.
+  msg <- conditionMessage(e)
+  if (!is.character(msg) || length(msg) != 1L || is.na(msg)) {
+    return(FALSE)
+  }
+  if (length(parts) != 2L || !startsWith(msg, parts[1L]) ||
+        !endsWith(msg, parts[2L])) {
+    return(FALSE)
+  }
+  found <- substr(msg, nchar(parts[1L]) + 1L,
+                  nchar(msg) - nchar(parts[2L]))
+  vars <- vapply(as.list(attr(terms, "variables"))[-1L], function(v) {
+    paste(deparse(v, width.cutoff = 500L), collapse = " ")
+  }, character(1))
+  found %in% vars
 }
 
 
@@ -902,13 +973,10 @@
 #' carries no call and is recognised by its class instead.
 #'
 #' A user function that itself calls `model.frame()` or `model.matrix()` and
-#' fails inside it is misread as a design failure: `conditionCall()` reports
-#' the same callee for both. That is a known limitation (#446): separating
-#' them needs the call stack at signal time, it fails
-#' loudly either way, and NEWS records the exception. The behaviour is
-#' PINNED by "a nested model.frame() failure is misattributed, as
-#' documented", so fixing #446 fails that test and forces this note and the
-#' NEWS sentence to be updated with it.
+#' fails inside it is read as a design failure too: `conditionCall()` reports
+#' the same callee for both. The user's error is still shown, after the note,
+#' unless it is a length error naming one of the design's own variables,
+#' which `.hzr_row_symptom()` cannot tell from the build's (#446).
 #'
 #' @param e A condition.
 #' @return `TRUE` when the condition came from the design build.
