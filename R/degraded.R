@@ -30,6 +30,14 @@
 # spec$control$conserve_disabled_reason.
 .hzr_coe_causes <- c(
   not_requested         = "not requested (conserve = FALSE)",
+  # Off, with interval- or left-censored rows under "likelihood": the
+  # default since #778, not a failure, as CoE would constrain this fit below
+  # the likelihood's maximum. Named for the data, so a refit that pinned the
+  # default reads the same.
+  interval_likelihood   = paste0(
+    "off for interval- or left-censored rows under objective = ",
+    "\"likelihood\", the default (conserve = TRUE to force it)"
+  ),
   # Written only by versions before #750, which did not conserve interval-
   # or left-censored rows; kept so their saved fits still print.
   unsupported_censoring = "status outside {0, 1} (left or interval censoring)",
@@ -318,8 +326,9 @@
 # one event at its upper bound, which is the interval term's score equation
 # under objective = "sas" but not under "likelihood" (#750). The fit then sits
 # below the likelihood's maximum, and its standard errors, z-tests and the
-# stepwise score test treat it as the maximum (#778, #754). It is flagged
-# rather than changed: SAS/C HAZARD conserves the same way.
+# stepwise score test treat it as the maximum (#778, #754). Since #778 such
+# data are not conserved by default under "likelihood"; a fit that asks for
+# it with conserve = TRUE, as SAS/C HAZARD conserves, is flagged.
 .hzr_coe_constrained_alternatives <- function(left = FALSE) {
   if (isTRUE(left)) {
     return(paste0(

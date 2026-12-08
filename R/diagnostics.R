@@ -538,8 +538,9 @@ print.hzr_deciles <- function(x, digits = 3, ...) {
 #' patient's cumulative hazard over their follow-up and you get the event
 #' count back.  The final residual is then zero and the printed
 #' "Conservation ratio (E/O)" is 1.  A multiphase fit with Conservation of
-#' Events applied (`control = list(conserve = TRUE)`, the default) meets the
-#' identity by construction.  Weibull and exponential fits meet it at the
+#' Events applied (`control = list(conserve = TRUE)`, the default unless
+#' interval- or left-censored rows are fitted under
+#' `objective = "likelihood"`) meets the identity by construction.  Weibull and exponential fits meet it at the
 #' exact maximum, so at a converged fit E/O sits close to 1, off only by how
 #' far short of the maximum the optimizer stopped.  The log-logistic and
 #' log-normal models carry no such identity, and for them E/O is a check of
@@ -2454,6 +2455,18 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
     cl$control <- object$spec$control[setdiff(
       names(object$spec$control), c("conserve_applied", "conserve_disabled_reason")
     )]
+  }
+  # CoE's default follows the data (#778): off when any interval- or
+  # left-censored row carries weight under objective = "likelihood". A
+  # resample that happens to draw none of those rows would turn it back on,
+  # mixing two estimators across replicates, and a fit saved before #778
+  # would be replicated without the conservation it applied. Pin the
+  # original fit's choice.
+  pin <- .hzr_pin_conserve(object)
+  if (!is.null(pin)) {
+    ctl <- if (is.list(cl$control)) cl$control else list()
+    ctl$conserve <- pin
+    cl$control <- ctl
   }
   # Prefer the evaluated `data` argument stored on the fitted object
   # (`object$data$frame` -- the data frame passed to hazard(), not a
