@@ -394,8 +394,8 @@ objective by less than about 0.23 while the move across costs more,
 maximum along the ridge), and \code{"unchecked"} when the moved point
 could not be evaluated. Changes are divided by the mean positive
 weight, so rescaling the weights does not change the verdict. It only
-reports: no fit is restarted or changed on it, and \code{print()} and \code{summary()} add a \code{Ridge:} line for each
-record. The z-tests for that phase's \code{m} and \code{nu} do not
+reports: no fit is restarted or changed on it, and \code{print()}
+and \code{summary()} add a \code{Ridge:} line for each record. The z-tests for that phase's \code{m} and \code{nu} do not
 apply to a flat record.
 }
 }
