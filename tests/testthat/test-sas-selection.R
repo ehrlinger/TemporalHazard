@@ -311,7 +311,7 @@ test_that("every mapped SELECTION option reaches the emitted call (#160)", {
   expect_equal(cl(d)[["max_move"]], 1)
 
   # /E under SELECTION: out of the base AND out of scope, but still in the
-  # listwise guard, because PROC HAZARD deletes rows where it is missing.
+  # keep column, because PROC HAZARD deletes rows where it is missing (#395).
   j <- .sel_job("SELECTION; EARLY A, B/E, C/S;")
   expect_equal(deparse(j$calls$fit_base[[3L]][["phases"]][[2L]][["formula"]]), "~C")
   expect_equal(deparse(cl(j)[["scope"]]), "list(phase_1 = ~A, phase_2 = NULL)")
@@ -618,13 +618,15 @@ test_that("the screen check names its own fit and avoids %||% (#160)", {
   expect_no_match(all_src, "%||%", fixed = TRUE)
 })
 
-test_that("the listwise guard says what a candidate actually is (#160)", {
-  # Candidates are outside the BASE model but the screen does see them, so
-  # the guard's "hazard() never sees these variables" was false for them.
+test_that("a missing candidate drops its rows rather than stopping (#160, #395)", {
+  # The guard that stopped here (#344) said what a candidate is (#160). Since
+  # #395 the rows are dropped, as readobs.c drops them, and the status chunk
+  # counts them by variable instead.
   job <- .sel_job("SELECTION; EARLY STRONG, NOISE;")
   msg <- paste(deparse(job$calls$status), collapse = " ")
   expect_no_match(msg, "never sees these variables")
-  expect_match(msg, "candidate")
+  expect_match(msg, "Rows with a missing phase variable", fixed = TRUE)
+  expect_match(msg, "cbind(STRONG, NOISE)", fixed = TRUE)
 })
 
 # --- SELECTION must not blind a refusal that reads the base model ----------

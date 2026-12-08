@@ -1334,7 +1334,7 @@
   # than the SAS text, so this tracks what the chunk would carry (#311).
   # The emitted phases are NOT the whole question, though: SELECTION withholds
   # its candidates from them, and /E variables are never in them, yet the
-  # screen's scope and the listwise guard read both from `data` too. Reading
+  # screen's scope and the keep column (#395) read both from `data` too. Reading
   # only the phase calls made this refusal blind to exactly what SELECTION
   # withholds (#160), so every phase-statement variable outside the base
   # model (listwise_only) counts as well.
@@ -1353,7 +1353,7 @@
     # Say what is actually true of this job. "A phase has covariates" is
     # false when every named variable sits outside the emitted phases: a
     # SELECTION candidate, an /E variable, or a covariate of a phase that is
-    # not built. Those are read by the screen or by the missing-row guard.
+    # not built. Those are read by the screen or by the keep column (#395).
     why_data <- if (any(phase_has_formula)) {
       paste0("but a phase has covariates, and hazard() evaluates a phase's ",
              "covariates only in `data`.")
@@ -1479,52 +1479,28 @@
   dsym <- as.name(data_name)
   set_col <- function(col, expr) call("<-", call("[[", dsym, col), call("with", dsym, expr))
   # Variables in some fitted phase formula: hazard() drops their missing rows
-  # itself. Read by the listwise guard and the column check below.
+  # itself. Read by the keep column and the column check below.
   modelled <- unique(unlist(lapply(as.list(parms$phases)[-1L], function(ph) {
     if (is.call(ph) && !is.null(ph[["formula"]])) all.vars(ph[["formula"]])
   })))
-  # Phase variables outside every fitted formula still delete their missing
-  # rows in PROC HAZARD (see .hzr_parse_parms()), and hazard() cannot see
-  # them. Stop in the status chunk, ahead of the fit, rather than fit more
-  # rows than SAS did.
+  # Every phase-statement variable, fitted or not, deletes its missing rows
+  # in PROC HAZARD (readobs.c:127-138; see .hzr_parse_parms()). The fit
+  # reads only the rows complete over all of them, through the keep column
+  # below, and the status chunk says how many it dropped and for which
+  # variables (#395, maintainer's decision on #519). Before, a missing value
+  # in a variable outside the fitted model stopped the chunk (#344), and one
+  # inside it was dropped by hazard() unannounced.
   status_expr <- cens$status_expr
-  if (length(parms$listwise_only)) {
-    lw <- lapply(parms$listwise_only, as.name)
-    any_na <- Reduce(function(a, b) call("|", a, b),
-                     lapply(lw, function(v) call("is.na", v)))
-    # Only rows hazard() would KEEP matter: where a modelled phase variable
-    # is also missing, hazard() drops the row itself, which is what SAS does
-    # too, so there is nothing to stop for (#340 item 8).
-    if (length(modelled)) {
-      kept <- Reduce(function(a, b) call("&", a, b),
-                     lapply(lapply(modelled, as.name),
-                            function(v) call("!", call("is.na", v))))
-      any_na <- call("&", call("(", any_na), call("(", kept))
-    }
-    msg <- paste(
-      "This job has rows where a phase variable outside the fitted base",
-      "model --", paste(parms$listwise_only, collapse = ", "), "-- is",
-      "missing. Such a variable is excluded (/E), belongs to a phase this",
-      "job does not select, or is a SELECTION candidate the screen offers",
-      "rather than the base model carrying it. PROC HAZARD still deletes",
-      "those rows (getrisk.c lists every phase variable, and readobs.c drops",
-      "a row where any is missing), and hazard() cannot, because the base",
-      "model it fits does not contain the variable. Drop the rows before",
-      "fitting, subsetting to complete values of those variables."
-    )
-    status_expr <- bquote({
-      if (any(.(any_na))) stop(.(msg), call. = FALSE)
-      .(status_expr)
-    })
-  }
+  phase_vars <- union(modelled, parms$listwise_only)
   derive <- list(set_col(as.character(cens$status_name), status_expr))
-  # Degenerate ICENSOR bounds (readct.c, see .hzr_censor_spec()): the fit
-  # reads only the rows PROC HAZARD keeps (`args$data` below), and this
-  # column says how many rows each rule touched. The count is raised inside
-  # the column's with(), and local() binds nothing in the reader's session.
-  # The caller's data frame keeps every row.
-  if (!is.null(cens$keep_expr)) {
-    keep <- bquote(local({
+  # The rows PROC HAZARD keeps: degenerate ICENSOR bounds resolved as
+  # readct.c does (see .hzr_censor_spec()), and rows complete over every
+  # phase-statement variable (#395). The fit reads only those (`args$data`
+  # below), and this column says how many rows each rule touched. The counts
+  # are raised inside the column's with(), and local() binds nothing in the
+  # reader's session. The caller's data frame keeps every row.
+  icensor_keep <- if (!is.null(cens$keep_expr)) {
+    bquote({
       .keep <- .(cens$keep_expr)
       .n_event <- sum(.(cens$degenerate_expr))
       .n_drop <- sum(!.keep)
@@ -1538,15 +1514,53 @@
                 " with CTIME missing, negative or after TIME dropped from ",
                 "the fit (readct.c:9-17).", call. = FALSE)
       }
-      .keep
-    }))
-    derive <- c(derive, list(set_col(".hzr_keep", keep),
-                             set_col(".hzr_icensor_event", cens$degenerate_expr)))
+    })
+  } else {
+    quote({
+      .keep <- TRUE
+    })
+  }
+  complete_keep <- if (length(phase_vars)) {
+    # Counted among the rows the ICENSOR rules keep, so no row is reported
+    # twice, and by variable, so the reader can check each against the
+    # listing's deletions.
+    # No lambda: every symbol in the emitted code is read as a data column
+    # by the test oracle's synthetic data (see `present` below).
+    bquote({
+      .na <- is.na(cbind(..(lapply(phase_vars, as.name))))
+      .keep <- rep_len(.keep, nrow(.na))
+      .miss <- colSums(.na & .keep)
+      .complete <- rowSums(.na) == 0
+      .n_miss <- sum(.keep & !.complete)
+      if (.n_miss > 0) {
+        warning("Rows with a missing phase variable, dropped as PROC HAZARD ",
+                "drops them (readobs.c:127-138): ", .n_miss,
+                if (.n_miss == 1) " row" else " rows", " of ", sum(.keep),
+                ". Missing values by variable among those rows: ",
+                paste(paste0(.(phase_vars), " ", .miss)[.miss > 0],
+                      collapse = ", "),
+                ". Check the count against the listing's deletions.",
+                call. = FALSE)
+      }
+      .keep <- .keep & .complete
+    }, splice = TRUE)
+  }
+  if (!is.null(cens$keep_expr) || length(phase_vars)) {
+    keep <- as.call(c(as.name("local"), list(as.call(c(
+      as.name("{"),
+      as.list(icensor_keep)[-1L],
+      if (!is.null(complete_keep)) as.list(complete_keep)[-1L],
+      list(quote(.keep))
+    )))))
+    derive <- c(derive, list(set_col(".hzr_keep", keep)))
+    if (!is.null(cens$keep_expr)) {
+      derive <- c(derive,
+                  list(set_col(".hzr_icensor_event", cens$degenerate_expr)))
+    }
   }
   # A phase variable the dataset does not contain failed deep inside the
   # chunk as "object 'ZZ' not found", naming neither the statement nor the
   # dataset (#340 item 9). Check the names first and say so.
-  phase_vars <- union(modelled, parms$listwise_only)
   if (!is.null(data_name) && length(phase_vars)) {
     dsym <- as.name(data_name)
     # No assignment: every symbol in emitted code is read as a data column by
@@ -1578,10 +1592,11 @@
     derive <- c(as.list(present)[-1L], derive)
   }
   status_call <- if (length(derive) == 1L) derive[[1L]] else as.call(c(as.name("{"), derive))
-  # Degenerate ICENSOR bounds (readct.c, see .hzr_censor_spec()): the fit
-  # reads only the rows PROC HAZARD keeps, and the status chunk says how
-  # many rows each rule touched. The caller's data frame keeps every row.
-  if (!is.null(cens$keep_expr)) {
+  # The fit reads only the rows PROC HAZARD keeps: degenerate ICENSOR bounds
+  # resolved (readct.c, see .hzr_censor_spec()) and rows complete over every
+  # phase variable (#395). The status chunk says how many rows each rule
+  # touched. The caller's data frame keeps every row.
+  if (!is.null(cens$keep_expr) || length(phase_vars)) {
     dsym <- as.name(data_name)
     args$data <- bquote(.(dsym)[.(dsym)$.hzr_keep, , drop = FALSE])
   }

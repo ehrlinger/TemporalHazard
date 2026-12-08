@@ -116,7 +116,11 @@ log-likelihood, and a callout above the chunk says so (#543). Degenerate
 intervals are resolved as \verb{PROC HAZARD} does before its fit: a lower bound
 equal to the time makes the row an exact event, and one that is missing,
 negative or after the time drops the row from the fit (not from your data
-frame); the status chunk warns with both counts. Prediction
+frame); the status chunk warns with both counts. Likewise a row where
+any phase-statement variable is missing is dropped from the fit, as
+\verb{PROC HAZARD}'s \code{readobs.c} deletes it, whether or not the variable is
+estimated (\verb{/E}, a \code{SELECTION} candidate); the status chunk warns with the
+number dropped and the missing values by variable (#395). Prediction
 grids the parser cannot resolve are refused whole, and
 the \code{predict()} chunks that would have read such a grid become a \code{stop()}
 naming it, rather than a \code{predict(newdata = )} over a name no chunk
