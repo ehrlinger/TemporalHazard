@@ -127,12 +127,13 @@ likelihood predicts as many events as were observed: add up every
 patient's cumulative hazard over their follow-up and you get the event
 count back. The final residual is then zero and the printed
 "Conservation ratio (E/O)" is 1. A multiphase fit with Conservation of
-Events applied (`control = list(conserve = TRUE)`, the default) meets
-the identity by construction. Weibull and exponential fits meet it at
-the exact maximum, so at a converged fit E/O sits close to 1, off only
-by how far short of the maximum the optimizer stopped. The log-logistic
-and log-normal models carry no such identity, and for them E/O is a
-check of calibration in total.
+Events applied (`control = list(conserve = TRUE)`, the default unless
+interval- or left-censored rows are fitted under
+`objective = "likelihood"`) meets the identity by construction. Weibull
+and exponential fits meet it at the exact maximum, so at a converged fit
+E/O sits close to 1, off only by how far short of the maximum the
+optimizer stopped. The log-logistic and log-normal models carry no such
+identity, and for them E/O is a check of calibration in total.
 
 The parametric curve is a different quantity. For a model with
 covariates it belongs to one "mean patient" with average covariates, and

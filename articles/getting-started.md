@@ -315,15 +315,16 @@ and act as user-supplied constants (`t_half`, `nu`, `m` on the early
 phase; `tau`, `gamma`, `alpha`, `eta` on the late phase). The optimizer
 never moves them, so they have no estimated variance to report.
 
-All three `log_mu` scale parameters have standard errors. By default the
-multiphase optimizer enforces Conservation of Events (Turner’s theorem):
-one phase’s `log_mu` is solved analytically at every iteration so that
-total predicted events equal total observed. The search therefore moves
-only two of them, but the standard errors come from the full-information
-Hessian at the solution, which covers all three. If that Hessian cannot
-be computed or inverted, the fit reports no standard errors and says
-why. Pass `control = list(conserve = FALSE)` to disable Conservation of
-Events and have the search move all three.
+All three `log_mu` scale parameters have standard errors. By default,
+for exact and right-censored times like these, the multiphase optimizer
+enforces Conservation of Events (Turner’s theorem): one phase’s `log_mu`
+is solved analytically at every iteration so that total predicted events
+equal total observed. The search therefore moves only two of them, but
+the standard errors come from the full-information Hessian at the
+solution, which covers all three. If that Hessian cannot be computed or
+inverted, the fit reports no standard errors and says why. Pass
+`control = list(conserve = FALSE)` to disable Conservation of Events and
+have the search move all three.
 
 ### Decomposed hazard visualization
 
