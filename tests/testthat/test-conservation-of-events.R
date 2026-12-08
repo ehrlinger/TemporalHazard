@@ -228,7 +228,9 @@ test_that("CoE applies (no error) when every observation is interval-censored", 
     survival::Surv(lo, hi, type = "interval2") ~ 1,
     data = df, dist = "multiphase", phases = phases,
     fit = TRUE,
-    control = list(n_starts = 2, maxit = 300)
+    # Forced: since #778 interval rows are not conserved by default under
+    # objective = "likelihood". This test is about CoE running on them.
+    control = list(n_starts = 2, maxit = 300, conserve = TRUE)
   )
   expect_true(all(fit$data$status == 2))
   expect_true(fit$spec$control$conserve_applied)

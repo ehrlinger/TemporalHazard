@@ -1,6 +1,8 @@
 # A conserved multiphase fit with interval- or left-censored rows under
 # objective = "likelihood" is constrained below the likelihood's maximum,
-# and is flagged (#778, #754). Real fits, so skipped on CRAN.
+# and is flagged (#778, #754). Since #778 such data are not conserved by
+# default, so every fit here that tests the flag asks for conserve = TRUE.
+# Real fits, so skipped on CRAN.
 skip_on_cran()
 
 # The #778 data, with the early phase's shapes fixed to keep the fits quick.
@@ -34,7 +36,8 @@ coe_iv_fit <- function(d, ..., control = list()) {
   fit <- withCallingHandlers(
     hazard(time = d$lo, status = d$st, time_upper = d$hi,
            dist = "multiphase", phases = coe_iv_phases, fit = TRUE,
-           control = utils::modifyList(list(n_starts = 1L), control), ...),
+           control = utils::modifyList(list(n_starts = 1L, conserve = TRUE),
+                                       control), ...),
     warning = function(w) {
       if (inherits(w, "hzr_coe_constrained")) seen <<- seen + 1L
       invokeRestart("muffleWarning")
@@ -121,7 +124,7 @@ test_that("left-censored rows: flagged, and objective = 'sas' not offered", {
   fit <- withCallingHandlers(
     hazard(time = d$lo, status = d$st, time_upper = d$hi,
            dist = "multiphase", phases = coe_iv_phases, fit = TRUE,
-           control = list(n_starts = 1L)),
+           control = list(n_starts = 1L, conserve = TRUE)),
     warning = function(w) {
       if (inherits(w, "hzr_coe_constrained")) {
         msgs <<- c(msgs, conditionMessage(w))

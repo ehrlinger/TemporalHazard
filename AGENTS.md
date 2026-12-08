@@ -323,8 +323,13 @@ Rscript ~/Documents/GitHub/house-style/compose-house-style.R --repo TemporalHaza
 - **Conservation of Events counts interval- and left-censored rows** as one event each, with
   the cumulative hazard at the interval's upper bound, as HAZARD counts `ICENSOR` rows (#750;
   `.hzr_coe_time()`). Under `objective = "sas"` that is the interval term's score equation;
-  under `"likelihood"` it is not, so such a conserved fit is constrained, a little below the
-  maximum. Before #750 any status outside `{0, 1}` turned CoE off.
+  under `"likelihood"` it is not, so such a conserved fit is constrained, 1.2 to 1.5
+  log-likelihood units below the maximum on the #778 example. **So CoE is off by default under
+  `"likelihood"` when any interval- or left-censored row carries weight** (#778, reason
+  `"interval_likelihood"`); `conserve = TRUE` forces it, flagged as constrained (#786). Under
+  `"sas"`, which the translator writes for every `ICENSOR` job (#543), it stays on. The default
+  follows the data, so `hzr_bootstrap()` pins the original fit's choice for every replicate.
+  Before #750 any status outside `{0, 1}` turned CoE off.
 - **The score criterion is an *entry* criterion.** The drop path never refits per candidate
   under either criterion: removals are tested on the current model's Wald p-value against
   `slstay`, as SAS does, and only the accepted drop is refitted.

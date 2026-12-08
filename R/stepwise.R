@@ -1513,6 +1513,11 @@ hzr_stepwise <- function(fit,
   base <- fit$spec$control
   base <- base[intersect(names(base), c(.hzr_control_names$all,
                                         .hzr_control_names$multiphase))]
+  # A candidate can drop rows (a phase covariate missing on them), and CoE's
+  # default follows the rows (#778): pin the base fit's resolved choice so
+  # every candidate is the same estimator as the model it is compared with.
+  pin <- .hzr_pin_conserve(fit)
+  if (!is.null(pin)) base$conserve <- pin
   if (!length(base)) return(extra_args)
   # The given list is validated before the merge: modifyList() would drop an
   # unnamed element unwarned, and read `maxit = NULL` as "remove the base's
@@ -1745,4 +1750,40 @@ stepwise_trace <- function(fit) {
     # Without control$shape_param_count, which the likelihood ignores (#489).
     .hzr_shape_parameter_count(fit$spec$dist)
   }
+}
+
+
+#' The base fit's Conservation of Events choice, for a refit to keep
+#'
+#' Since #778 CoE's default follows the data: off under
+#' `objective = "likelihood"` when an interval- or left-censored row carries
+#' weight. A refit on other rows, a bootstrap resample or a stepwise
+#' candidate that drops rows, can resolve it the other way and so fit a
+#' different estimator from the one it is compared with. When the request
+#' was left to the default this returns what the fit applied, where a refit
+#' could disagree: `FALSE` for the #778 default, and `TRUE` for a fit saved
+#' before #778 that conserved interval or left rows under "likelihood".
+#' `NULL` otherwise: the user chose, or a refit resolves the default the
+#' same way by itself.
+#' @param fit A `hazard` object.
+#' @return `TRUE`, `FALSE` or `NULL`.
+#' @noRd
+.hzr_pin_conserve <- function(fit) {
+  control <- fit$spec$control
+  if (!identical(fit$spec$dist, "multiphase") || !is.list(control) ||
+        !is.null(control$conserve)) {
+    return(NULL)
+  }
+  if (identical(control$conserve_disabled_reason, "interval_likelihood")) {
+    return(FALSE)
+  }
+  status <- fit$data$status
+  w <- fit$data$weights
+  if (is.null(w)) w <- rep(1, length(status))
+  bounded <- any(status %in% c(-1, 2) & w > 0)
+  likelihood <- identical(fit$spec$objective %||% "likelihood", "likelihood")
+  if (isTRUE(control$conserve_applied) && bounded && likelihood) {
+    return(TRUE)
+  }
+  NULL
 }

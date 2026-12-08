@@ -578,8 +578,11 @@ test_that("an unevaluable conserved point names a SAS objective (#563)", {
     })
   said <- function(objective) {
     top_calls <<- 0L
+    # conserve = TRUE: since #778 the "likelihood" fit of these interval rows
+    # does not conserve by default, and this is about a conserved point.
     r <- sas_detail_fit(d, objective, phases,
-                        control = list(limit_restart = FALSE))
+                        control = list(limit_restart = FALSE,
+                                       conserve = TRUE))
     hit <- grep("could not be evaluated at the conserved", r$warnings,
                 fixed = TRUE, value = TRUE)
     expect_length(hit, 1L)
