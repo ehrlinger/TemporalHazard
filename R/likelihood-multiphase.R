@@ -2946,6 +2946,80 @@
     if (any_fixed) H_full[free_idx_eff, free_idx_eff, drop = FALSE] else H_full
   }
 
+  # --- log(gamma) for constraint = "eta_gamma" (#348) -------------------------
+  # Under eta = 2 / gamma the likelihood can keep improving as gamma falls
+  # toward 0 (G3 tends to (t/tau)^2 there when alpha = 1), and in its natural
+  # scale BFGS steps across 0, where eta is undefined and the fit fails.
+  # PROC HAZARD searches log(gamma) (hzd_late_t2p.c, TempL.gamma =
+  # ePOW(theta)), so it cannot. The search here does the same for such a
+  # phase's free gamma: the optimizer's coordinate is log(gamma), and the
+  # natural gamma is restored before the result leaves this function, so
+  # theta, coef() and the covariance keep their layout and scale. Other
+  # phases, and other constraints, are searched as before.
+  log_gamma_idx <- integer()
+  if (any_fixed) {
+    lg_starts <- .hzr_log_mu_positions(phases, covariate_counts)
+    lg_pos <- unlist(lapply(names(phases), function(nm) {
+      if (identical(phases[[nm]]$type, "g3") &&
+            identical(.hzr_phase_constraint(phases[[nm]]), "eta_gamma")) {
+        lg_starts[[nm]] + 2L
+      }
+    }), use.names = FALSE)
+    log_gamma_idx <- which(free_idx %in% lg_pos)
+    # A gamma at or below 0 has no log, and eta = 2 / gamma no value there.
+    log_gamma_idx <- log_gamma_idx[theta_start_optim[log_gamma_idx] > 0]
+  }
+  if (length(log_gamma_idx)) {
+    # d(gamma) / d(log gamma) on the searched coordinates, 1 elsewhere.
+    lg_jac <- function(v) {
+      jd <- rep(1, length(v))
+      jd[log_gamma_idx] <- exp(v[log_gamma_idx])
+      jd
+    }
+    lg_natural <- function(v) {
+      v[log_gamma_idx] <- exp(v[log_gamma_idx])
+      v
+    }
+    logl_fn_natural <- logl_fn
+    logl_fn <- function(theta, time, status, time_lower, time_upper, x,
+                        weights = NULL, ...) {
+      logl_fn_natural(lg_natural(theta), time, status, time_lower,
+                      time_upper, x, weights = weights, ...)
+    }
+    gradient_fn_natural <- gradient_fn
+    # Same formals as the base gradient_fn; see the CoE wrapper above.
+    gradient_fn <- function(theta, time, status, time_lower, time_upper, x,
+                            weights = NULL, sanitize = TRUE, ...) {
+      lg_jac(theta) * gradient_fn_natural(lg_natural(theta), time, status,
+                                          time_lower, time_upper, x,
+                                          weights = weights,
+                                          sanitize = sanitize, ...)
+    }
+    # The Hessian of the negative log-likelihood in log(gamma):
+    # J H J - diag(score * gamma) on those coordinates, the score being the
+    # log-likelihood's gradient in the natural scale.
+    lg_score <- function(theta_natural) {
+      tryCatch(gradient_fn_natural(theta_natural, time, status, time_lower,
+                                   time_upper, x, weights = weights,
+                                   sanitize = FALSE),
+               error = function(e) NULL)
+    }
+    hessian_fn_natural <- hessian_fn_mp
+    hessian_fn_mp <- function(theta_free) {
+      nat <- lg_natural(theta_free)
+      H <- hessian_fn_natural(nat)
+      if (!is.matrix(H)) return(H)
+      g <- lg_score(nat)
+      if (is.null(g) || !all(is.finite(g[log_gamma_idx]))) return(NULL)
+      jd <- lg_jac(theta_free)
+      H <- H * outer(jd, jd)
+      diag(H)[log_gamma_idx] <- diag(H)[log_gamma_idx] -
+        g[log_gamma_idx] * jd[log_gamma_idx]
+      H
+    }
+    theta_start_optim[log_gamma_idx] <- log(theta_start_optim[log_gamma_idx])
+  }
+
   # Drawn once, up front, so the optimization loop itself never touches the RNG.
   start_offsets <- .hzr_start_perturbations(
     n_starts, length(theta_start_optim), seed = start_seed
@@ -3256,6 +3330,29 @@
 
   # Expand optimized free params back to full theta vector
   if (any_fixed) {
+    # From log(gamma) back to gamma (#348): the covariance by the delta
+    # method, which is exact for the MLE's; the Hessian by the inverse of the
+    # map hessian_fn_mp applies.
+    if (length(log_gamma_idx)) {
+      v <- best_result$par
+      jd <- lg_jac(v)
+      nat <- lg_natural(v)
+      if (is.matrix(best_result$vcov)) {
+        best_result$vcov <- best_result$vcov * outer(jd, jd)
+      }
+      if (is.matrix(best_result$hessian)) {
+        g <- lg_score(nat)
+        H <- best_result$hessian
+        if (!is.null(g) && all(is.finite(g[log_gamma_idx]))) {
+          diag(H)[log_gamma_idx] <- diag(H)[log_gamma_idx] +
+            g[log_gamma_idx] * jd[log_gamma_idx]
+          best_result$hessian <- H / outer(jd, jd)
+        } else {
+          best_result$hessian <- NULL
+        }
+      }
+      best_result$par <- nat
+    }
     best_result$par <- expand_theta(best_result$par)
 
     # Final CoE adjustment: solve fixmu log_mu at the optimum. Must pass
