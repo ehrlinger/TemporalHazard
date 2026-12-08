@@ -56,8 +56,7 @@ column \verb{_X1} (#449, #441), and the score reads the values of that
 column however the name was written (#438).  For multiphase
 fits, pass a named list of one-sided formulas keyed by phase, naming
 each phase once.  \code{scope} lists what may enter; a drop considers every
-term in the model except \code{force_in} and terms frozen by \code{max_move}
-at an earlier iteration (see the \strong{The frozen set} section).  A
+term in the model except \code{force_in}.  A
 two-sided formula is an error,
 since its left-hand side would never be a candidate, and so is a
 non-empty \code{scope} under \code{direction = "backward"}, which does not read
@@ -118,15 +117,17 @@ Default \code{0.30} matches SAS \code{SLENTRY}.}
 \item{slstay}{Retention p-value threshold for the score / Wald criteria.
 Default \code{0.20} matches SAS \code{SLSTAY}.}
 
-\item{max_steps}{Limit on the rows of \verb{$steps}: accepted actions and the
-\code{"frozen"} rows \code{max_move} writes.  It is checked before each iteration,
-so the iteration that reaches it can write several rows and pass it.
-Emits a \code{warning()} if hit.  Default \code{50}.}
+\item{max_steps}{Limit on the accepted entries and drops.  A \code{"frozen"}
+row is not a move and does not count, as PROC HAZARD's \code{MAXSTEPS}
+counts moves only.  It is checked before each iteration, so the
+iteration that reaches it can make two moves and pass it.  Emits a
+\code{warning()} if hit.  Default \code{50}.}
 
-\item{max_move}{Per-variable oscillation cap.  When a variable has
-entered + exited more than \code{max_move} times it is frozen for the
-remainder of the run, in the state it ends that iteration in.  Default
-\code{4}.  See the \strong{The frozen set} section.}
+\item{max_move}{How many times a variable may leave a phase.  At its
+\code{max_move}-th exit it is frozen out of that phase for the rest of the
+run.  Entries are not counted.  A whole number of at least 1, or \code{Inf}
+for no limit.  Default \code{4}.  This is PROC HAZARD's \verb{MOVE=}, whose
+default is 1; see the \strong{The frozen set} section.}
 
 \item{force_in}{Character vector of variables that must remain in
 the model.  Such variables are still scored and reported in the
@@ -220,7 +221,7 @@ including any that pinned nothing; \code{force_in_resolved} and
 \code{force_out_resolved} are what those names \strong{resolved to}, as a
 column or term label, so a bare \code{"_X1"} appears there as
 \code{"`_X1`"}; \code{unresolved} is which of them resolved to nothing;
-and \code{frozen} is what the loop held in that the caller never named.
+and \code{frozen} is what the loop held out that the caller never named.
 The resolved fields carry the resolved names only: the frozen set
 is \strong{not} merged into them, because \code{frozen} already records it
 and merging would list variables nobody asked for (#451).  Resolving
@@ -229,9 +230,8 @@ not contain is recorded here and still pins nothing, because
 \code{force_in} only keeps a variable that is already in.  The resolved
 fields are \strong{not} aligned element for element with the as-given
 ones, which stay longer by every name that resolved to nothing.
-A variable in \code{frozen} is in the final model if it was in the model
-when it was frozen, and out of it otherwise; see the \strong{The frozen
-set} section.
+A variable in \code{frozen} is out of the final model in the phase it
+was frozen in; see the \strong{The frozen set} section.
 \code{unresolved} is a list with elements \code{force_in}, \code{force_out} and
 \code{scope}, each the names that could not be used and were therefore
 ignored (\code{character()} when none were). That is usually a name
@@ -400,11 +400,10 @@ with \code{force_in}.}
 \item{\code{direction = "both"} (default)}{Two-way stepwise: on every
 iteration, whether or not a variable entered, every term in the model,
 the base model's included, is re-tested and may be dropped unless it
-is in \code{force_in} or was frozen by \code{max_move} at an earlier iteration
-(see the \strong{The frozen set} section).
-\code{scope} limits what may enter, not what may leave.
+is in \code{force_in}.  \code{scope} limits what may enter, not what may leave.
 This is the SAS \code{SELECTION = STEPWISE} strategy.  \code{max_move} caps how
-often a single variable may oscillate before it is frozen.}
+often a single variable may leave a phase before it is frozen out of
+it (see the \strong{The frozen set} section).}
 }
 
 \describe{
@@ -457,32 +456,34 @@ information-criterion search.}
 \section{The frozen set}{
 
 
-A variable that has moved (entered or left) more than \code{max_move} times
-is frozen: it is held in the state it is in, in the model or out of it,
-for the rest of the run, and listed in \verb{$scope$frozen}.
+\code{max_move} follows PROC HAZARD's \verb{MOVE=} rule (#584).  Two rules keep a
+variable from cycling in and out of the model:
+\itemize{
+\item \strong{The variable just dropped may not re-enter at the next forward
+step.}  It may re-enter once another variable has moved.  A variable
+that enters and is dropped again with nothing else moving therefore
+costs two steps, not a cycle that runs until a cap stops it.
+\item \strong{Exits are counted, separately for each phase.}  At a variable's
+\code{max_move}-th exit from a phase it is frozen \strong{out} of that phase for
+the rest of the run: it cannot re-enter it.  Entries are not counted,
+so a variable is never frozen in, and a variable that enters two phases
+has moved in neither.
+}
 
-The freeze takes effect at the end of the iteration in which the variable
-reached the cap.  A two-way iteration (\code{direction = "both"}) makes a
-forward step and then a backward step, so a variable that reaches the
-cap by entering and is dropped by the same iteration's backward step is
-frozen \strong{out}.  Its \code{"frozen"} row in \verb{$steps} follows the \code{"drop"}.  A
-variable is therefore in the final model exactly when it was in the model
-when it was frozen, and \verb{$scope$frozen} agrees with the final model.
+A freeze writes a \code{"frozen"} row to \verb{$steps} after the drop that caused
+it, with the phase it was frozen out of.  \verb{$scope$frozen} lists the frozen
+variables, as \code{"var@phase"} for a multiphase fit.
 
-Earlier versions froze such a variable as it entered and then dropped it
-anyway, so \verb{$scope$frozen} could name a variable the final model did not
-contain (#580).
+PROC HAZARD's counter and its bar on re-entry are in its source
+(\code{hazrd4.c:361-362}, \code{swvarx.c:158-159}, \code{swvari.c:159-160}).  One
+difference remains: PROC HAZARD makes one move per step, a removal
+before any entry, where a two-way iteration here makes a forward step
+and then a backward step.
 
-This is not PROC HAZARD's MOVE rule.  PROC HAZARD makes one move per
-step, a removal before any entry; it counts a variable's exits (and,
-under \code{NOSTEPWISE}, its entries too), separately for each phase; and a
-variable at its limit can neither leave nor enter.  Outside \code{NOSTEPWISE}
-it therefore freezes a variable only as it leaves.  \code{max_move} counts
-entries and exits alike, by name across phases, which is why the SAS
-translator records \verb{MOVE=} rather than mapping it.  Adopting PROC
-HAZARD's rule would change which variables are selected, and is deferred;
-see \url{https://github.com/ehrlinger/TemporalHazard/issues/378} and
-\url{https://github.com/ehrlinger/TemporalHazard/issues/379}.
+Before 1.4.1, \code{max_move} counted entries and exits together, by name
+across phases, and froze a variable in whatever state it was in, so an
+enter-and-drop cycle took seven steps at the default of 4 where PROC
+HAZARD takes two, and a variable could be frozen in.
 }
 
 \examples{

@@ -59,18 +59,22 @@ test_that("a pin that resolved to nothing is absent from the resolved field (#45
 test_that("the frozen set does not leak into the resolved pins (#451)", {
   skip_on_cran() # an oscillating two-way screen
   # THE test that distinguishes this design from the rejected one. The
-  # internal `effective_force_in` is unique(c(force_in_id, frozen)), and
-  # recording THAT would put variables into force_in_resolved that the
+  # internal `effective_force_out` is unique(c(force_out_id, frozen, ...)),
+  # and recording THAT would put variables into a resolved pin that the
   # caller never named, duplicating $scope$frozen. Recording the resolved
   # identities keeps the two separate.
+  # A noise column enters (p < slentry) and fails slstay, so at
+  # max_move = 1 its one exit freezes it out (#584).
   d <- srp_data()
+  withr::local_seed(451L)
+  d$noise <- stats::rnorm(nrow(d))
   base <- suppressWarnings(hazard(survival::Surv(int_dead, dead) ~ 1,
                                   data = d, dist = "weibull",
                                   theta = c(0.1, 1), fit = TRUE))
-  sw <- suppressWarnings(hzr_stepwise(base, data = d, scope = c("age", "mal"),
+  sw <- suppressWarnings(hzr_stepwise(base, data = d, scope = "noise",
                                       direction = "both", criterion = "wald",
-                                      slentry = 0.9, slstay = 0.5,
-                                      max_move = 0L, trace = FALSE))
+                                      slentry = 0.99, slstay = 0.001,
+                                      max_move = 1L, trace = FALSE))
   # Known positive: something really did freeze, or this cannot fail.
   expect_gt(length(sw$scope$frozen), 0L)
   # The caller named no pins at all, so both fields must be empty even
@@ -78,6 +82,7 @@ test_that("the frozen set does not leak into the resolved pins (#451)", {
   expect_identical(sw$scope$force_in, character())
   expect_identical(sw$scope$force_in_resolved, character())
   expect_false(any(sw$scope$frozen %in% sw$scope$force_in_resolved))
+  expect_identical(sw$scope$force_out_resolved, character())
 })
 
 test_that("force_out is recorded both ways too (#451)", {

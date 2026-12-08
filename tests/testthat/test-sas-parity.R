@@ -483,7 +483,9 @@ test_that("hm.death.AVC.deciles: 2-phase multivariable model matches SAS", {
 #     enter/drop decisions are not comparable between engines.
 #   * SAS's /I and /S flags are PHASE-LEVEL (force MAL into Early only); R's
 #     force_in is variable-level (phase-blind), so the constraint sets differ.
-#   * R oscillates at p ~ slstay (= 0.1) and freezes; seeded with the SAS /S
+#   * R entered and dropped `age` at p ~ slstay (= 0.1) until max_move froze
+#     it; since #584 the bar on re-entry stops that after one drop, with the
+#     same final model (LL -170.34 both ways, 2026-12-08). Seeded with the SAS /S
 #     start set it lands at LL -185.8, intercept-only base already -182.8,
 #     both far worse than SAS's -160.64 -- a different optimizer basin, the
 #     same phenomenon already documented for hm.deadp.VALVES above.

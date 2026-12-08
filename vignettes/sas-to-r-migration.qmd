@@ -615,8 +615,10 @@ before you point it at a corpus.
   selected model against the SAS listing before relying on it. Options
   with no faithful translation are still refused, each emitting a
   `stop()`: `FAST`, `MAXVARS`, `RESTRICT`, a
-  per-variable `MOVE=` or `ORDER=`, and a variable held by `/I` in one
-  phase but movable in another. On the reference corpus two jobs in four
+  per-variable `MOVE=` or `ORDER=`, a `MOVE` below 1, and a variable held
+  by `/I` in one phase but movable in another. `MOVE=` itself translates
+  to `max_move`, which counts exits per phase as `MOVE` does; PROC
+  HAZARD's default is 1, and `hzr_stepwise()`'s is 4. On the reference corpus two jobs in four
   translate; the other two are a cross-phase `/I` and a `RESTRICT`.
 - **`LCENSOR` combined with `ICENSOR` is refused.** `hazard()`'s single
   `time_lower` argument carries the entry time for status 0/1 rows and

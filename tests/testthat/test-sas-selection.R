@@ -209,8 +209,8 @@ test_that("a SELECTION job translates to a screen that TAKES a step (#160)", {
   expect_equal(cl[["slstay"]], 0.1)
   expect_equal(cl[["criterion"]], "score")
   expect_equal(cl[["direction"]], "both")
-  # max_move is deliberately NOT emitted: see the MOVE test below.
-  expect_null(cl[["max_move"]])
+  # PROC HAZARD's MOVE default of 1, written out (#584).
+  expect_equal(cl[["max_move"]], 1)
 
   res <- suppressWarnings(render_sim(job, list(D = .sel_data())))
   expect_true(res$ok, info = paste(res$results, collapse = "; "))
@@ -240,9 +240,10 @@ test_that("the divergence callout sits above the stepwise chunk (#160)", {
   expect_match(txt, "full Hessian")
   expect_match(txt, "force_in")
   expect_match(txt, "hm[.]death[.]AVC")
-  # The MOVE divergence is named too: a variable can be frozen here that
-  # PROC HAZARD would still move.
-  expect_match(txt, "still move")
+  # The order of moves still differs (#584): one move a step in PROC
+  # HAZARD, removal first.
+  expect_match(txt, "removal before any entry")
+  expect_no_match(txt, "still move")
   # It must not claim reproduction.
   expect_no_match(txt, "reproduces PROC HAZARD")
 
@@ -307,7 +308,7 @@ test_that("every mapped SELECTION option reaches the emitted call (#160)", {
   expect_equal(cl(d)[["direction"]], "both")
   expect_equal(cl(d)[["slentry"]], 0.3)
   expect_equal(cl(d)[["slstay"]], 0.2)
-  expect_null(cl(d)[["max_move"]])
+  expect_equal(cl(d)[["max_move"]], 1)
 
   # /E under SELECTION: out of the base AND out of scope, but still in the
   # listwise guard, because PROC HAZARD deletes rows where it is missing.
@@ -368,33 +369,54 @@ test_that("the callout does not claim ROBUST changes the variance (#160)", {
   expect_no_match(doc, "each enter and drop", fixed = TRUE)
 })
 
-test_that("MOVE= is recorded, not mapped onto max_move (#160)", {
-  # The two count different things: PROC HAZARD counts DELETIONS only
-  # (hazrd4.c:361-362) per (variable, PHASE) slot (setstat.c:15), while
-  # hzr_stepwise()'s max_move counts entries AND exits keyed by variable
-  # name across phases. A row is written whether or not the job sets MOVE=,
-  # because PROC HAZARD's default of 1 applies either way.
-  cases <- c("SELECTION MOVE=3; EARLY A, B;" = "MOVE=3",
-             "SELECTION; EARLY A, B;" = "MOVE (PROC HAZARD default 1)")
+test_that("MOVE= is mapped onto max_move (#584)", {
+  # Both count a variable's exits from each phase (hazrd4.c:361-362,
+  # setstat.c:15), so the value carries over, PROC HAZARD's default of 1
+  # included. Before #584 the counters differed and MOVE= was only recorded
+  # (#160).
+  refusal <- function(job) {
+    slot <- grep("^refusal", names(job$calls), value = TRUE)
+    if (!length(slot)) NA_character_ else job$calls[[slot[[1L]]]][[2L]]
+  }
+  cases <- list("SELECTION MOVE=3; EARLY A, B;" = 3,
+                "SELECTION; EARLY A, B;" = 1,
+                # H->mov is an int: a fractional MOVE truncates.
+                "SELECTION MOVE=2.7; EARLY A, B;" = 2)
   for (stmts in names(cases)) {
     job <- .sel_job(stmts)
-    expect_null(job$calls$fit[[3L]][["max_move"]], info = stmts)
-    u <- job$untranslated
-    hit <- u$construct == cases[[stmts]]
-    expect_equal(sum(hit), 1L, info = stmts)
-    expect_match(u$reason[hit], "deletions, separately for each phase",
+    expect_equal(job$calls$fit[[3L]][["max_move"]], cases[[stmts]],
                  info = stmts)
-    # At the default a removed variable can never re-enter (swvari.c:159-160);
-    # hzr_stepwise() re-enters freely, which is the difference that bites.
-    expect_match(u$reason[hit], "never re-enter", info = stmts)
+    expect_false(any(grepl("^MOVE", job$untranslated$construct)),
+                 info = stmts)
+    expect_identical(refusal(job), NA_character_, info = stmts)
   }
+  # A fractional MOVE truncates before NOSTEPWISE compares it with 1
+  # (stpwprc.c:53-54), so 1.5 is 1 and draws no reset note.
+  job <- .sel_job("SELECTION NOSTEPWISE MOVE=1.5; EARLY A, B;")
+  expect_equal(job$calls$fit[[3L]][["max_move"]], 1)
+  expect_false(any(grepl("^MOVE", job$untranslated$construct)))
+  # NOSTEPWISE still resets MOVE to 1, and says so.
+  job <- .sel_job("SELECTION NOSTEPWISE MOVE=3; EARLY A, B;")
+  expect_equal(job$calls$fit[[3L]][["max_move"]], 1)
+  expect_true(any(job$untranslated$construct == "MOVE=3"))
+  # Below 1 nothing is movable, so PROC HAZARD selects nothing: refused.
+  job <- .sel_job("SELECTION MOVE=0.5; EARLY A, B;")
+  u <- job$untranslated
+  expect_match(u$reason[u$construct == "SELECTION"], "MOVE=0.5:", fixed = TRUE)
+  job <- .sel_job("SELECTION MOVE=0; EARLY A, B;")
+  u <- job$untranslated
+  expect_match(u$reason[u$construct == "SELECTION"],
+               "MOVE=0: a MOVE below 1 leaves no variable", fixed = TRUE)
+  expect_identical(job$calls$fit[[3L]][[1L]], as.name("stop"))
 })
 
-test_that("the callout says a removed variable may re-enter here (#160)", {
+test_that("the callout names the move order, not MOVE, as the difference (#584)", {
   doc <- paste(TemporalHazard:::.hzr_render_qmd(
     .sel_job("SELECTION; EARLY STRONG, NOISE;")), collapse = " ")
-  expect_match(doc, "can never return to it")
-  expect_match(doc, "can re-enter variables PROC HAZARD would have kept out")
+  expect_match(doc, "a removal before any entry", fixed = TRUE)
+  expect_match(doc, "The MOVE limit itself is the same", fixed = TRUE)
+  # Before #584 it said the screen re-entered what PROC HAZARD kept out.
+  expect_no_match(doc, "would have kept out", fixed = TRUE)
 })
 
 test_that("a fractional MAXSTEPS truncates, as PROC HAZARD's int cast does (#160)", {
@@ -916,25 +938,24 @@ test_that("SELECTION options written with spaces around = keep their values (#16
 })
 
 test_that("the callout describes only what this screen's direction does (#160)", {
-  # The callout's own text: "re-enter" also appears, rightly, in the MOVE
-  # row of the untranslated callout elsewhere in the document.
+  # The callout's own text, not the whole document.
   note <- function(stmts) {
     .sel_job(stmts)$notes$fit$body
   }
   both <- note("SELECTION; EARLY STRONG, NOISE;")
   expect_match(both, "The entry statistic", fixed = TRUE)
   expect_match(both, "drop decisions", fixed = TRUE)
-  expect_match(both, "can re-enter variables PROC HAZARD would have kept out", fixed = TRUE)
-  # BACKWARD never enters, so neither the entry statistic nor re-entry applies.
+  expect_match(both, "a removal before any entry", fixed = TRUE)
+  # BACKWARD never enters, so neither the entry statistic nor move order applies.
   back <- note("SELECTION BACKWARD; EARLY STRONG, NOISE;")
   expect_no_match(back, "The entry statistic", fixed = TRUE)
-  expect_no_match(back, "re-enter", fixed = TRUE)
+  expect_no_match(back, "removal before any entry", fixed = TRUE)
   expect_match(back, "drop decisions", fixed = TRUE)
-  # NOSTEPWISE is forward only: it never removes, so neither does re-entry.
+  # NOSTEPWISE is forward only: it never removes, so move order cannot differ.
   fwd <- note("SELECTION NOSW; EARLY STRONG, NOISE;")
   expect_match(fwd, "The entry statistic", fixed = TRUE)
   expect_no_match(fwd, "drop decisions", fixed = TRUE)
-  expect_no_match(fwd, "re-enter", fixed = TRUE)
+  expect_no_match(fwd, "removal before any entry", fixed = TRUE)
   for (d in list(both, back, fwd)) expect_match(d, "approximate variances", fixed = TRUE)
 })
 
@@ -1124,8 +1145,7 @@ test_that("a SELECTION option PROC HAZARD rejects warns with its own reason (#50
   u <- .sel_job("SELECTION SLE=ABC; EARLY A, B;")$untranslated
   expect_false("SLE" %in% u$construct)
   u <- .sel_job("SELECTION MOVE=ABC; EARLY A, B;")$untranslated
-  expect_identical(setdiff(grep("^MOVE", u$construct, value = TRUE),
-                           "MOVE (PROC HAZARD default 1)"), "MOVE=ABC")
+  expect_identical(grep("^MOVE", u$construct, value = TRUE), "MOVE=ABC")
   # `SLE 0.2` screens at the default, as the value was never assigned.
   expect_equal(.sel_job("SELECTION SLE 0.2; EARLY A, B;")$calls$fit[[3L]][["slentry"]],
                0.3)

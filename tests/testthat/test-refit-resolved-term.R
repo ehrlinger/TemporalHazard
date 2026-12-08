@@ -253,24 +253,28 @@ test_that("hzr_bootstrap() replicates enter the column `age ` (#449)", {
 })
 
 test_that("an entry spelled `_X1` and its drop are one variable to max_move (#441)", {
-  skip_on_cran() # a two-way screen that oscillates
+  skip_on_cran() # two short two-way screens
   # Once a bare "_X1" can enter, the entry carries the spelling and the drop
-  # the label `` `_X1` ``. Counted under both, the variable took twice
-  # max_move moves to freeze. A noise column enters (p < slentry) and fails
-  # slstay, so it oscillates: its fifth move (the third entry) reaches
-  # max_move, the same iteration drops it (step 6), and it is frozen out
-  # (step 7; #580).
+  # the label `` `_X1` ``. The bar on the variable just dropped, and its
+  # freeze, are keyed by the drop's label and matched against the
+  # candidate's identity (#584): keyed by the spelling, neither would keep
+  # it out, and the screen would cycle to max_steps. A noise column enters
+  # (p < slentry) and fails slstay.
   withr::local_seed(2L)
   d0 <- rrt_avc()
   d <- data.frame(d0, `_X1` = stats::rnorm(nrow(d0)), check.names = FALSE)
   fit <- rrt_fit(d, "age + mal", c(0.1, 1, 0, 0))
-  sw <- suppressWarnings(hzr_stepwise(fit, data = d, scope = "_X1",
-                                      direction = "both", criterion = "wald",
-                                      slentry = 0.99, slstay = 0.2,
-                                      max_steps = 20L, trace = FALSE))
-  expect_identical(sum(sw$steps$action == "enter"), 3L)
-  expect_identical(sw$steps$action[6:7], c("drop", "frozen"))
-  expect_identical(nrow(sw$steps), 7L)
+  screen <- function(...) {
+    suppressWarnings(hzr_stepwise(fit, data = d, scope = "_X1",
+                                  direction = "both", criterion = "wald",
+                                  slentry = 0.99, slstay = 0.2,
+                                  max_steps = 20L, trace = FALSE, ...))
+  }
+  sw <- screen()
+  expect_identical(sw$steps$action, c("enter", "drop"))
+  expect_false(sw$criteria$hit_max_steps)
+  sw <- screen(max_move = 1L)
+  expect_identical(sw$steps$action, c("enter", "drop", "frozen"))
   expect_false(sw$criteria$hit_max_steps)
   expect_identical(sw$scope$frozen, "`_X1`")
 })

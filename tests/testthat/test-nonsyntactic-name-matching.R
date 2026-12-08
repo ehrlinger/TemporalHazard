@@ -153,24 +153,26 @@ test_that("a screen over a literal `age:mal` column enters that column once (#44
   }
 })
 
-test_that("a frozen literal `age:mal` column is not re-entered (#442)", {
-  skip_on_cran() # a two-way screen that oscillates
-  # A noise column enters (p < slentry) and fails slstay, so it oscillates
-  # until it reaches max_move by entering (step 5), is dropped in the same
-  # iteration (step 6), and is frozen out (step 7; #580). While it is out of
-  # the model only its FROZEN status
-  # keeps it out; without that the screen re-enters it and runs to
-  # max_steps.
+test_that("a dropped literal `age:mal` column is not re-entered (#442, #584)", {
+  skip_on_cran() # two short two-way screens
+  # A noise column enters (p < slentry) and fails slstay. Once dropped, only
+  # the bar on the variable just dropped keeps it out of the next forward
+  # step (#584), and at max_move = 1 its freeze does; both are matched by
+  # the column's identity, not the interaction's label. Without that the
+  # screen re-enters it and runs to max_steps.
   withr::local_seed(2L)
   d0 <- nsn_avc()
   d <- data.frame(d0, `age:mal` = stats::rnorm(nrow(d0)), check.names = FALSE)
   fit <- nsn_fit(d, "age + mal", c(0.1, 1, 0, 0))
   sw <- nsn_screen(fit, d, direction = "both", slentry = 0.99, slstay = 0.2,
                    max_steps = 20L)
-  expect_true("frozen" %in% sw$steps$action) # known positive: it oscillated
+  expect_identical(sw$steps$action, c("enter", "drop"))
   expect_false(sw$criteria$hit_max_steps)
-  expect_identical(nrow(sw$steps), 7L)
-  expect_identical(sum(sw$steps$action == "enter"), 3L)
+  sw <- nsn_screen(fit, d, direction = "both", slentry = 0.99, slstay = 0.2,
+                   max_steps = 20L, max_move = 1L)
+  expect_identical(sw$steps$action, c("enter", "drop", "frozen"))
+  expect_identical(sw$scope$frozen, "`age:mal`")
+  expect_false(sw$criteria$hit_max_steps)
 })
 
 test_that("a candidate that adds no column does not end the screen (#442)", {

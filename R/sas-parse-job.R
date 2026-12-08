@@ -1309,6 +1309,11 @@
         return(paste0(item, ": PROC HAZARD refuses a negative MAXSTEPS ",
                       "(stpwprc.c:76-79), so there is no run to translate"))
       }
+      if (startsWith(item, "MOVE=")) {
+        return(paste0(item, ": a MOVE below 1 leaves no variable movable ",
+                      "(swvarx.c:158-159, swvari.c:160), so PROC HAZARD ",
+                      "selects nothing and there is no screen to translate"))
+      }
       if (grepl("/(MOVE|ORDER)", item)) {
         return(paste0(item, ": a per-variable MOVE= or ORDER= has no ",
                       "hzr_stepwise() equivalent (its max_move is per run)"))
@@ -1672,15 +1677,13 @@
     sw_args$criterion <- "score"
     sw_args$slentry <- sel$slentry
     sw_args$slstay <- sel$slstay
-    # MOVE= is NOT mapped onto max_move: they count different things.
-    # PROC HAZARD counts DELETIONS only (hazrd4.c:361-377, an addition counts
-    # only under NOSTEPWISE) and keys the counter per (variable, PHASE) theta
-    # slot (setstat.c:15). hzr_stepwise() counts entries AND exits, keyed by
-    # variable NAME across phases, and a frozen variable is then pinned both
-    # in and out. Emitting SAS's MOVE = 1 therefore froze a variable that
-    # simply entered two phases, which PROC HAZARD leaves movable (#160
-    # review). Recorded rather than translated into a value that is not the
-    # same quantity.
+    # MOVE= maps onto max_move (#584): both count a variable's exits from
+    # each phase (hazrd4.c:361-362, setstat.c:15) and bar re-entry at the
+    # limit. Written for every screen, since PROC HAZARD's default of 1 is
+    # not hzr_stepwise()'s 4. Under NOSTEPWISE PROC HAZARD also counts
+    # entries, but there is no exit to count and nothing enters twice, so
+    # the value changes nothing there.
+    sw_args$max_move <- sel$max_move
     # MAXSTEPS: PROC HAZARD's default is INT_MAX (stpwprc.c:73-74), not
     # hzr_stepwise()'s 50, so the default is written out like the others.
     sw_args$max_steps <- if (is.null(sel$max_steps)) .Machine$integer.max else
@@ -2021,7 +2024,6 @@
               refuse = character(0), robust = character(0),
               untranslated = .hzr_untranslated_frame())
   saw_stepwise <- FALSE
-  move_written <- FALSE
   saw_backward <- FALSE
   saw_oneway <- FALSE
   num_opt <- function(val_txt, key, what) {
@@ -2072,7 +2074,6 @@
       },
       MOVE     = {
         out$max_move <- num_opt(val_txt, key, "MOVE") %||% out$max_move
-        move_written <- TRUE
       },
       # Printing only (H->nps / H->npq), so the fit and the screen are the
       # same with or without them: recorded, not refused.
@@ -2141,30 +2142,25 @@
   out$slstay <- clamp(out$slstay, "SLSTAY", 0, 1, sls_default,
                       paste("PROC HAZARD ignores an SLSTAY outside (0, 1)",
                             "and uses its default (stpwprc.c:36-44)"))
+  # H->mov is an int (common.h), so a fractional MOVE truncates, and it does
+  # so before NOSTEPWISE compares it with 1 (stpwprc.c:53-54).
+  move_given <- out$max_move
+  if (!is.null(out$max_move)) out$max_move <- trunc(out$max_move)
   if (is.null(out$max_move)) {
     out$max_move <- 1
   } else if (saw_oneway && out$max_move > 1) {
     out$untranslated <- rbind(out$untranslated, .hzr_untranslated_frame(
-      NA_integer_, paste0("MOVE=", format(out$max_move)),
+      NA_integer_, paste0("MOVE=", format(move_given)),
       paste("NOSTEPWISE caps every variable at one move, so PROC HAZARD",
             "resets MOVE to 1 (stpwprc.c:54-58, przconc.c:25)")))
     out$max_move <- 1
   }
-  # Recorded for EVERY screen, not only a job that wrote MOVE=: the two
-  # counters differ whatever the value, and PROC HAZARD's own default of 1
-  # does not map onto hzr_stepwise()'s 4 either.
-  out$untranslated <- rbind(out$untranslated, .hzr_untranslated_frame(
-    NA_integer_,
-    if (move_written) paste0("MOVE=", format(out$max_move)) else
-      "MOVE (PROC HAZARD default 1)",
-    paste(
-      "PROC HAZARD's MOVE limit counts a variable's deletions, separately",
-      "for each phase (hazrd4.c:361-362, setstat.c:15): at the default of 1",
-      "a variable removed from a phase can never re-enter it",
-      "(swvari.c:159-160). hzr_stepwise()'s max_move counts entries and",
-      "exits together across every phase, so the two cannot be mapped onto",
-      "each other. The screen runs with hzr_stepwise()'s own oscillation",
-      "guard, so it can re-enter variables PROC HAZARD would keep out")))
+  # Below 1 no variable is movable (mxmove 0 gates both directions,
+  # swvarx.c:158-159, swvari.c:160), so PROC HAZARD selects nothing:
+  # refused, not translated. Named as the job wrote it.
+  if (out$max_move < 1) {
+    out$refuse <- c(out$refuse, paste0("MOVE=", format(move_given)))
+  }
   out
 }
 

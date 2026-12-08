@@ -163,20 +163,22 @@ test_that("the warning says which way the sample moved (#519)", {
 })
 
 test_that("a frozen row records the rows of the model it froze in (#519)", {
-  # max_move = 0 freezes each variable on its first move, so each entry is
-  # followed by a `frozen` row, written by record_freeze(), not record_step().
-  # z's frozen row comes after the sample changed, so it must read 250, not
-  # the base model's 310.
-  d <- .s519_fixture(z_effect = 3, v_effect = 2)
-  base <- .s519_fit(d)
-  out <- .s519_screen(base, d, scope = list(constant = ~ z + v),
-                      direction = "forward", criterion = "wald",
-                      max_move = 0L)
+  # max_move = 1 freezes a variable on its first exit (#584), so the drop is
+  # followed by a `frozen` row, written by record_freeze(), not
+  # record_step(). Dropping z, the one variable with missing values, gives
+  # back the rows it took, so the frozen row must read the dropped model's
+  # 310, not the base model's 250.
+  d <- .s519_fixture(z_effect = -0.3, v_effect = 0.5)
+  base <- .s519_fit(d, ~ z + v)
+  out <- .s519_screen(base, d, direction = "backward", criterion = "wald",
+                      max_move = 1L)
   st <- out$sw$steps
-  expect_equal(st$action, c("enter", "frozen", "enter", "frozen"))
-  expect_equal(st$variable, c("v", "v", "z", "z"))
-  expect_equal(st$n_rows, c(310L, 310L, 250L, 250L))
-  expect_equal(st$n_rows[4L], sum(.hzr_fit_row_mask(out$sw)))
+  z <- which(st$variable == "z")
+  expect_equal(st$action[z], c("drop", "frozen"))
+  expect_equal(st$n_rows[z], c(310L, 310L))
+  expect_equal(st$n_rows[nrow(st)], sum(.hzr_fit_row_mask(out$sw)))
+  expect_equal(st$phase[z], c("constant", "constant"))
+  expect_true("z@constant" %in% out$sw$scope$frozen)
   # Freezing changes no row, so it adds no warning of its own.
   expect_length(out$changed, 1L)
 })
