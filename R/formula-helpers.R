@@ -950,10 +950,9 @@
   }
   found <- substr(msg, nchar(parts[1L]) + 1L,
                   nchar(msg) - nchar(parts[2L]))
-  vars <- vapply(as.list(attr(terms, "variables"))[-1L],
-                 function(v) paste(deparse(v, width.cutoff = 500L),
-                                   collapse = " "),
-                 character(1))
+  vars <- vapply(as.list(attr(terms, "variables"))[-1L], function(v) {
+    paste(deparse(v, width.cutoff = 500L), collapse = " ")
+  }, character(1))
   found %in% vars
 }
 
