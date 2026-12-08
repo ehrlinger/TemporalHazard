@@ -167,6 +167,38 @@ sas_synth_data <- function(job, n = 24L) {
              "<- with(<data>, ...)` nor `.hzr_status <- ...`.",
              call. = FALSE)
       }
+      # The keep column (#395) reads every phase variable. Before #395 the
+      # status chunk instead held a listwise guard on the phase variables
+      # outside the fitted formulas, ahead of the event count, and those
+      # took the status role in that order. The oracle assigns columns by
+      # role order, so it reads the same names in the same place: the keep
+      # column's variables, less its own locals (.keep, .na, ...) and less
+      # those in the next fit's phases. The data then stays the data the
+      # corpus test's limit pins were measured on; on other data
+      # hm.dead.n1surg fit_4 fits instead of refusing.
+      blk <- job$calls[[k]]
+      keep_stmt <- if (is.call(blk) && identical(blk[[1L]], as.name("{"))) {
+        Filter(function(st) {
+          is.call(st) && identical(st[[1L]], as.name("<-")) &&
+            identical(deparse(st[[2L]]), paste0(d, "[[\".hzr_keep\"]]"))
+        }, as.list(blk)[-1L])
+      }
+      if (length(keep_stmt)) {
+        nxt <- which(heads == "hazard" & seq_along(heads) > k)
+        modelled <- if (length(nxt)) {
+          .sas_syms(as.list(.sas_strip_assign(job$calls[[nxt[[1L]]]]))$phases)
+        }
+        for (st in keep_stmt) {
+          v <- setdiff(.sas_syms(st[[3L]]), modelled)
+          add(d, "status", v[!startsWith(v, ".")])
+        }
+        # The rest of the block is read as before; the keep column is not
+        # read twice, which would give its locals and the fit's own
+        # covariates the status role.
+        rhs <- as.call(Filter(function(st) {
+          !any(vapply(keep_stmt, identical, NA, st))
+        }, as.list(blk)))
+      }
       add(d, "status", .sas_syms(rhs))
     }
     if (identical(heads[[k]], "hazard")) {
@@ -178,20 +210,6 @@ sas_synth_data <- function(job, n = 24L) {
       add(d, "wt", .sas_syms(a$weights))
       add(d, "cov", .sas_syms(a$phases))
     }
-  }
-
-  # Since #395 the status chunk's keep column reads every phase variable,
-  # and binds locals (.keep, .na, ...) inside it. Neither is a status
-  # count: a phase covariate read there as one became a sparse 0/1 column
-  # disjoint from EVENT, so every event row had every covariate 0, and the
-  # extra counts thinned EVENT to one or two rows. A name that is a phase
-  # covariate keeps that role; a local is no column at all.
-  for (d in names(roles)) {
-    st <- roles[[d]]$status
-    # A dataset with no status names has a NULL here, which startsWith()
-    # refuses.
-    if (!length(st)) next
-    roles[[d]]$status <- st[!startsWith(st, ".") & !st %in% roles[[d]]$cov]
   }
 
   time_col <- seq_len(n) * (60 / n)
