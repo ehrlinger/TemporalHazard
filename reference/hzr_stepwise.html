@@ -133,8 +133,7 @@ column <code>_X1</code> (#449, #441), and the score reads the values of that
 column however the name was written (#438).  For multiphase
 fits, pass a named list of one-sided formulas keyed by phase, naming
 each phase once.  <code>scope</code> lists what may enter; a drop considers every
-term in the model except <code>force_in</code> and terms frozen by <code>max_move</code>
-at an earlier iteration (see the <strong>The frozen set</strong> section).  A
+term in the model except <code>force_in</code>.  A
 two-sided formula is an error,
 since its left-hand side would never be a candidate, and so is a
 non-empty <code>scope</code> under <code>direction = "backward"</code>, which does not read
@@ -207,17 +206,19 @@ Default <code>0.20</code> matches SAS <code>SLSTAY</code>.</p></dd>
 
 
 <dt id="arg-max-steps">max_steps<a class="anchor" aria-label="anchor" href="#arg-max-steps"></a></dt>
-<dd><p>Limit on the rows of <code>$steps</code>: accepted actions and the
-<code>"frozen"</code> rows <code>max_move</code> writes.  It is checked before each iteration,
-so the iteration that reaches it can write several rows and pass it.
-Emits a <code><a href="https://rdrr.io/r/base/warning.html" class="external-link">warning()</a></code> if hit.  Default <code>50</code>.</p></dd>
+<dd><p>Limit on the accepted entries and drops.  A <code>"frozen"</code>
+row is not a move and does not count, as PROC HAZARD's <code>MAXSTEPS</code>
+counts moves only.  It is checked before each iteration, so the
+iteration that reaches it can make two moves and pass it.  Emits a
+<code><a href="https://rdrr.io/r/base/warning.html" class="external-link">warning()</a></code> if hit.  Default <code>50</code>.</p></dd>
 
 
 <dt id="arg-max-move">max_move<a class="anchor" aria-label="anchor" href="#arg-max-move"></a></dt>
-<dd><p>Per-variable oscillation cap.  When a variable has
-entered + exited more than <code>max_move</code> times it is frozen for the
-remainder of the run, in the state it ends that iteration in.  Default
-<code>4</code>.  See the <strong>The frozen set</strong> section.</p></dd>
+<dd><p>How many times a variable may leave a phase.  At its
+<code>max_move</code>-th exit it is frozen out of that phase for the rest of the
+run.  Entries are not counted.  A whole number of at least 1, or <code>Inf</code>
+for no limit.  Default <code>4</code>.  This is PROC HAZARD's <code>MOVE=</code>, whose
+default is 1; see the <strong>The frozen set</strong> section.</p></dd>
 
 
 <dt id="arg-force-in">force_in<a class="anchor" aria-label="anchor" href="#arg-force-in"></a></dt>
@@ -328,7 +329,7 @@ including any that pinned nothing; <code>force_in_resolved</code> and
 <code>force_out_resolved</code> are what those names <strong>resolved to</strong>, as a
 column or term label, so a bare <code>"_X1"</code> appears there as
 <code>"`_X1`"</code>; <code>unresolved</code> is which of them resolved to nothing;
-and <code>frozen</code> is what the loop held in that the caller never named.
+and <code>frozen</code> is what the loop held out that the caller never named.
 The resolved fields carry the resolved names only: the frozen set
 is <strong>not</strong> merged into them, because <code>frozen</code> already records it
 and merging would list variables nobody asked for (#451).  Resolving
@@ -337,9 +338,8 @@ not contain is recorded here and still pins nothing, because
 <code>force_in</code> only keeps a variable that is already in.  The resolved
 fields are <strong>not</strong> aligned element for element with the as-given
 ones, which stay longer by every name that resolved to nothing.
-A variable in <code>frozen</code> is in the final model if it was in the model
-when it was frozen, and out of it otherwise; see the <strong>The frozen
-set</strong> section.
+A variable in <code>frozen</code> is out of the final model in the phase it
+was frozen in; see the <strong>The frozen set</strong> section.
 <code>unresolved</code> is a list with elements <code>force_in</code>, <code>force_out</code> and
 <code>scope</code>, each the names that could not be used and were therefore
 ignored (<code><a href="https://rdrr.io/r/base/character.html" class="external-link">character()</a></code> when none were). That is usually a name
@@ -533,11 +533,10 @@ with <code>force_in</code>.</p></dd>
 <dd><p>Two-way stepwise: on every
 iteration, whether or not a variable entered, every term in the model,
 the base model's included, is re-tested and may be dropped unless it
-is in <code>force_in</code> or was frozen by <code>max_move</code> at an earlier iteration
-(see the <strong>The frozen set</strong> section).
-<code>scope</code> limits what may enter, not what may leave.
+is in <code>force_in</code>.  <code>scope</code> limits what may enter, not what may leave.
 This is the SAS <code>SELECTION = STEPWISE</code> strategy.  <code>max_move</code> caps how
-often a single variable may oscillate before it is frozen.</p></dd>
+often a single variable may leave a phase before it is frozen out of
+it (see the <strong>The frozen set</strong> section).</p></dd>
 
 
 </dl><dl><dt><code>criterion = "score"</code> (default)</dt>
@@ -593,29 +592,28 @@ information-criterion search.</p></dd>
 
 
 
-<p>A variable that has moved (entered or left) more than <code>max_move</code> times
-is frozen: it is held in the state it is in, in the model or out of it,
-for the rest of the run, and listed in <code>$scope$frozen</code>.</p>
-<p>The freeze takes effect at the end of the iteration in which the variable
-reached the cap.  A two-way iteration (<code>direction = "both"</code>) makes a
-forward step and then a backward step, so a variable that reaches the
-cap by entering and is dropped by the same iteration's backward step is
-frozen <strong>out</strong>.  Its <code>"frozen"</code> row in <code>$steps</code> follows the <code>"drop"</code>.  A
-variable is therefore in the final model exactly when it was in the model
-when it was frozen, and <code>$scope$frozen</code> agrees with the final model.</p>
-<p>Earlier versions froze such a variable as it entered and then dropped it
-anyway, so <code>$scope$frozen</code> could name a variable the final model did not
-contain (#580).</p>
-<p>This is not PROC HAZARD's MOVE rule.  PROC HAZARD makes one move per
-step, a removal before any entry; it counts a variable's exits (and,
-under <code>NOSTEPWISE</code>, its entries too), separately for each phase; and a
-variable at its limit can neither leave nor enter.  Outside <code>NOSTEPWISE</code>
-it therefore freezes a variable only as it leaves.  <code>max_move</code> counts
-entries and exits alike, by name across phases, which is why the SAS
-translator records <code>MOVE=</code> rather than mapping it.  Adopting PROC
-HAZARD's rule would change which variables are selected, and is deferred;
-see <a href="https://github.com/ehrlinger/TemporalHazard/issues/378" class="external-link">https://github.com/ehrlinger/TemporalHazard/issues/378</a> and
-<a href="https://github.com/ehrlinger/TemporalHazard/issues/379" class="external-link">https://github.com/ehrlinger/TemporalHazard/issues/379</a>.</p>
+<p><code>max_move</code> follows PROC HAZARD's <code>MOVE=</code> rule (#584).  Two rules keep a
+variable from cycling in and out of the model:</p><ul><li><p><strong>The variable just dropped may not re-enter at the next forward
+step.</strong>  It may re-enter once another variable has moved.  A variable
+that enters and is dropped again with nothing else moving therefore
+costs two steps, not a cycle that runs until a cap stops it.</p></li>
+<li><p><strong>Exits are counted, separately for each phase.</strong>  At a variable's
+<code>max_move</code>-th exit from a phase it is frozen <strong>out</strong> of that phase for
+the rest of the run: it cannot re-enter it.  Entries are not counted,
+so a variable is never frozen in, and a variable that enters two phases
+has moved in neither.</p></li>
+</ul><p>A freeze writes a <code>"frozen"</code> row to <code>$steps</code> after the drop that caused
+it, with the phase it was frozen out of.  <code>$scope$frozen</code> lists the frozen
+variables, as <code>"var@phase"</code> for a multiphase fit.</p>
+<p>PROC HAZARD's counter and its bar on re-entry are in its source
+(<code>hazrd4.c:361-362</code>, <code>swvarx.c:158-159</code>, <code>swvari.c:159-160</code>).  One
+difference remains: PROC HAZARD makes one move per step, a removal
+before any entry, where a two-way iteration here makes a forward step
+and then a backward step.</p>
+<p>Before 1.4.1, <code>max_move</code> counted entries and exits together, by name
+across phases, and froze a variable in whatever state it was in, so an
+enter-and-drop cycle took seven steps at the default of 4 where PROC
+HAZARD takes two, and a variable could be frozen in.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

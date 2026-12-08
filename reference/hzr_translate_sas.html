@@ -178,7 +178,8 @@ different model than <code>PROC HAZARD</code> did, which the emitted document sa
 in a callout above the chunk. <code>SELECTION</code> options with no faithful
 translation are refused outright rather than mistranslated, emitting a
 <code><a href="https://rdrr.io/r/base/stop.html" class="external-link">stop()</a></code> in place of the fit: <code>FAST</code>, <code>MAXVARS</code>, <code>RESTRICT</code>, a
-per-variable <code>MOVE=</code> or <code>ORDER=</code>, and a variable held by
+per-variable <code>MOVE=</code> or <code>ORDER=</code>, a <code>MOVE</code> below 1 (which leaves no
+variable movable), and a variable held by
 <code>/I</code> in one phase but movable in another. So is <code>LCENSOR</code>
 combined with <code>ICENSOR</code>, which one <code>time_lower</code> argument cannot express
 (#155). A job with <code>ICENSOR</code> is fitted with <code>objective = "sas"</code>, the
