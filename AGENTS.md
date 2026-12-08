@@ -129,6 +129,14 @@ those worst cases (Linux 150, macOS 180, Windows 330), so a hung run fails inste
 `main`'s queue for GitHub's six-hour limit. A job that hits it is a finding, not a flake: read
 where its test time went before raising the limit.
 
+Those times are serial ones. Until #789 only the Linux jobs ran the tests in 4 worker processes
+(`TESTTHAT_PARALLEL`, #330); macOS and Windows ran one file at a time. With 4 workers, a manual
+run at `2bf715d4` (2026-12-08) took 1 h 18 m on Windows (test step 71 min, against 124 serial
+at `0d080623`) and 56 m on macOS (test step 48 min, against 91), with identical pass counts.
+That is one pair per OS. The standard `macos-latest` runner has 3 vCPUs, so 4 workers
+oversubscribe it; it still paid, but a macOS run that shows memory pressure or erratic timing
+should be read with that in mind. The timeouts above were left as they were.
+
 They are not taken out of the matrix. Removing them would need the two contexts deleted from
 the ruleset at the moment of the merge, or every open PR blocks. And the gating is per step, not
 per job, because a matrix job skipped by a job-level `if:` reports under its unexpanded name, so
