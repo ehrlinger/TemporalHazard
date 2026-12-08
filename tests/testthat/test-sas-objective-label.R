@@ -761,6 +761,52 @@ test_that("a polish that found no maximum names a SAS objective (#563)", {
   expect_match(lik, "The log-likelihood kept rising", fixed = TRUE)
 })
 
+test_that("a SAS polish with every interval row at weight 0 says log-likelihood (#563)", {
+  skip_on_cran()
+  # Weight-0 rows do not enter the fit, so with no positive-weight interval
+  # row the SAS objective is the log-likelihood, and the code-5 warning must
+  # say so. Pins the row filtering at that call site (#781 follow-up).
+  d <- sas_label_data()
+  w <- ifelse(d$st == 2, 0, 1)
+  expect_gt(sum(d$st == 2 & w == 0), 0L)
+  expect_identical(sum(d$st == 2 & w > 0), 0L)
+  real <- .hzr_optim_multiphase
+  local_mocked_bindings(.hzr_optim_multiphase = function(...) {
+    r <- real(...)
+    r$polish_code <- 5L
+    r$rel_gradient <- 1e-2
+    r$convergence <- 0L
+    r
+  })
+  said <- function(weights) {
+    msgs <- character(0)
+    withCallingHandlers(
+      hazard(
+        time = d$tt, status = d$st, time_lower = d$lo, time_upper = d$tt,
+        weights = weights, dist = "multiphase", objective = "sas",
+        fit = TRUE, data = d,
+        phases = list(early = hzr_phase("cdf", t_half = 0.8, nu = 0.4,
+                                        m = -0.6),
+                      constant = hzr_phase("constant")),
+        control = list(n_starts = 1)),
+      warning = function(w) {
+        msgs <<- c(msgs, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      })
+    grep("kept rising", msgs, fixed = TRUE, value = TRUE)
+  }
+  zw <- said(w)
+  expect_length(zw, 1L)
+  expect_match(zw, "The log-likelihood kept rising", fixed = TRUE)
+  expect_false(grepl("SAS objective", zw, fixed = TRUE))
+  # One interval row back at weight 1 makes it a SAS objective again.
+  w1 <- w
+  w1[which(d$st == 2)[1L]] <- 1
+  one <- said(w1)
+  expect_length(one, 1L)
+  expect_match(one, "The SAS objective kept rising", fixed = TRUE)
+})
+
 test_that("predicting from a fit stuck off its objective names a SAS objective (#563)", {
   skip_on_cran()
   # A fit that ended where its objective is undefined: converged FALSE, no
