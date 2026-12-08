@@ -188,6 +188,9 @@ sas_synth_data <- function(job, n = 24L) {
   # covariate keeps that role; a local is no column at all.
   for (d in names(roles)) {
     st <- roles[[d]]$status
+    # A dataset with no status names has a NULL here, which startsWith()
+    # refuses.
+    if (!length(st)) next
     roles[[d]]$status <- st[!startsWith(st, ".") & !st %in% roles[[d]]$cov]
   }
 
