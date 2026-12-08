@@ -415,6 +415,27 @@ family.
   and its own identification can be checked. It does not trigger the
   restart when the cause is that the numDeriv package is not installed.
 
+- `fit$fit$limit_ridge`: the check for the ridge where `nu` goes to 0
+  while `m` grows without bound in a `"cdf"` or `"hazard"` phase. Along
+  it the phase tends to a power law in t that stops at 1, and only the
+  product `m * nu` is identified. For each such phase with `nu` and `m`
+  free and both above 0, the objective is evaluated twice: with `m`
+  multiplied by 10 and `m * nu` held (along the ridge), and with `nu`
+  doubled (across it). `NA` when the check did not run (an unfitted
+  object, a non-multiphase model, or no usable optimum); `NULL` when it
+  ran and found nothing; or a list with one record per phase on the
+  ridge (`phase`, `outcome`, `change`, `m`, `nu`). `outcome` is `"flat"`
+  when the move along changes the objective by less than about 0.23
+  while the move across costs more, `"gain"` when the move along raises
+  it by more (the fit is not a maximum along the ridge), and
+  `"unchecked"` when the moved point could not be evaluated. Changes are
+  divided by the mean positive weight, so rescaling the weights does not
+  change the verdict. It only reports: no fit is restarted or changed on
+  it, and [`print()`](https://rdrr.io/r/base/print.html) and
+  [`summary()`](https://rdrr.io/r/base/summary.html) add a `Ridge:` line
+  for each record. The z-tests for that phase's `m` and `nu` do not
+  apply to a flat record.
+
 ## Details
 
 Control parameters:
@@ -488,12 +509,14 @@ Control parameters:
   skipped: a limit found by the boundary checks then refuses at once,
   and a flat direction, an unusable Hessian or a flat span returns the
   original fit. None of these checks sees the ridge where `nu` goes to 0
-  while `m` grows without bound: such a fit passes them, and on a fit
-  with a cdf or hazard phase whose `nu` and `m` are both free
-  [`print()`](https://rdrr.io/r/base/print.html) says that ridge was not
-  checked. A large `m` with a `nu` near 0 is that ridge, whatever its
-  z-test says; fix one of them (`fixed = "nu"` or `fixed = "m"`) and
-  compare the fits.
+  while `m` grows without bound: such a fit passes them. A separate
+  check reports it and changes nothing (`fit$fit$limit_ridge`, below),
+  and [`print()`](https://rdrr.io/r/base/print.html) adds a `Ridge:`
+  line for it. A large `m` with a `nu` near 0 is that ridge, whatever
+  its z-test says; fix one of them (`fixed = "nu"` or `fixed = "m"`) and
+  compare the fits. Where that check could not run,
+  [`print()`](https://rdrr.io/r/base/print.html) says the ridge was not
+  checked.
 
 - `phase_share_tol`: Threshold for the multiphase identifiability
   warning (default 1e-8). A phase is reported as having left the model
@@ -903,10 +926,10 @@ summary(fit2)
 #> Coefficients:
 #>          estimate   std_error     z_stat      p_value
 #> mu    0.121938323 0.062299561  1.9572902 5.031335e-02
-#> nu    1.143693956 0.084297244 13.5673944 6.250475e-42
+#> nu    1.143693955 0.084297244 13.5673944 6.250475e-42
 #> beta1 0.001710112 0.008807807  0.1941586 8.460517e-01
 #> beta2 0.156102262 0.090593058  1.7231151 8.486772e-02
-#> beta3 0.017258366 0.362941256  0.0475514 9.620738e-01
+#> beta3 0.017258365 0.362941256  0.0475514 9.620738e-01
 
 # \donttest{
 # -- Parametric survival with Kaplan-Meier overlay -----------------
@@ -969,6 +992,7 @@ summary(fit_mp)
 #>   gradient:     relative 3.75e-10 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -321.926 
 #>   Limit check: none found
+#> 
 #> 
 #>   Not done in this run: none
 #>   evaluations: fn=26, gr=7

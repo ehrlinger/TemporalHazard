@@ -475,6 +475,27 @@ then counts as better only when its objective is higher by more than a
 relative 1e-6 and its own identification can be checked. It does not
 trigger the restart when the cause is that the numDeriv package is not
 installed.</p></li>
+<li><p><code>fit$fit$limit_ridge</code>: the check for the ridge where <code>nu</code>
+goes to 0 while <code>m</code> grows without bound in a <code>"cdf"</code> or
+<code>"hazard"</code> phase. Along it the phase tends to a power law in t
+that stops at 1, and only the product <code>m * nu</code> is identified.
+For each such phase with <code>nu</code> and <code>m</code> free and both above 0,
+the objective is evaluated twice: with <code>m</code> multiplied by 10 and
+<code>m * nu</code> held (along the ridge), and with <code>nu</code> doubled (across
+it). <code>NA</code> when the check did not run (an unfitted object, a
+non-multiphase model, or no usable optimum); <code>NULL</code> when it ran and
+found nothing; or a list with one record per phase on the ridge
+(<code>phase</code>, <code>outcome</code>, <code>change</code>, <code>m</code>, <code>nu</code>).
+<code>outcome</code> is <code>"flat"</code> when the move along changes the
+objective by less than about 0.23 while the move across costs more,
+<code>"gain"</code> when the move along raises it by more (the fit is not a
+maximum along the ridge), and <code>"unchecked"</code> when the moved point
+could not be evaluated. Changes are divided by the mean positive
+weight, so rescaling the weights does not change the verdict. It only
+reports: no fit is restarted or changed on it, and <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code>
+and <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> add a <code>Ridge:</code> line for each record. The
+z-tests for that phase's <code>m</code> and <code>nu</code> do not apply to a
+flat record.</p></li>
 </ul></div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -542,11 +563,12 @@ With <code>FALSE</code> the grid is skipped: a limit found by the boundary check
 refuses at once, and a flat direction, an unusable Hessian or a flat
 span returns the original fit.
 None of these checks sees the ridge where <code>nu</code> goes to 0 while <code>m</code>
-grows without bound: such a fit passes them, and on a fit with a cdf
-or hazard phase whose <code>nu</code> and <code>m</code> are both free <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> says that
-ridge was not checked. A large <code>m</code> with a <code>nu</code> near 0 is that ridge,
-whatever its z-test says; fix one of them (<code>fixed = "nu"</code> or
-<code>fixed = "m"</code>) and compare the fits.</p></li>
+grows without bound: such a fit passes them. A separate check reports
+it and changes nothing (<code>fit$fit$limit_ridge</code>, below), and <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code>
+adds a <code>Ridge:</code> line for it. A large <code>m</code> with a <code>nu</code> near 0 is that
+ridge, whatever its z-test says; fix one of them (<code>fixed = "nu"</code> or
+<code>fixed = "m"</code>) and compare the fits. Where that check could not run,
+<code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> says the ridge was not checked.</p></li>
 <li><p><code>phase_share_tol</code>: Threshold for the multiphase identifiability warning
 (default 1e-8). A phase is reported as having left the model when it
 supplies less than this share of the cumulative hazard at every observed
@@ -903,10 +925,10 @@ decomposed hazard plots,
 <span class="r-out co"><span class="r-pr">#&gt;</span> Coefficients:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>          estimate   std_error     z_stat      p_value</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> mu    0.121938323 0.062299561  1.9572902 5.031335e-02</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> nu    1.143693956 0.084297244 13.5673944 6.250475e-42</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> nu    1.143693955 0.084297244 13.5673944 6.250475e-42</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> beta1 0.001710112 0.008807807  0.1941586 8.460517e-01</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> beta2 0.156102262 0.090593058  1.7231151 8.486772e-02</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> beta3 0.017258366 0.362941256  0.0475514 9.620738e-01</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> beta3 0.017258365 0.362941256  0.0475514 9.620738e-01</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># \donttest{</span></span></span>
 <span class="r-in"><span><span class="co"># -- Parametric survival with Kaplan-Meier overlay -----------------</span></span></span>
@@ -969,6 +991,7 @@ decomposed hazard plots,
 <span class="r-out co"><span class="r-pr">#&gt;</span>   gradient:     relative 3.75e-10 (SAS/C requires &lt;= 6.06e-06; met, nlm code 1)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   log-lik:      -321.926 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Limit check: none found</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Not done in this run: none</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   evaluations: fn=26, gr=7</span>
