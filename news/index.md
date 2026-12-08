@@ -2,6 +2,8 @@
 
 ## TemporalHazard 1.4.0
 
+CRAN release: 2026-12-07
+
 This release follows 1.3.0 on CRAN. It also carries 1.3.1 and 1.3.2,
 which were tagged on GitHub and not submitted; their sections below open
 with the changes that make some fits that ran under 1.3.0 give a

@@ -59,7 +59,7 @@
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.4.0" id="temporalhazard-140">TemporalHazard 1.4.0<a class="anchor" aria-label="anchor" href="#temporalhazard-140"></a></h2>
+<h2 class="pkg-version" data-toc-text="1.4.0" id="temporalhazard-140">TemporalHazard 1.4.0<a class="anchor" aria-label="anchor" href="#temporalhazard-140"></a></h2><p class="text-muted">CRAN release: 2026-12-07</p>
 <p>This release follows 1.3.0 on CRAN. It also carries 1.3.1 and 1.3.2, which were tagged on GitHub and not submitted; their sections below open with the changes that make some fits that ran under 1.3.0 give a different result or stop. The changes new in 1.4.0 are listed first.</p>
 <ul><li><p><code><a href="../reference/hazard.html">?hazard</a></code> no longer says that <code>weights</code> implements the SAS <code>WEIGHT</code> statement. <code>weights</code> is a case weight and multiplies every row, censored rows included; <code>WEIGHT</code> multiplies event and interval-censored rows only, so a right-censored row counts 1 whatever its <code>WEIGHT</code>. The SAS equivalent is <code>weights = ifelse(status == 0, 1, WT)</code>, times the event count where <code>EVENT</code> counts events, which is what <code><a href="../reference/hzr_translate_sas.html">hzr_translate_sas()</a></code> already writes. Passing the <code>WEIGHT</code> variable straight through fits a different model. The fractional-weight SAS parity test now uses the SAS form too (<a href="https://github.com/ehrlinger/TemporalHazard/issues/755" class="external-link">#755</a>).</p></li>
 <li>
