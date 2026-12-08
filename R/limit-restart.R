@@ -181,6 +181,24 @@
   "an unchecked span (moving t_half across the data's range could not be ",
   "computed, so whether it is identified is not known)")
 
+#' The evaluation inputs for a limit check, built once
+#'
+#' `prep` may be the inputs, NULL (build them), or a function that returns
+#' them: `.hzr_limit_fit()` passes one that builds on first use and keeps the
+#' result, so the span and ridge checks on the same fit share one build
+#' (#779 review).
+#' @param object A fitted `hazard` object.
+#' @param prep See above.
+#' @return `.hzr_evaluate_prepare(object)`, or NULL if it fails.
+#' @keywords internal
+#' @noRd
+.hzr_limit_prep <- function(object, prep = NULL) {
+  if (is.function(prep)) prep <- prep()
+  if (!is.null(prep)) return(prep)
+  tryCatch(suppressWarnings(.hzr_evaluate_prepare(object)),
+           error = function(e) NULL)
+}
+
 #' Does moving a G1 phase's t_half across the data's span cost nothing?
 #'
 #' The m < 0 joint limit (#734): nu and t_half run to infinity together at a
@@ -229,10 +247,7 @@
       !keys[[1L]] %in% fixed
   }, names(phases))
   if (!length(cand)) return(NULL)
-  if (is.null(prep)) {
-    prep <- tryCatch(suppressWarnings(.hzr_evaluate_prepare(object)),
-                     error = function(e) NULL)
-  }
+  prep <- .hzr_limit_prep(object, prep)
   if (is.null(prep)) return(NULL)
   # Weight-0 rows do not enter the likelihood, so they do not widen the
   # observed range, as in .hzr_limit_event_times().
@@ -624,8 +639,12 @@
            "optimum (unusable Hessian, flat span) did not run")
   } else if (is.null(limit) && isTRUE(ridge)) {
     "none found (not checked: nu -> 0 with m -> Inf; see ?hazard)"
-  } else if (is.null(limit) && is.list(ridge) && length(ridge)) {
+  } else if (is.null(limit) && is.list(ridge) &&
+               any(vapply(ridge, `[[`, "", "outcome") %in% c("flat", "gain"))) {
     "none that restarts (the ridge below is reported only)"
+  } else if (is.null(limit) && is.list(ridge) && length(ridge)) {
+    # Every record unchecked: the ridge was looked for and not measured.
+    "none found (not checked: nu -> 0 with m -> Inf; see below)"
   } else if (is.null(limit)) {
     "none found"
   } else if (!is.list(limit)) {
@@ -721,10 +740,7 @@
       !any(keys %in% fixed) && th[[keys[[1L]]]] > 0 && th[[keys[[2L]]]] > 0
   }, names(phases))
   if (!length(cand)) return(NULL)
-  if (is.null(prep)) {
-    prep <- tryCatch(suppressWarnings(.hzr_evaluate_prepare(object)),
-                     error = function(e) NULL)
-  }
+  prep <- .hzr_limit_prep(object, prep)
   if (is.null(prep)) return(NA)
   # The objective is a weighted sum, so its changes are read per unit of
   # weight: rescaled weights then give the same verdict.
@@ -901,8 +917,8 @@
   emit <- function(r) for (w in r$warnings) warning(w)
   # Every returned fit carries the ridge check's result (#779), which
   # reports and never refits.
-  ridged <- function(out) {
-    out$fit["limit_ridge"] <- list(.hzr_limit_ridge(out))
+  ridged <- function(out, prep = NULL) {
+    out$fit["limit_ridge"] <- list(.hzr_limit_ridge(out, prep))
     out
   }
   if (inherits(first$value, "condition")) {
@@ -918,10 +934,18 @@
   trigger <- .hzr_limit_trigger(first$value)
   # The m < 0 joint limit reads clean to every check above, so the
   # likelihood is asked directly, on a fit nothing else flagged (#734).
-  if (is.null(trigger)) trigger <- .hzr_limit_span(first$value)
+  # Built at most once for the first fit, and only if a check needs it.
+  first_prep <- new.env(parent = emptyenv())
+  prep_first <- function() {
+    if (is.null(first_prep$value)) {
+      first_prep$value <- .hzr_limit_prep(first$value)
+    }
+    first_prep$value
+  }
+  if (is.null(trigger)) trigger <- .hzr_limit_span(first$value, prep_first)
   if (is.null(trigger)) {
     emit(first)
-    return(ridged(first$value))
+    return(ridged(first$value, prep_first))
   }
   # A weak-only trigger (a flat direction, or an unusable Hessian (#734), and
   # nothing else) is an ordinary ridge, not a drift: it tries the grid, and
@@ -935,7 +959,7 @@
     out$fit$limit <- list(trigger = trigger, grid = NULL,
                           winner = NA_integer_, outcome = "skipped")
     emit(first)
-    return(ridged(out))
+    return(ridged(out, prep_first))
   }
   # On a refusal the drifted fit's own warnings (weak, boundary) are raised
   # first: they describe the drift the refusal names.
@@ -1033,7 +1057,7 @@
                         weak = fit0$fit$weak, boundary = fit0$fit$boundary),
         grid = rows, winner = NA_integer_, outcome = "kept")
       emit(first)
-      return(ridged(out))
+      return(ridged(out, prep_first))
     }
   } else if (is.na(win) || best_any - rows$objective[[win]] > tol) {
     emit(first)

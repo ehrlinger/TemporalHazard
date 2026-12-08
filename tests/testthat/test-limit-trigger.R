@@ -471,4 +471,8 @@ test_that("the ridge line has a sentence for each outcome (#779)", {
   expect_identical(
     .hzr_limit_line(NULL, ridge = rec("flat", 0.15)),
     "  Limit check: none that restarts (the ridge below is reported only)")
+  # Only unchecked records: nothing was measured, so it says not checked.
+  expect_identical(
+    .hzr_limit_line(NULL, ridge = rec("unchecked", NA_real_)),
+    "  Limit check: none found (not checked: nu -> 0 with m -> Inf; see below)")
 })

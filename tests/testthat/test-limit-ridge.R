@@ -4,7 +4,7 @@ skip_on_cran()
 
 # The #779 data.
 ridge_data <- function() {
-  set.seed(11)
+  withr::local_seed(11)
   n <- 400
   early <- rexp(n, 1.5)
   late <- rexp(n, 0.08)
@@ -52,7 +52,7 @@ test_that("the #779 fit is on the ridge, reported and not refitted", {
 })
 
 test_that("a fit to data drawn with m = 1, nu = 0.5 is examined and clean", {
-  set.seed(5)
+  withr::local_seed(5)
   n <- 600
   grid <- seq(1e-4, 30, length.out = 30000)
   h <- 1.2 * hzr_decompos(grid, 1, 0.5, 1)$G + 0.05 * grid
@@ -131,7 +131,7 @@ test_that("rescaled weights give the same verdict (#779 review)", {
   expect_lt(abs(r[[1L]]$change), .hzr_limit_span_tau)
   # An interior fit stays clean at weights summing to 1: unscaled, its move
   # along cost 0.17, under the threshold, and read as a ridge.
-  set.seed(5)
+  withr::local_seed(5)
   m <- 600
   grid <- seq(1e-4, 30, length.out = 30000)
   h <- 1.2 * hzr_decompos(grid, 1, 0.5, 1)$G + 0.05 * grid
@@ -148,7 +148,7 @@ test_that("rescaled weights give the same verdict (#779 review)", {
 })
 
 test_that("a phase the data do not see is not reported on the ridge", {
-  set.seed(5)
+  withr::local_seed(5)
   n <- 600
   grid <- seq(1e-4, 30, length.out = 30000)
   h <- 1.2 * hzr_decompos(grid, 1, 0.5, 1)$G + 0.05 * grid
