@@ -160,10 +160,11 @@ test_that("summary()'s new fields come last (#544)", {
   skip_on_cran()
   s <- summary(sas_label_fit(sas_label_data(), "sas"))
   n <- length(names(s))
-  # The #778 flags were added after them, last again.
-  expect_identical(names(s)[seq(n - 3L, n)],
+  # The #778 flags and the #779 ridge check were added after them, last
+  # again.
+  expect_identical(names(s)[seq(n - 4L, n)],
                    c("objective", "objective_value", "conserve_constrained",
-                     "conserve_constrained_left"))
+                     "conserve_constrained_left", "limit_ridge"))
 })
 
 test_that("the formula interface's interval rows are seen too (#544)", {

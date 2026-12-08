@@ -603,11 +603,13 @@
 #' objective, so the line says those did not run (#780). And no check sees
 #' the ridge where `nu` goes to 0 while `m` grows without bound (#779), so on
 #' a fit that has a cdf or hazard phase with `nu` and `m` both free the line
-#' names it rather than read as clean.
+#' names it rather than read as clean. Since #779 a fit the ridge check
+#' examined passes its result instead, and reads "none found"; a ridge it
+#' found prints on its own line (`.hzr_limit_ridge_line()`).
 #' @param limit `fit$fit$limit`.
 #' @param converged,objective `fit$fit$converged` and `fit$fit$objective`.
-#' @param ridge Can the fit run along that ridge
-#'   (`.hzr_limit_ridge_possible()`)?
+#' @param ridge `.hzr_limit_ridge_arg()`: TRUE when the fit can run along
+#'   that ridge and the check did not look; anything else reads as checked.
 #' @keywords internal
 #' @noRd
 .hzr_limit_line <- function(limit, converged = TRUE, objective = 0,
@@ -622,6 +624,8 @@
            "optimum (unusable Hessian, flat span) did not run")
   } else if (is.null(limit) && isTRUE(ridge)) {
     "none found (not checked: nu -> 0 with m -> Inf; see ?hazard)"
+  } else if (is.null(limit) && is.list(ridge) && length(ridge)) {
+    "none that restarts (the ridge below is reported only)"
   } else if (is.null(limit)) {
     "none found"
   } else if (!is.list(limit)) {
@@ -654,6 +658,163 @@
     isTRUE(ph$type %in% c("cdf", "hazard")) &&
       !any(c("nu", "m", "shapes") %in% ph$fixed)
   }, logical(1)))
+}
+
+# How far the ridge check moves along the nu -> 0, m -> Inf ridge (#779): m
+# is multiplied by it and nu divided by it, so m * nu is held.
+.hzr_limit_ridge_factor <- 10
+
+#' Does a fit sit on the nu -> 0, m -> Inf ridge?
+#'
+#' Report-only (#779). With m * nu = c held, a G1 phase tends, as m grows,
+#' to G(t) = min(1, (t / t_half)^(1 / c) / 2): a power law in t that stops
+#' at 1. On that ridge only c is identified, not m and nu apart, and a fit
+#' there can stop at any large m and report a z-test for it (#779 measured
+#' m = 337.5, p = 0.015). No other check sees it: m is on the natural scale,
+#' so the weak reading does not name it, and nothing is at a boundary.
+#'
+#' This asks the objective directly, like `.hzr_limit_span()`, with two
+#' evaluations per cdf or hazard phase whose `nu` and `m` are both free and
+#' above 0, everything else as fitted:
+#'
+#' - along the ridge: m times `.hzr_limit_ridge_factor`, nu divided by it;
+#' - across it: nu doubled with m held, so c doubles.
+#'
+#' The phase is on the ridge when the move along it changes the objective by
+#' less than `.hzr_limit_span_tau` while the move across it costs more: the
+#' second condition keeps a phase the data barely see, or an m so small that
+#' the move is not along the ridge at all, from reading as on it (#779
+#' review). A move along it that raises the objective by more than tau is a
+#' fit that is not a maximum along the ridge. A move to where the objective
+#' is -Inf is a loss; one that cannot be evaluated at all leaves the phase
+#' "unchecked". Both changes are divided by the mean positive weight, so
+#' rescaling the weights does not change the verdict (#779 review). Nothing
+#' is refitted and no estimate changes. Conserved fits are evaluated at
+#' the conserved scale as fitted, not re-solved, as in the span check.
+#'
+#' On the #779 fits the move along changed the log-likelihood by +0.04 and
+#' +0.15; on a fit to data drawn with m = 1, nu = 0.5, by -104.
+#'
+#' @param object A fitted multiphase `hazard` object.
+#' @param prep `.hzr_evaluate_prepare(object)`, or NULL to build it.
+#' @return `NA` when not examined (no usable optimum, or the objective could
+#'   not be evaluated at the fit); `NULL` when examined and nothing found; or
+#'   a list of `list(phase, outcome, change, m, nu)`, where `outcome` is
+#'   `"flat"`, `"gain"` or `"unchecked"` and `change` is the scaled change
+#'   along the ridge.
+#' @keywords internal
+#' @noRd
+.hzr_limit_ridge <- function(object, prep = NULL) {
+  if (!.hzr_limit_usable(object)) return(NA)
+  th <- object$fit$theta
+  nm <- names(th)
+  phases <- object$spec$phases
+  if (is.null(nm) || !length(phases)) return(NA)
+  fixed <- if (length(object$fit$fixed_mask) == length(th)) {
+    nm[as.logical(object$fit$fixed_mask)]
+  } else {
+    character(0)
+  }
+  cand <- Filter(function(ph) {
+    keys <- paste0(ph, c(".nu", ".m"))
+    phases[[ph]]$type %in% c("cdf", "hazard") && all(keys %in% nm) &&
+      !any(keys %in% fixed) && th[[keys[[1L]]]] > 0 && th[[keys[[2L]]]] > 0
+  }, names(phases))
+  if (!length(cand)) return(NULL)
+  if (is.null(prep)) {
+    prep <- tryCatch(suppressWarnings(.hzr_evaluate_prepare(object)),
+                     error = function(e) NULL)
+  }
+  if (is.null(prep)) return(NA)
+  # The objective is a weighted sum, so its changes are read per unit of
+  # weight: rescaled weights then give the same verdict.
+  w <- prep$weights
+  w <- if (length(w) == length(prep$time)) w[!is.na(w) & w > 0] else 1
+  scale <- if (length(w)) mean(w) else 1
+  # NA when the objective cannot be evaluated; -Inf, an infeasible point,
+  # is kept, because it is a loss and not a failure to measure.
+  ll <- function(theta) {
+    v <- tryCatch(suppressWarnings(.hzr_logl_multiphase(
+      unname(theta), prep$time, prep$status, time_lower = prep$time_lower,
+      time_upper = prep$time_upper, x = prep$x, weights = prep$weights,
+      phases = prep$phases, covariate_counts = prep$covariate_counts,
+      x_list = prep$x_list,
+      objective = object$spec$objective %||% "likelihood")),
+      error = function(e) NA_real_)
+    if (length(v) == 1L && !is.nan(v) && !is.na(v) && v < Inf) v else NA_real_
+  }
+  ll0 <- ll(th)
+  if (!is.finite(ll0)) return(NA)
+  tau <- .hzr_limit_span_tau
+  hits <- list()
+  for (ph in cand) {
+    k_nu <- paste0(ph, ".nu")
+    k_m <- paste0(ph, ".m")
+    along <- th
+    along[[k_m]] <- th[[k_m]] * .hzr_limit_ridge_factor
+    along[[k_nu]] <- th[[k_nu]] / .hzr_limit_ridge_factor
+    d <- (ll(along) - ll0) / scale
+    outcome <- if (is.na(d)) {
+      "unchecked"
+    } else if (d > tau) {
+      "gain"
+    } else if (d > -tau) {
+      across <- th
+      across[[k_nu]] <- 2 * th[[k_nu]]
+      d_across <- (ll(across) - ll0) / scale
+      # Only a cost across the ridge shows the move along it was a move
+      # along a ridge the data see. Unevaluable across: say nothing.
+      if (isTRUE(d_across < -tau)) "flat"
+    }
+    if (!is.null(outcome)) {
+      hits[[length(hits) + 1L]] <- list(phase = ph, outcome = outcome,
+                                        change = d, m = th[[k_m]],
+                                        nu = th[[k_nu]])
+    }
+  }
+  if (!length(hits)) NULL else hits
+}
+
+#' The ridge argument print() and summary() pass to `.hzr_limit_line()`
+#'
+#' The check's result when it ran; otherwise whether a phase could run along
+#' the ridge, so a fit saved before #779's check, or one it could not
+#' examine, still says the ridge was not checked.
+#' @param fit `object$fit`, or the summary's fields as a list.
+#' @param phases Named list of `hzr_phase` objects.
+#' @keywords internal
+#' @noRd
+.hzr_limit_ridge_arg <- function(fit, phases) {
+  r <- if ("limit_ridge" %in% names(fit)) fit$limit_ridge else NA
+  if (.hzr_is_na_scalar(r)) .hzr_limit_ridge_possible(phases) else r
+}
+
+#' The print line for a ridge the check found, or NULL
+#' @param ridge `fit$fit$limit_ridge`.
+#' @param objective_name The objective's name (#563).
+#' @return Character lines, or NULL.
+#' @keywords internal
+#' @noRd
+.hzr_limit_ridge_line <- function(ridge, objective_name = "log-likelihood") {
+  if (!is.list(ridge) || !length(ridge)) return(NULL)
+  vapply(ridge, function(r) {
+    at <- paste0("(m = ", signif(r$m, 4), ", nu = ", signif(r$nu, 3), "): ")
+    move <- paste0("m x", .hzr_limit_ridge_factor, " with m * nu held")
+    switch(
+      r$outcome,
+      flat = paste0("  Ridge: ", r$phase, " is on nu -> 0 with m -> Inf ", at,
+                    move, " moves the ", objective_name, " by ",
+                    signif(r$change, 2), ", so only m * nu = ",
+                    signif(r$m * r$nu, 4), " is identified; the z-tests ",
+                    "for m and nu do not apply"),
+      gain = paste0("  Ridge: ", r$phase, " heads along nu -> 0 with ",
+                    "m -> Inf ", at, move, " raises the ", objective_name,
+                    " by ", signif(r$change, 2), ", so the fit is not a ",
+                    "maximum along it"),
+      paste0("  Ridge: ", r$phase, " not checked for nu -> 0 with m -> Inf ",
+             at, "the ", objective_name, " could not be evaluated after ",
+             "a move along it"))
+  }, character(1))
 }
 
 #' The refusal condition
@@ -738,6 +899,12 @@
   on.exit(.hzr_limit_state$cache <- old_cache, add = TRUE)
   first <- .hzr_limit_capture(cl, env, inputs)
   emit <- function(r) for (w in r$warnings) warning(w)
+  # Every returned fit carries the ridge check's result (#779), which
+  # reports and never refits.
+  ridged <- function(out) {
+    out$fit["limit_ridge"] <- list(.hzr_limit_ridge(out))
+    out
+  }
   if (inherits(first$value, "condition")) {
     emit(first)
     stop(first$value)
@@ -754,7 +921,7 @@
   if (is.null(trigger)) trigger <- .hzr_limit_span(first$value)
   if (is.null(trigger)) {
     emit(first)
-    return(first$value)
+    return(ridged(first$value))
   }
   # A weak-only trigger (a flat direction, or an unusable Hessian (#734), and
   # nothing else) is an ordinary ridge, not a drift: it tries the grid, and
@@ -768,7 +935,7 @@
     out$fit$limit <- list(trigger = trigger, grid = NULL,
                           winner = NA_integer_, outcome = "skipped")
     emit(first)
-    return(out)
+    return(ridged(out))
   }
   # On a refusal the drifted fit's own warnings (weak, boundary) are raised
   # first: they describe the drift the refusal names.
@@ -866,7 +1033,7 @@
                         weak = fit0$fit$weak, boundary = fit0$fit$boundary),
         grid = rows, winner = NA_integer_, outcome = "kept")
       emit(first)
-      return(out)
+      return(ridged(out))
     }
   } else if (is.na(win) || best_any - rows$objective[[win]] > tol) {
     emit(first)
@@ -903,5 +1070,5 @@
       length(runs), " starts; returned start ", win, " (objective ",
       format(out$fit$objective, digits = 8), "). See fit$fit$limit."),
       call = NULL)))
-  out
+  ridged(out)
 }

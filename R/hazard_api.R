@@ -631,11 +631,12 @@ NULL
 #'   refuses at once, and a flat direction, an unusable Hessian or a flat
 #'   span returns the original fit.
 #'   None of these checks sees the ridge where `nu` goes to 0 while `m`
-#'   grows without bound: such a fit passes them, and on a fit with a cdf
-#'   or hazard phase whose `nu` and `m` are both free `print()` says that
-#'   ridge was not checked. A large `m` with a `nu` near 0 is that ridge,
-#'   whatever its z-test says; fix one of them (`fixed = "nu"` or
-#'   `fixed = "m"`) and compare the fits.
+#'   grows without bound: such a fit passes them. A separate check reports
+#'   it and changes nothing (`fit$fit$limit_ridge`, below), and `print()`
+#'   adds a `Ridge:` line for it. A large `m` with a `nu` near 0 is that
+#'   ridge, whatever its z-test says; fix one of them (`fixed = "nu"` or
+#'   `fixed = "m"`) and compare the fits. Where that check could not run,
+#'   `print()` says the ridge was not checked.
 #' - `phase_share_tol`: Threshold for the multiphase identifiability warning
 #'   (default 1e-8). A phase is reported as having left the model when it
 #'   supplies less than this share of the cumulative hazard at every observed
@@ -1044,6 +1045,26 @@ NULL
 #'   relative 1e-6 and its own identification can be checked. It does not
 #'   trigger the restart when the cause is that the numDeriv package is not
 #'   installed.
+#' - \code{fit$fit$limit_ridge}: the check for the ridge where \code{nu}
+#'   goes to 0 while \code{m} grows without bound in a \code{"cdf"} or
+#'   \code{"hazard"} phase. Along it the phase tends to a power law in t
+#'   that stops at 1, and only the product \code{m * nu} is identified.
+#'   For each such phase with \code{nu} and \code{m} free and both above 0,
+#'   the objective is evaluated twice: with \code{m} multiplied by 10 and
+#'   \code{m * nu} held (along the ridge), and with \code{nu} doubled (across
+#'   it). \code{NA} when the check did not run (an unfitted object, a
+#'   non-multiphase model, or no usable optimum); \code{NULL} when it ran and
+#'   found nothing; or a list with one record per phase on the ridge
+#'   (\code{phase}, \code{outcome}, \code{change}, \code{m}, \code{nu}).
+#'   \code{outcome} is \code{"flat"} when the move along changes the
+#'   objective by less than about 0.23 while the move across costs more,
+#'   \code{"gain"} when the move along raises it by more (the fit is not a
+#'   maximum along the ridge), and \code{"unchecked"} when the moved point
+#'   could not be evaluated. Changes are divided by the mean positive
+#'   weight, so rescaling the weights does not change the verdict. It only reports: no fit is restarted or changed on it, and
+#'   \code{print()} and \code{summary()} add a \code{Ridge:} line for each
+#'   record. The z-tests for that phase's \code{m} and \code{nu} do not
+#'   apply to a flat record.
 #' @export
 hazard <- function(formula = NULL,
                    data = NULL,
@@ -2312,6 +2333,8 @@ hazard <- function(formula = NULL,
   # it with a record when it restarts.
   obj$fit["limit"] <- list(
     if (fit_ran && identical(dist, "multiphase")) NULL else NA)
+  # #779: NA until the limit layer runs the ridge check.
+  obj$fit["limit_ridge"] <- list(NA)
 
   class(obj) <- "hazard"
 
@@ -3390,8 +3413,10 @@ print.hazard <- function(x, ...) {
     lim <- if ("limit" %in% names(x$fit)) x$fit$limit else NA
     cat(.hzr_limit_line(lim, converged = x$fit$converged,
                         objective = x$fit$objective,
-                        ridge = .hzr_limit_ridge_possible(x$spec$phases)),
+                        ridge = .hzr_limit_ridge_arg(x$fit, x$spec$phases)),
         "\n", sep = "")
+    cat(.hzr_limit_ridge_line(x$fit$limit_ridge, .hzr_objective_name(x)),
+        sep = "\n")
   }
   cat(.hzr_coe_constrained_line(x$fit$conserve_constrained,
                                 x$fit$conserve_constrained_left),
@@ -3549,7 +3574,13 @@ summary.hazard <- function(object, ...) {
     objective_value = object$fit$objective,
     # #778: a conserved fit below the likelihood's maximum.
     conserve_constrained = isTRUE(object$fit$conserve_constrained),
-    conserve_constrained_left = isTRUE(object$fit$conserve_constrained_left)
+    conserve_constrained_left = isTRUE(object$fit$conserve_constrained_left),
+    # #779: the nu -> 0, m -> Inf ridge check. NA when it did not run.
+    limit_ridge = if ("limit_ridge" %in% names(object$fit)) {
+      object$fit$limit_ridge
+    } else {
+      NA
+    }
   )
 
   class(out) <- "summary.hazard"
@@ -3644,8 +3675,13 @@ print.summary.hazard <- function(x, ...) {
   if (identical(x$dist, "multiphase")) {
     cat(.hzr_limit_line(x$limit, converged = x$converged,
                         objective = x$objective_value,
-                        ridge = .hzr_limit_ridge_possible(x$phases)),
+                        ridge = .hzr_limit_ridge_arg(x, x$phases)),
         "\n", sep = "")
+    # Named as the objective line above names it (#563).
+    not_loglik <- identical(x$objective, "sas") &&
+      (is.null(x$log_lik) || is.na(x$log_lik))
+    cat(.hzr_limit_ridge_line(x$limit_ridge, .hzr_objective_label(not_loglik)),
+        sep = "\n")
   }
   cat(.hzr_coe_constrained_line(x$conserve_constrained,
                                 x$conserve_constrained_left),

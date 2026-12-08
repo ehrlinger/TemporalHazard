@@ -442,3 +442,33 @@ test_that("a g3 grid holds every other g3 shape and a fixed covariate (#735)", {
   expect_true(all(m[, "late.age"] == 0.7))
   expect_true(all(m[, "late.sex"] == 0))
 })
+
+test_that("the ridge line has a sentence for each outcome (#779)", {
+  rec <- function(outcome, change) {
+    list(list(phase = "early", outcome = outcome, change = change, m = 337.5,
+              nu = 0.0031))
+  }
+  flat <- .hzr_limit_ridge_line(rec("flat", 0.15))
+  expect_identical(flat, paste0(
+    "  Ridge: early is on nu -> 0 with m -> Inf (m = 337.5, nu = 0.0031): ",
+    "m x10 with m * nu held moves the log-likelihood by 0.15, so only ",
+    "m * nu = 1.046 is identified; the z-tests for m and nu do not apply"))
+  expect_match(.hzr_limit_ridge_line(rec("gain", 3), "SAS objective"),
+               "raises the SAS objective by 3, so the fit is not a maximum",
+               fixed = TRUE)
+  expect_match(.hzr_limit_ridge_line(rec("unchecked", NA_real_)),
+               "could not be evaluated", fixed = TRUE)
+  expect_null(.hzr_limit_ridge_line(NULL))
+  expect_null(.hzr_limit_ridge_line(NA))
+  # A result reads as checked; NA (did not run) falls back to the phases.
+  ph <- list(early = hzr_phase("cdf"), constant = hzr_phase("constant"))
+  expect_null(.hzr_limit_ridge_arg(list(limit_ridge = NULL), ph))
+  expect_true(.hzr_limit_ridge_arg(list(limit_ridge = NA), ph))
+  expect_true(.hzr_limit_ridge_arg(list(), ph))
+  expect_identical(.hzr_limit_line(NULL, ridge = NULL),
+                   "  Limit check: none found")
+  # A ridge found is named, so the line does not read as clean beside it.
+  expect_identical(
+    .hzr_limit_line(NULL, ridge = rec("flat", 0.15)),
+    "  Limit check: none that restarts (the ridge below is reported only)")
+})

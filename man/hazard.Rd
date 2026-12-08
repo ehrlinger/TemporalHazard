@@ -377,6 +377,26 @@ then counts as better only when its objective is higher by more than a
 relative 1e-6 and its own identification can be checked. It does not
 trigger the restart when the cause is that the numDeriv package is not
 installed.
+\item \code{fit$fit$limit_ridge}: the check for the ridge where \code{nu}
+goes to 0 while \code{m} grows without bound in a \code{"cdf"} or
+\code{"hazard"} phase. Along it the phase tends to a power law in t
+that stops at 1, and only the product \code{m * nu} is identified.
+For each such phase with \code{nu} and \code{m} free and both above 0,
+the objective is evaluated twice: with \code{m} multiplied by 10 and
+\code{m * nu} held (along the ridge), and with \code{nu} doubled (across
+it). \code{NA} when the check did not run (an unfitted object, a
+non-multiphase model, or no usable optimum); \code{NULL} when it ran and
+found nothing; or a list with one record per phase on the ridge
+(\code{phase}, \code{outcome}, \code{change}, \code{m}, \code{nu}).
+\code{outcome} is \code{"flat"} when the move along changes the
+objective by less than about 0.23 while the move across costs more,
+\code{"gain"} when the move along raises it by more (the fit is not a
+maximum along the ridge), and \code{"unchecked"} when the moved point
+could not be evaluated. Changes are divided by the mean positive
+weight, so rescaling the weights does not change the verdict. It only reports: no fit is restarted or changed on it, and
+\code{print()} and \code{summary()} add a \code{Ridge:} line for each
+record. The z-tests for that phase's \code{m} and \code{nu} do not
+apply to a flat record.
 }
 }
 \description{
@@ -452,11 +472,12 @@ With \code{FALSE} the grid is skipped: a limit found by the boundary checks then
 refuses at once, and a flat direction, an unusable Hessian or a flat
 span returns the original fit.
 None of these checks sees the ridge where \code{nu} goes to 0 while \code{m}
-grows without bound: such a fit passes them, and on a fit with a cdf
-or hazard phase whose \code{nu} and \code{m} are both free \code{print()} says that
-ridge was not checked. A large \code{m} with a \code{nu} near 0 is that ridge,
-whatever its z-test says; fix one of them (\code{fixed = "nu"} or
-\code{fixed = "m"}) and compare the fits.
+grows without bound: such a fit passes them. A separate check reports
+it and changes nothing (\code{fit$fit$limit_ridge}, below), and \code{print()}
+adds a \verb{Ridge:} line for it. A large \code{m} with a \code{nu} near 0 is that
+ridge, whatever its z-test says; fix one of them (\code{fixed = "nu"} or
+\code{fixed = "m"}) and compare the fits. Where that check could not run,
+\code{print()} says the ridge was not checked.
 \item \code{phase_share_tol}: Threshold for the multiphase identifiability warning
 (default 1e-8). A phase is reported as having left the model when it
 supplies less than this share of the cumulative hazard at every observed
