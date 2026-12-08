@@ -1063,8 +1063,9 @@ NULL
 #'   could not be evaluated. Changes are divided by the mean positive
 #'   weight, so rescaling the weights does not change the verdict. It only
 #'   reports: no fit is restarted or changed on it, and \code{print()}
-#'   and \code{summary()} add a \code{Ridge:} line for each record. The z-tests for that phase's \code{m} and \code{nu} do not
-#'   apply to a flat record.
+#'   and \code{summary()} add a \code{Ridge:} line for each record. The
+#'   z-tests for that phase's \code{m} and \code{nu} do not apply to a
+#'   flat record.
 #' @export
 hazard <- function(formula = NULL,
                    data = NULL,
