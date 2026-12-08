@@ -524,23 +524,28 @@ with the size of the log-likelihood: about 0.0024 at a log-likelihood of
 and still report convergence, so \code{hazard()} then applies SAS/C HAZARD's
 relative-gradient test and, when the stop fails it, continues with
 \code{\link[stats:nlm]{stats::nlm()}}; see the "Convergence" section.
-\item \code{conserve}: Apply Conservation of Events (\strong{\code{dist = "multiphase"} only};
-default \code{TRUE}). An interval- or left-censored row counts as one event,
-with its cumulative hazard taken at the interval's upper bound, as SAS/C
-HAZARD counts an \code{ICENSOR} row. Under \code{objective = "sas"} that is the
-score equation of the interval term, as it is for exact and
-right-censored rows. Under the default \code{objective = "likelihood"} it is
-not: an interval's score along a common scale shift is not one event.
-There the conserved fit is a constrained fit, as HAZARD's is, its
-maximum below the likelihood's, by an amount that grows with the width
-of the intervals (1.2 to 1.6 log-likelihood units on the 400 rows of
-the #778 example), and its standard errors, z-tests and stepwise
-score tests are computed as if it were the unconstrained maximum. Such
-a fit is flagged: \code{fit$fit$conserve_constrained} is \code{TRUE}, \code{hazard()}
-warns with class \code{hzr_coe_constrained}, and \code{print()} and \code{summary()}
-say so. For the maximum-likelihood fit use \code{conserve = FALSE}; to
-conserve exactly, as HAZARD's own objective does, use
-\code{objective = "sas"}, which does not accept left-censored rows.
+\item \code{conserve}: Apply Conservation of Events (\strong{\code{dist = "multiphase"} only}).
+The default is \code{TRUE}, except under the default
+\code{objective = "likelihood"} when any interval- or left-censored row
+carries weight: there it is \code{FALSE} (#778). An interval- or
+left-censored row counts as one event, with its cumulative hazard taken
+at the interval's upper bound, as SAS/C HAZARD counts an \code{ICENSOR} row.
+Under \code{objective = "sas"} that is the score equation of the interval
+term, as it is for exact and right-censored rows, so CoE stays on there,
+and a job translated from SAS with \code{ICENSOR}, which is fitted under
+\code{"sas"}, conserves as \verb{PROC HAZARD} does. Under \code{"likelihood"} it is
+not: an interval's score along a common scale shift is not one event,
+and a conserved fit is a constrained fit, its maximum below the
+likelihood's by an amount that grows with the width of the intervals
+(1.2 to 1.5 log-likelihood units on the 400 rows of the #778 example).
+\code{conserve = TRUE} still forces it. Such a fit's standard errors,
+z-tests and stepwise score tests are computed as if it were the
+unconstrained maximum, so it is flagged: \code{fit$fit$conserve_constrained}
+is \code{TRUE}, \code{hazard()} warns with class \code{hzr_coe_constrained}, and
+\code{print()} and \code{summary()} say so. To conserve exactly, as HAZARD's own
+objective does, use \code{objective = "sas"}, which does not accept
+left-censored rows. \code{\link[=hzr_bootstrap]{hzr_bootstrap()}} keeps the original fit's choice in
+every replicate, including one that draws no interval-censored row.
 CoE is \strong{automatically disabled} when the model has fewer than two
 phases. On a fitted multiphase object the outcome is recorded next to the
 request, both fields living under \code{fit$spec$control}:
@@ -548,8 +553,9 @@ request, both fields living under \code{fit$spec$control}:
 \item \code{fit$spec$control$conserve_applied}: logical, whether CoE was actually
 applied;
 \item \code{fit$spec$control$conserve_disabled_reason}: one of
-\code{"not_requested"}, \code{"single_phase"}, \code{"no_events"},
-\code{"setup_failed"}, or \code{NA} when CoE was applied. A fit saved by an
+\code{"not_requested"}, \code{"interval_likelihood"} (off by the default
+above), \code{"single_phase"}, \code{"no_events"}, \code{"setup_failed"}, or \code{NA}
+when CoE was applied. A fit saved by an
 earlier version can also carry \code{"unsupported_censoring"}: those
 versions turned CoE off for any interval- or left-censored row (#750).
 }
