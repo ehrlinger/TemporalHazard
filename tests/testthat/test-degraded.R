@@ -57,6 +57,10 @@ test_that("each capability is recorded with the cause it was given", {
 test_that("every conserve_disabled_reason becomes the spec's cause", {
   want <- c(
     not_requested         = "not requested (conserve = FALSE)",
+    interval_likelihood   = paste0(
+      "off for interval- or left-censored rows under objective = ",
+      "\"likelihood\", the default (conserve = TRUE to force it)"
+    ),
     unsupported_censoring = "status outside {0, 1} (left or interval censoring)",
     single_phase          = "fewer than two phases",
     no_events             = "no events",

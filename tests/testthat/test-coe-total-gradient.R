@@ -142,7 +142,7 @@ test_that("the CoE gradient is the gradient of the CoE objective", {
   di$lo[lc] <- NA
   inp <- .coe_optimizer_inputs(survival::Surv(lo, hi, type = "interval2") ~ 1,
                                data = di, phases = fixed, weights = w,
-                               control = list(n_starts = 1))
+                               control = list(n_starts = 1, conserve = TRUE))
   expect_true(any(inp$status == 2) && any(inp$status == -1))
   .expect_coe_gradient(inp, "interval and left censoring")
 
