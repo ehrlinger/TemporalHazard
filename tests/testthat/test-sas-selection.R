@@ -310,7 +310,7 @@ test_that("every mapped SELECTION option reaches the emitted call (#160)", {
   expect_null(cl(d)[["max_move"]])
 
   # /E under SELECTION: out of the base AND out of scope, but still in the
-  # listwise guard, because PROC HAZARD deletes rows where it is missing.
+  # keep column, because PROC HAZARD deletes rows where it is missing (#395).
   j <- .sel_job("SELECTION; EARLY A, B/E, C/S;")
   expect_equal(deparse(j$calls$fit_base[[3L]][["phases"]][[2L]][["formula"]]), "~C")
   expect_equal(deparse(cl(j)[["scope"]]), "list(phase_1 = ~A, phase_2 = NULL)")

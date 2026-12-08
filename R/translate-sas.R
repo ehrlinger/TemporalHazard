@@ -141,7 +141,11 @@
 #' intervals are resolved as `PROC HAZARD` does before its fit: a lower bound
 #' equal to the time makes the row an exact event, and one that is missing,
 #' negative or after the time drops the row from the fit (not from your data
-#' frame); the status chunk warns with both counts. Prediction
+#' frame); the status chunk warns with both counts. Likewise a row where
+#' any phase-statement variable is missing is dropped from the fit, as
+#' `PROC HAZARD`'s `readobs.c` deletes it, whether or not the variable is
+#' estimated (`/E`, a `SELECTION` candidate); the status chunk warns with the
+#' number dropped and the missing values by variable (#395). Prediction
 #' grids the parser cannot resolve are refused whole, and
 #' the `predict()` chunks that would have read such a grid become a `stop()`
 #' naming it, rather than a `predict(newdata = )` over a name no chunk
@@ -362,8 +366,9 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
       # fits data SAS did not fit, so stop here -- ahead of the status chunk,
       # which writes into the same data frame. The scan resumes where the
       # last one ended, so one rewrite stops once however many fits follow.
-      # The data argument is the dataset's name, or for an ICENSOR job the
-      # rows of it PROC HAZARD keeps (`D[D$.hzr_keep, , drop = FALSE]`, #543).
+      # The data argument is the dataset's name, or for an ICENSOR job or one
+      # with phase variables the rows of it PROC HAZARD keeps
+      # (`D[D$.hzr_keep, , drop = FALSE]`, #543, #395).
       dvars <- all.vars(r$call[["data"]])
       dname <- if (length(dvars)) dvars[[1L]] else NULL
       if (!is.null(dname) && !is.null(repeat_scan[[dname]])) {

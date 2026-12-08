@@ -47,7 +47,7 @@ test_that("an /E variable's missing rows are dropped and counted, not a stop", {
   expect_length(r$warnings, 1L)
   expect_match(r$warnings, "dropped as PROC HAZARD drops them", fixed = TRUE)
   expect_match(r$warnings, ": 7 rows of 300.", fixed = TRUE)
-  expect_match(r$warnings, "A 3, C 1, B 4", fixed = TRUE)
+  expect_match(r$warnings, "A 3, C 1, B 4.", fixed = TRUE)
   # And the fit reads only the kept rows.
   expect_identical(
     job$calls$fit[[3L]][["data"]],
@@ -76,7 +76,8 @@ test_that("a row the ICENSOR rules drop is not counted again", {
   hit <- grep("missing phase variable", r$warnings, value = TRUE)
   expect_length(hit, 1L)
   expect_match(hit, ": 1 row of", fixed = TRUE)
-  expect_match(hit, "A 1.", fixed = TRUE)
+  # Only variables with a missing value are listed.
+  expect_match(hit, "by variable among those rows: A 1.", fixed = TRUE)
   expect_length(grep("Degenerate ICENSOR", r$warnings), 1L)
 })
 

@@ -1329,7 +1329,7 @@
   # than the SAS text, so this tracks what the chunk would carry (#311).
   # The emitted phases are NOT the whole question, though: SELECTION withholds
   # its candidates from them, and /E variables are never in them, yet the
-  # screen's scope and the listwise guard read both from `data` too. Reading
+  # screen's scope and the keep column (#395) read both from `data` too. Reading
   # only the phase calls made this refusal blind to exactly what SELECTION
   # withholds (#160), so every phase-statement variable outside the base
   # model (listwise_only) counts as well.
@@ -1348,7 +1348,7 @@
     # Say what is actually true of this job. "A phase has covariates" is
     # false when every named variable sits outside the emitted phases: a
     # SELECTION candidate, an /E variable, or a covariate of a phase that is
-    # not built. Those are read by the screen or by the missing-row guard.
+    # not built. Those are read by the screen or by the keep column (#395).
     why_data <- if (any(phase_has_formula)) {
       paste0("but a phase has covariates, and hazard() evaluates a phase's ",
              "covariates only in `data`.")
@@ -1532,7 +1532,8 @@
                 "drops them (readobs.c:127-138): ", .n_miss,
                 if (.n_miss == 1) " row" else " rows", " of ", sum(.keep),
                 ". Missing values by variable among those rows: ",
-                paste0(.(phase_vars), " ", .miss, collapse = ", "),
+                paste(paste0(.(phase_vars), " ", .miss)[.miss > 0],
+                      collapse = ", "),
                 ". Check the count against the listing's deletions.",
                 call. = FALSE)
       }
@@ -1586,9 +1587,10 @@
     derive <- c(as.list(present)[-1L], derive)
   }
   status_call <- if (length(derive) == 1L) derive[[1L]] else as.call(c(as.name("{"), derive))
-  # Degenerate ICENSOR bounds (readct.c, see .hzr_censor_spec()): the fit
-  # reads only the rows PROC HAZARD keeps, and the status chunk says how
-  # many rows each rule touched. The caller's data frame keeps every row.
+  # The fit reads only the rows PROC HAZARD keeps: degenerate ICENSOR bounds
+  # resolved (readct.c, see .hzr_censor_spec()) and rows complete over every
+  # phase variable (#395). The status chunk says how many rows each rule
+  # touched. The caller's data frame keeps every row.
   if (!is.null(cens$keep_expr) || length(phase_vars)) {
     dsym <- as.name(data_name)
     args$data <- bquote(.(dsym)[.(dsym)$.hzr_keep, , drop = FALSE])

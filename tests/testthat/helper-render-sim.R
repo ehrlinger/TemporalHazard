@@ -180,6 +180,17 @@ sas_synth_data <- function(job, n = 24L) {
     }
   }
 
+  # Since #395 the status chunk's keep column reads every phase variable,
+  # and binds locals (.keep, .na, ...) inside it. Neither is a status
+  # count: a phase covariate read there as one became a sparse 0/1 column
+  # disjoint from EVENT, so every event row had every covariate 0, and the
+  # extra counts thinned EVENT to one or two rows. A name that is a phase
+  # covariate keeps that role; a local is no column at all.
+  for (d in names(roles)) {
+    st <- roles[[d]]$status
+    roles[[d]]$status <- st[!startsWith(st, ".") & !st %in% roles[[d]]$cov]
+  }
+
   time_col <- seq_len(n) * (60 / n)
   covs <- function(i) sin(seq_len(n) * i)
   mk <- function(r) {

@@ -524,8 +524,8 @@ test_that("a phase variable outside the model still deletes its missing rows (#3
   # getrisk.c collects every phase-statement variable and readobs.c drops a
   # row where any is missing, whether or not the variable is estimated. An
   # /E variable is not in hazard()'s formula, so hazard() cannot drop those
-  # rows: the status chunk has to stop and say so rather than fit more rows
-  # than SAS did.
+  # rows. The status chunk used to stop and say so (#344); since #395 its
+  # keep column drops them, as SAS does, and warns with the count.
   job_for <- function(stmts) {
     f <- withr::local_tempfile(fileext = ".sas", .local_envir = parent.frame())
     writeLines(paste(
@@ -543,11 +543,20 @@ test_that("a phase variable outside the model still deletes its missing rows (#3
   D_na$X[1:40] <- NA
 
   job <- job_for("EARLY AGE; CONSTANT X/E, Y;")
-  res <- suppressWarnings(render_sim(job, list(D = D_na)))
-  expect_false(res$ok)
-  expect_match(res$results[["status"]], "X")
-  expect_match(res$results[["status"]], "missing")
-  expect_false(exists("fit", envir = res$env, inherits = FALSE))
+  warned <- character(0)
+  res <- withCallingHandlers(
+    render_sim(job, list(D = D_na)),
+    warning = function(w) {
+      warned <<- c(warned, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }
+  )
+  expect_true(res$ok, info = paste(res$results, collapse = "; "))
+  hit <- grep("missing phase variable", warned, value = TRUE)
+  expect_length(hit, 1L)
+  expect_match(hit, ": 40 rows of 150.", fixed = TRUE)
+  expect_match(hit, "X 40", fixed = TRUE)
+  expect_identical(length(res$env$fit$data$time), 110L)
   # Complete X: nothing to delete, and the model still leaves X out.
   res <- suppressWarnings(render_sim(job, list(D = D)))
   expect_true(res$ok, info = paste(res$results, collapse = "; "))

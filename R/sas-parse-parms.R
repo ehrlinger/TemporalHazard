@@ -2013,8 +2013,8 @@
   # warns rather than stops (#440): see .hzr_parse_phase_covars().
   rejected_name <- character(0)
   # Every covariate a phase statement names (not /E, which is excluded and
-  # guarded through listwise_only), before SELECTION withholds its
-  # candidates from phase_covars. A row about a phase that is not built must
+  # whose missing rows the keep column drops through listwise_only), before
+  # SELECTION withholds its candidates from phase_covars. A row about a phase that is not built must
   # name all of them, or a candidate-only phase vanishes without a trace.
   phase_named <- list()
   phase_covar_vals <- list()
