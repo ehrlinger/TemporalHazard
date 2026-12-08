@@ -4,9 +4,10 @@
 # The driver combines .hzr_stepwise_forward_step() and
 # .hzr_stepwise_backward_step() into a two-way loop with:
 #
-#   * SAS-style MOVE oscillation guard: when a variable hits
-#     `max_move` entries/exits, it is frozen (added to both the
-#     force_in and force_out sets used internally).
+#   * SAS MOVE oscillation guard (#584): a variable's exits are counted
+#     per phase, and at its `max_move`-th exit it is frozen out of that
+#     phase (added to the force_out set used internally).  The variable
+#     just dropped may not re-enter at the next forward step.
 #   * `max_steps` hard cap that warns on hit.
 #   * `force_in` / `force_out` user-supplied constraints.
 #   * Optional console trace mirroring the sec.5 output spec.
@@ -40,11 +41,10 @@
 #'   \item{`direction = "both"` (default)}{Two-way stepwise: on every
 #'     iteration, whether or not a variable entered, every term in the model,
 #'     the base model's included, is re-tested and may be dropped unless it
-#'     is in `force_in` or was frozen by `max_move` at an earlier iteration
-#'     (see the **The frozen set** section).
-#'     `scope` limits what may enter, not what may leave.
+#'     is in `force_in`.  `scope` limits what may enter, not what may leave.
 #'     This is the SAS `SELECTION = STEPWISE` strategy.  `max_move` caps how
-#'     often a single variable may oscillate before it is frozen.}
+#'     often a single variable may leave a phase before it is frozen out of
+#'     it (see the **The frozen set** section).}
 #' }
 #'
 #' \describe{
@@ -115,8 +115,7 @@
 #'   column however the name was written (#438).  For multiphase
 #'   fits, pass a named list of one-sided formulas keyed by phase, naming
 #'   each phase once.  `scope` lists what may enter; a drop considers every
-#'   term in the model except `force_in` and terms frozen by `max_move`
-#'   at an earlier iteration (see the **The frozen set** section).  A
+#'   term in the model except `force_in`.  A
 #'   two-sided formula is an error,
 #'   since its left-hand side would never be a candidate, and so is a
 #'   non-empty `scope` under `direction = "backward"`, which does not read
@@ -171,14 +170,16 @@
 #'   Default `0.30` matches SAS `SLENTRY`.
 #' @param slstay Retention p-value threshold for the score / Wald criteria.
 #'   Default `0.20` matches SAS `SLSTAY`.
-#' @param max_steps Limit on the rows of `$steps`: accepted actions and the
-#'   `"frozen"` rows `max_move` writes.  It is checked before each iteration,
-#'   so the iteration that reaches it can write several rows and pass it.
-#'   Emits a `warning()` if hit.  Default `50`.
-#' @param max_move Per-variable oscillation cap.  When a variable has
-#'   entered + exited more than `max_move` times it is frozen for the
-#'   remainder of the run, in the state it ends that iteration in.  Default
-#'   `4`.  See the **The frozen set** section.
+#' @param max_steps Limit on the accepted entries and drops.  A `"frozen"`
+#'   row is not a move and does not count, as PROC HAZARD's `MAXSTEPS`
+#'   counts moves only.  It is checked before each iteration, so the
+#'   iteration that reaches it can make two moves and pass it.  Emits a
+#'   `warning()` if hit.  Default `50`.
+#' @param max_move How many times a variable may leave a phase.  At its
+#'   `max_move`-th exit it is frozen out of that phase for the rest of the
+#'   run.  Entries are not counted.  A whole number of at least 1, or `Inf`
+#'   for no limit.  Default `4`.  This is PROC HAZARD's `MOVE=`, whose
+#'   default is 1; see the **The frozen set** section.
 #' @param force_in Character vector of variables that must remain in
 #'   the model.  Such variables are still scored and reported in the
 #'   selection trace, but are never dropped.  A factor with several
@@ -263,7 +264,7 @@
 #'       `force_out_resolved` are what those names **resolved to**, as a
 #'       column or term label, so a bare `"_X1"` appears there as
 #'       `` "`_X1`" ``; `unresolved` is which of them resolved to nothing;
-#'       and `frozen` is what the loop held in that the caller never named.
+#'       and `frozen` is what the loop held out that the caller never named.
 #'       The resolved fields carry the resolved names only: the frozen set
 #'       is **not** merged into them, because `frozen` already records it
 #'       and merging would list variables nobody asked for (#451).  Resolving
@@ -272,9 +273,8 @@
 #'       `force_in` only keeps a variable that is already in.  The resolved
 #'       fields are **not** aligned element for element with the as-given
 #'       ones, which stay longer by every name that resolved to nothing.
-#'       A variable in `frozen` is in the final model if it was in the model
-#'       when it was frozen, and out of it otherwise; see the **The frozen
-#'       set** section.
+#'       A variable in `frozen` is out of the final model in the phase it
+#'       was frozen in; see the **The frozen set** section.
 #'       `unresolved` is a list with elements `force_in`, `force_out` and
 #'       `scope`, each the names that could not be used and were therefore
 #'       ignored (`character()` when none were). That is usually a name
@@ -355,32 +355,33 @@
 #'
 #' @section The frozen set:
 #'
-#' A variable that has moved (entered or left) more than `max_move` times
-#' is frozen: it is held in the state it is in, in the model or out of it,
-#' for the rest of the run, and listed in `$scope$frozen`.
+#' `max_move` follows PROC HAZARD's `MOVE=` rule (#584).  Two rules keep a
+#' variable from cycling in and out of the model:
 #'
-#' The freeze takes effect at the end of the iteration in which the variable
-#' reached the cap.  A two-way iteration (`direction = "both"`) makes a
-#' forward step and then a backward step, so a variable that reaches the
-#' cap by entering and is dropped by the same iteration's backward step is
-#' frozen **out**.  Its `"frozen"` row in `$steps` follows the `"drop"`.  A
-#' variable is therefore in the final model exactly when it was in the model
-#' when it was frozen, and `$scope$frozen` agrees with the final model.
+#' * **The variable just dropped may not re-enter at the next forward
+#'   step.**  It may re-enter once another variable has moved.  A variable
+#'   that enters and is dropped again with nothing else moving therefore
+#'   costs two steps, not a cycle that runs until a cap stops it.
+#' * **Exits are counted, separately for each phase.**  At a variable's
+#'   `max_move`-th exit from a phase it is frozen **out** of that phase for
+#'   the rest of the run: it cannot re-enter it.  Entries are not counted,
+#'   so a variable is never frozen in, and a variable that enters two phases
+#'   has moved in neither.
 #'
-#' Earlier versions froze such a variable as it entered and then dropped it
-#' anyway, so `$scope$frozen` could name a variable the final model did not
-#' contain (#580).
+#' A freeze writes a `"frozen"` row to `$steps` after the drop that caused
+#' it, with the phase it was frozen out of.  `$scope$frozen` lists the frozen
+#' variables, as `"var@phase"` for a multiphase fit.
 #'
-#' This is not PROC HAZARD's MOVE rule.  PROC HAZARD makes one move per
-#' step, a removal before any entry; it counts a variable's exits (and,
-#' under `NOSTEPWISE`, its entries too), separately for each phase; and a
-#' variable at its limit can neither leave nor enter.  Outside `NOSTEPWISE`
-#' it therefore freezes a variable only as it leaves.  `max_move` counts
-#' entries and exits alike, by name across phases, which is why the SAS
-#' translator records `MOVE=` rather than mapping it.  Adopting PROC
-#' HAZARD's rule would change which variables are selected, and is deferred;
-#' see \url{https://github.com/ehrlinger/TemporalHazard/issues/378} and
-#' \url{https://github.com/ehrlinger/TemporalHazard/issues/379}.
+#' PROC HAZARD's counter and its bar on re-entry are in its source
+#' (`hazrd4.c:361-362`, `swvarx.c:158-159`, `swvari.c:159-160`).  One
+#' difference remains: PROC HAZARD makes one move per step, a removal
+#' before any entry, where a two-way iteration here makes a forward step
+#' and then a backward step.
+#'
+#' Before 1.4.1, `max_move` counted entries and exits together, by name
+#' across phases, and froze a variable in whatever state it was in, so an
+#' enter-and-drop cycle took seven steps at the default of 4 where PROC
+#' HAZARD takes two, and a variable could be frozen in.
 #'
 #' @details
 #' The `steps` data frame has columns:
@@ -470,6 +471,15 @@ hzr_stepwise <- function(fit,
 
   if (!inherits(fit, "hazard")) {
     stop("`fit` must be a `hazard` object.", call. = FALSE)
+  }
+  # PROC HAZARD reads MOVE = 0 as "not movable" (a variable with mxmove 0 can
+  # neither enter nor leave), which force_in and force_out say directly.
+  if (!is.numeric(max_move) || length(max_move) != 1L || is.na(max_move) ||
+        max_move < 1 || (is.finite(max_move) && max_move != round(max_move))) {
+    stop("`max_move` must be a whole number of at least 1, or Inf: how many ",
+         "times a variable may leave a phase before it is frozen out of it. ",
+         "To keep a variable in or out of the model, use `force_in` or ",
+         "`force_out`.", call. = FALSE)
   }
   # An AIC screen on a SAS objective selects on a penalised quantity that is
   # not an AIC (#544): said once, as soon as the model in hand reads an
@@ -797,11 +807,16 @@ hzr_stepwise <- function(fit,
   }
   emit("")
 
-  # Move counter: per-variable tally of entries + exits.  Use a named
-  # list rather than a named integer vector -- `lst[[missing]]` returns
-  # NULL, whereas `vec[[missing]]` errors with "subscript out of bounds".
+  # Exit counter, per (variable, phase) token: "var" for a single-
+  # distribution fit, "var@phase" for a multiphase one, as PROC HAZARD keys
+  # its counter by theta slot (setstat.c:15).  A named list rather than a
+  # named integer vector -- `lst[[missing]]` returns NULL, whereas
+  # `vec[[missing]]` errors with "subscript out of bounds".
   move_counts <- list()
   frozen      <- character()
+  # The token the last backward step dropped, barred from the next forward
+  # step (swvari.c:159, `lstvar != j`).  Cleared by any later move.
+  last_dropped <- character()
 
   current <- fit
   step_no <- 0L
@@ -831,6 +846,10 @@ hzr_stepwise <- function(fit,
   add_step_table("base", NA_character_, NA_character_)
   n_nonmonotone_entries <- 0L
   stopped_by_max_steps <- FALSE
+  # Accepted entries and drops: what max_steps limits. step_no also counts
+  # the "frozen" rows, which PROC HAZARD's step counter does not
+  # (hazrd2.c:86, hazrd4.c:246), so it cannot be the test (#584).
+  n_moves <- 0L
   # Candidates whose score statistic could not be computed, summed over
   # steps.  Tracked so a screen that stopped because nothing was
   # computable is distinguishable from one that stopped because nothing
@@ -971,40 +990,48 @@ hzr_stepwise <- function(fit,
     steps[[length(steps) + 1L]] <<- row
     add_step_table("frozen", var, phase_hint)
     emit(sprintf(
-      "Step %d: FROZEN %s   (exceeded max_move = %d; OSCILLATING)",
-      step_no, var, max_move
+      "Step %d: FROZEN %s%s   (left it max_move = %s times)",
+      step_no, var,
+      if (is.na(phase_hint)) "" else paste0("  out of  ", phase_hint),
+      format(max_move)
     ))
   }
 
-  # A move that reaches max_move is queued, and the freeze takes effect at
-  # the end of the iteration (apply_freezes()). The iteration's protected
-  # sets are fixed before its forward step, so a variable frozen the moment
-  # it entered could still be dropped by the backward step that followed:
-  # the trace read FROZEN then DROP, and `$scope$frozen` named a variable the
-  # final model did not contain (#580). Frozen after the backward step, a
-  # variable is frozen where it ends the iteration -- out, if it was
-  # dropped. PROC HAZARD, outside NOSTEPWISE, freezes a variable only on
-  # its exit: it makes one move per step, removal first (stepw.c:126-144),
-  # counts deletions (hazrd4.c:361-377), and gates both directions on the
-  # count (swvarx.c:158-159, swvari.c:160).
-  bump_move <- function(var) {
-    move_counts[[var]] <<- (move_counts[[var]] %||% 0L) + 1L
-    if (move_counts[[var]] > max_move && !var %in% c(frozen, pending_freeze)) {
-      pending_freeze <<- c(pending_freeze, var)
+  # PROC HAZARD's MOVE rule (#584): it counts a variable's deletions, per
+  # phase (hazrd4.c:361-362; an addition counts only under NOSTEPWISE,
+  # hazrd4.c:376-377), and a variable whose count has reached MOVE can
+  # neither leave nor enter (swvarx.c:158-159, swvari.c:160). Counted only
+  # on an exit, the count reaches the limit only as the variable leaves, so
+  # it is frozen OUT, never in. The freeze is queued and applied at the end
+  # of the iteration, after the backward step that caused it (#580).
+  move_token <- function(var, phase) {
+    if (is.null(phase) || is.na(phase)) var else paste0(var, "@", phase)
+  }
+  count_exit <- function(var, phase) {
+    tok <- move_token(var, phase)
+    move_counts[[tok]] <<- (move_counts[[tok]] %||% 0L) + 1L
+    if (move_counts[[tok]] >= max_move && !tok %in% c(frozen, pending_freeze)) {
+      pending_freeze <<- c(pending_freeze, tok)
+      pending_phase  <<- c(pending_phase, phase %||% NA_character_)
+      pending_var    <<- c(pending_var, var)
     }
   }
   apply_freezes <- function() {
-    for (var in pending_freeze) {
-      frozen <<- c(frozen, var)
-      record_freeze(var)
+    for (i in seq_along(pending_freeze)) {
+      frozen <<- c(frozen, pending_freeze[[i]])
+      record_freeze(pending_var[[i]], pending_phase[[i]])
     }
     pending_freeze <<- character()
+    pending_phase  <<- character()
+    pending_var    <<- character()
   }
   pending_freeze <- character()
+  pending_phase  <- character()
+  pending_var    <- character()
 
   # Main loop
   repeat {
-    if (step_no >= max_steps) {
+    if (n_moves >= max_steps) {
       warning("Stepwise selection hit max_steps = ", max_steps,
               "; stopping early.", call. = FALSE)
       stopped_by_max_steps <- TRUE
@@ -1022,8 +1049,11 @@ hzr_stepwise <- function(fit,
     # screen that recovers at a later iteration is not reported as stopped.
     iter_untestable     <- character()
 
-    effective_force_out <- unique(c(force_out_id, frozen))
-    effective_force_in  <- unique(c(force_in_id,  frozen))
+    # Frozen and just-dropped variables are kept out by token, so a
+    # multiphase variable is kept out of the one phase it left. Neither is
+    # in the model, so neither needs protecting from a drop.
+    effective_force_out <- unique(c(force_out_id, frozen, last_dropped))
+    effective_force_in  <- force_in_id
 
     if (direction %in% c("forward", "both")) {
       fwd <- do.call(.hzr_stepwise_forward_step, c(list(
@@ -1104,9 +1134,10 @@ hzr_stepwise <- function(fit,
         # Recorded under the model's term label, as a drop is, so one
         # variable has one name in `$steps` whatever the scope wrote (#449).
         record_step("enter", utils::modifyList(fwd, list(variable = fwd$id)))
-        # Counted by the term the model gained, the candidate's identity,
-        # which is what a drop names (#449).
-        bump_move(fwd$id)
+        # Entries are not counted (#584). Any move lifts the bar on the
+        # variable dropped before it.
+        last_dropped <- character()
+        n_moves <- n_moves + 1L
         add_happened <- TRUE
       }
     }
@@ -1145,7 +1176,10 @@ hzr_stepwise <- function(fit,
       if (bwd$accepted) {
         current <- bwd$fit
         record_step("drop", bwd, crit = drop_criterion)
-        bump_move(bwd$variable)
+        # Counted by the term label, which is what an entry's id is (#449).
+        count_exit(bwd$variable, bwd$phase)
+        last_dropped <- move_token(bwd$variable, bwd$phase)
+        n_moves <- n_moves + 1L
         drop_happened <- TRUE
       }
     }

@@ -221,12 +221,15 @@ repeat:
   drop_happened ← backward_step()
   if !add_happened AND !drop_happened: done
   if max_steps exceeded: warn and stop
-  for each variable, track entry+exit count;
-    if > max_move: freeze the variable (log "OSCILLATING — frozen")
+  for each (variable, phase), count exits only;
+    at max_move exits: freeze it out of that phase
+  the variable just dropped may not enter at the next forward step
 ```
 
 `max_move` prevents a variable that straddles the threshold from cycling
-indefinitely. SAS `MOVE` uses the same semantics.
+indefinitely. Since #584 it follows SAS `MOVE`: exits per phase, frozen out,
+and no immediate re-entry (swvari.c:159-160). Before #584 it counted
+entries and exits together by name and could freeze a variable in.
 
 ### 3.5 Termination
 
@@ -369,8 +372,8 @@ fit.
   emits a `message()` "no candidates met entry threshold".
 - All included variables fail retention → backward returns phase-only
   baseline.
-- MOVE = 0 → single-pass forward then single-pass backward (useful for
-  deterministic pipelines).
+- `max_move` below 1 is an error (#584): PROC HAZARD's MOVE = 0 makes a
+  variable unmovable, which `force_in` / `force_out` say directly.
 - `direction = "backward"` on a model with no covariates → immediate
   stop with informative message.
 - Non-convergence on a candidate refit → emit `warning()` naming

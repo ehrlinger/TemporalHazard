@@ -71,7 +71,8 @@
 #' @param data Data frame to derive candidates from when `scope = NULL`.
 #' @param force_out Term labels to exclude: RESOLVED identities, as
 #'   `.hzr_resolve_names()` returns them, not the user's strings.
-#'   hzr_stepwise() resolves once, at entry (#442).
+#'   hzr_stepwise() resolves once, at entry (#442).  For a multiphase fit a
+#'   `"label@phase"` token excludes the term from that phase only (#584).
 #'
 #' @return A list of `list(var = <chr>, phase = <chr or NULL>, id = <chr>)`.
 #'   `var` is the spelling the refit and the score read; `id` is the term
@@ -145,6 +146,13 @@
       if (is.null(sc)) next
       terms_p <- .hzr_formula_rhs_terms(sc)
       eligible <- setdiff(terms_p, c(current_per_phase[[p]], force_out))
+      # hzr_stepwise() keeps a variable out of one phase by a "var@phase"
+      # token: one frozen out of it, or just dropped from it (#584).
+      # (paste0() of an empty vector still returns "@phase", so test the
+      # length first.)
+      if (length(eligible)) {
+        eligible <- eligible[!paste0(eligible, "@", p) %in% force_out]
+      }
       for (v in eligible) {
         spelling <- if (v %in% names(column_of)) column_of[[v]] else v
         candidates[[length(candidates) + 1L]] <-

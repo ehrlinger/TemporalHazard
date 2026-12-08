@@ -131,7 +131,8 @@
 #' in a callout above the chunk. `SELECTION` options with no faithful
 #' translation are refused outright rather than mistranslated, emitting a
 #' `stop()` in place of the fit: `FAST`, `MAXVARS`, `RESTRICT`, a
-#' per-variable `MOVE=` or `ORDER=`, and a variable held by
+#' per-variable `MOVE=` or `ORDER=`, a `MOVE` below 1 (which leaves no
+#' variable movable), and a variable held by
 #' `/I` in one phase but movable in another. So is `LCENSOR`
 #' combined with `ICENSOR`, which one `time_lower` argument cannot express
 #' (#155). A job with `ICENSOR` is fitted with `objective = "sas"`, the
@@ -661,13 +662,11 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
       "job whose /I variable is movable in another phase is refused rather",
       "than screened here.",
       if (enters && removes) c(
-        "And PROC HAZARD's MOVE limit counts a variable's DELETIONS,",
-        "separately for each phase: at its default of 1 a variable removed",
-        "from a phase can never return to it, while this package's",
-        "oscillation guard counts entries and exits together across every",
-        "phase and lets a removed variable re-enter. So the screen here can",
-        "re-enter variables PROC HAZARD would have kept out, and occasionally",
-        "freeze one PROC HAZARD would still move."),
+        "And PROC HAZARD makes one move a step, a removal before any entry,",
+        "where hzr_stepwise() makes an entry and then a removal in each",
+        "iteration, so the moves can come in a different order. The MOVE",
+        "limit itself is the same: max_move counts a variable's exits from",
+        "each phase, as MOVE does."),
       "The divergence is recorded against the hm.death.AVC fixture in",
       "tests/testthat/test-sas-parity.R. Read the selected model as this",
       "package's screen of this job's candidates, not as a reproduction of",

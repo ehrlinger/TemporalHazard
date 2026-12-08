@@ -105,7 +105,8 @@ different model than \verb{PROC HAZARD} did, which the emitted document says
 in a callout above the chunk. \code{SELECTION} options with no faithful
 translation are refused outright rather than mistranslated, emitting a
 \code{stop()} in place of the fit: \code{FAST}, \code{MAXVARS}, \code{RESTRICT}, a
-per-variable \verb{MOVE=} or \verb{ORDER=}, and a variable held by
+per-variable \verb{MOVE=} or \verb{ORDER=}, a \code{MOVE} below 1 (which leaves no
+variable movable), and a variable held by
 \verb{/I} in one phase but movable in another. So is \code{LCENSOR}
 combined with \code{ICENSOR}, which one \code{time_lower} argument cannot express
 (#155). A job with \code{ICENSOR} is fitted with \code{objective = "sas"}, the

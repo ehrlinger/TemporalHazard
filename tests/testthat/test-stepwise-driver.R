@@ -135,17 +135,17 @@ test_that("force_in variables stay in even with high p-value", {
 
 # MOVE oscillation guard ----------------------------------------------------
 
-test_that("max_move = 0 freezes a variable after its first entry", {
+test_that("max_move = 1 freezes nothing in a forward screen (#584)", {
   obj <- .fit_driver_base()
   res <- hzr_stepwise(
     obj$fit, scope = ~ x1 + x2 + x3 + x4, data = obj$data,
     direction = "forward", criterion = "wald",
-    slentry = 0.99, max_move = 0L, trace = FALSE
+    slentry = 0.99, max_move = 1L, trace = FALSE
   )
-  # The first accepted entry triggers a freeze immediately.
-  expect_true("frozen" %in% res$steps$action)
-  # The frozen variable is in the scope record
-  expect_true(length(res$scope$frozen) >= 1L)
+  # Only an exit counts toward max_move, and a forward screen has none.
+  expect_true("enter" %in% res$steps$action)
+  expect_false("frozen" %in% res$steps$action)
+  expect_identical(res$scope$frozen, character())
 })
 
 

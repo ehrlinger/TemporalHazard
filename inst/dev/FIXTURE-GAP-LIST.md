@@ -291,8 +291,9 @@ This constraint originates from SAS itself, not from HAZARD.
 
 **Oscillation guard (EHB: "prevent infinite looping when variable goes in→out→in→out"):**
 **Already implemented in R** as `max_move` argument to `hzr_stepwise()` (default 4,
-in `stepwise.R` lines 7–8). When a variable exceeds `max_move` total moves it is
-frozen. The SAS global `MOVE=N` on the `STEPWISE` statement maps to R `max_move`. ✅
+in `stepwise.R`). Since #584 it counts a variable's exits per phase and freezes it
+out at `max_move`, and bars the variable just dropped from re-entering at once, as
+SAS does. The SAS global `MOVE=N` on the `SELECTION` statement maps to R `max_move`. ✅
 
 **Statement-level stepwise options** (on the `STEPWISE` statement):
 `SLENTRY=`, `SLSTAY=`, `MOVE=`, `MAXSTEPS=`, `MAXVARS=`, `STEPWISE` (forward),
