@@ -306,7 +306,15 @@ it here. See <code>data</code> for the warning raised when a name is both.
 depends on the rows, such as <code>weights = w / mean(w)</code>, includes any row
 later
 dropped for time 0 (see <code>time</code>); compute it in <code>data</code> on the rows you
-intend to fit if that matters.</p></dd>
+intend to fit if that matters.</p>
+<p>Very large total weights are not supported. The optimizer treats a
+log-likelihood of -1e10 or below as infeasible, and a weighted
+log-likelihood scales with the sum of the weights, so once that sum
+nears 1e10 a genuine fit can be refused, with a warning of class
+<code>"hzr_infeasible_start"</code> and <code>converged = FALSE</code>. Rescale such weights
+before fitting, for example to a mean of 1. The point estimates do not
+change; the standard errors do, because they scale with the total
+weight (#513).</p></dd>
 
 
 <dt id="arg-control">control<a class="anchor" aria-label="anchor" href="#arg-control"></a></dt>

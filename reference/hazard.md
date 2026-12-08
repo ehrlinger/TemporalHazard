@@ -260,6 +260,15 @@ hazard(
   (see `time`); compute it in `data` on the rows you intend to fit if
   that matters.
 
+  Very large total weights are not supported. The optimizer treats a
+  log-likelihood of -1e10 or below as infeasible, and a weighted
+  log-likelihood scales with the sum of the weights, so once that sum
+  nears 1e10 a genuine fit can be refused, with a warning of class
+  `"hzr_infeasible_start"` and `converged = FALSE`. Rescale such weights
+  before fitting, for example to a mean of 1. The point estimates do not
+  change; the standard errors do, because they scale with the total
+  weight (#513).
+
 - control:
 
   Named list of control options (see Details).
