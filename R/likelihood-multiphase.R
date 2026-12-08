@@ -2597,7 +2597,22 @@
   }
 
   # --- Conservation of Events (CoE) setup -------------------------------------
-  use_conserve <- if (!is.null(control$conserve)) control$conserve else TRUE
+  # Off by default under objective = "likelihood" when any interval- or
+  # left-censored row carries weight: there CoE is not the interval term's
+  # score equation, and the conserved fit is a constrained one below the
+  # maximum: 1.2 to 1.5 log-likelihood units on the #778 example, by start
+  # and shape (cross-started, so the gap is the constraint, not a second
+  # optimum). Under "sas" it is
+  # the score equation, so it stays on, and a translated ICENSOR job, which
+  # is fitted under "sas" (#543), still conserves as PROC HAZARD does. An
+  # explicit conserve = TRUE still conserves, flagged as constrained (#786).
+  coe_bounded_lik <- identical(objective, "likelihood") &&
+    any(status %in% c(-1, 2) & weights > 0)
+  use_conserve <- if (!is.null(control$conserve)) {
+    control$conserve
+  } else {
+    !coe_bounded_lik
+  }
   control$conserve <- NULL  # remove before passing to optim
 
   fixmu_phase <- NULL
@@ -2624,7 +2639,12 @@
   # production study and guarantees status leaves {0, 1}. Record WHY, not just
   # that: the causes want different responses, and a bare FALSE reads as
   # "you turned it off" for a user who did the opposite.
-  coe_reason <- if (!use_conserve) {
+  # Named for the data, not for who chose: a refit that pins the default
+  # (hzr_stepwise(), hzr_bootstrap()) passes conserve = FALSE, and its fit
+  # must not then read "not requested".
+  coe_reason <- if (!use_conserve && coe_bounded_lik) {
+    "interval_likelihood"
+  } else if (!use_conserve) {
     "not_requested"
   } else if (length(phases) < 2L) {
     "single_phase"
