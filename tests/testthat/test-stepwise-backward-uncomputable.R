@@ -413,11 +413,16 @@ test_that("hzr_bootstrap() counts only replicates that left a variable untested"
 
 test_that("hzr_bootstrap() counts an untested removal in a replicate that stopped", {
   # Two-way: every entry test is NA and x3's removal test is NA. A replicate
-  # drops noise x2, then cannot test x2's re-entry and stops for want of an
+  # drops noise x2, then cannot test x4's entry and stops for want of an
   # entry test, with x3 still kept untested. It is a stopped replicate AND
   # one that decided a variable without a test; both counts must see it
-  # (Copilot, #399 round 2).
+  # (Copilot, #399 round 2). x4 is a candidate the base model leaves out:
+  # x2 itself is barred from the forward step that follows its drop (#584).
   obj <- .fit_overfitted()
+  set.seed(399L)
+  obj$data$x4 <- stats::rnorm(nrow(obj$data))
+  obj$fit <- hazard(Surv(time, status) ~ x1 + x2 + x3, data = obj$data,
+                    theta = c(0.5, 1.0, 0, 0, 0), dist = "weibull", fit = TRUE)
   orig <- .hzr_candidate_score
   local_mocked_bindings(
     .hzr_candidate_score = function(...) {
@@ -452,7 +457,7 @@ test_that("hzr_bootstrap() counts an untested removal in a replicate that stoppe
   )
   w <- testthat::capture_warnings(
     boot <- hzr_bootstrap(obj$fit, n_boot = 3, seed = 1,
-                          scope = c("x1", "x2", "x3"),
+                          scope = c("x1", "x2", "x3", "x4"),
                           direction = "both", criterion = "wald",
                           slentry = 0.05, slstay = 0.20)
   )
