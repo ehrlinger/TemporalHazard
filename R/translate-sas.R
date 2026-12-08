@@ -131,7 +131,8 @@
 #' in a callout above the chunk. `SELECTION` options with no faithful
 #' translation are refused outright rather than mistranslated, emitting a
 #' `stop()` in place of the fit: `FAST`, `MAXVARS`, `RESTRICT`, a
-#' per-variable `MOVE=` or `ORDER=`, and a variable held by
+#' per-variable `MOVE=` or `ORDER=`, a `MOVE` below 1 (which leaves no
+#' variable movable), and a variable held by
 #' `/I` in one phase but movable in another. So is `LCENSOR`
 #' combined with `ICENSOR`, which one `time_lower` argument cannot express
 #' (#155). A job with `ICENSOR` is fitted with `objective = "sas"`, the

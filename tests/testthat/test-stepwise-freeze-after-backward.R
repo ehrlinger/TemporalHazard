@@ -113,9 +113,30 @@ test_that("a variable is never frozen in (#584)", {
   expect_true(fz_has(sw, "com_iv"))
 })
 
+test_that("a frozen row does not count toward max_steps (#584)", {
+  skip_on_cran() # one short two-way screen
+  d <- fz_data()
+  fit <- fz_fit(d)
+  # PROC HAZARD's MAXSTEPS counts moves (hazrd4.c:246). Three moves: noise
+  # enters and is dropped, its freeze is not a move, and noise2 enters.
+  sw <- suppressWarnings(hzr_stepwise(fit, scope = ~ noise + noise2, data = d,
+                                      direction = "both", criterion = "score",
+                                      slentry = 0.99, slstay = 0.001,
+                                      max_move = 1L, max_steps = 3L,
+                                      trace = FALSE))
+  expect_identical(sum(sw$steps$action == "enter"), 2L)
+  expect_true("frozen" %in% sw$steps$action)
+  expect_true(sw$criteria$hit_max_steps)
+})
+
 test_that("max_move must be a whole number of at least 1 (#584)", {
   d <- fz_data()
   fit <- fz_fit(d)
+  # Known positives: a double and Inf are accepted.
+  for (ok in list(4, Inf)) {
+    expect_no_error(suppressWarnings(hzr_stepwise(
+      fit, scope = ~ noise, data = d, max_move = ok, trace = FALSE)))
+  }
   for (bad in list(0L, -1, 1.5, NA_real_, c(1, 2), "2")) {
     expect_error(hzr_stepwise(fit, scope = ~ noise, data = d,
                               max_move = bad, trace = FALSE),

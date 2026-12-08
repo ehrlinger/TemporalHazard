@@ -117,16 +117,17 @@ Default \code{0.30} matches SAS \code{SLENTRY}.}
 \item{slstay}{Retention p-value threshold for the score / Wald criteria.
 Default \code{0.20} matches SAS \code{SLSTAY}.}
 
-\item{max_steps}{Limit on the rows of \verb{$steps}: accepted actions and the
-\code{"frozen"} rows \code{max_move} writes.  It is checked before each iteration,
-so the iteration that reaches it can write several rows and pass it.
-Emits a \code{warning()} if hit.  Default \code{50}.}
+\item{max_steps}{Limit on the accepted entries and drops.  A \code{"frozen"}
+row is not a move and does not count, as PROC HAZARD's \code{MAXSTEPS}
+counts moves only.  It is checked before each iteration, so the
+iteration that reaches it can make two moves and pass it.  Emits a
+\code{warning()} if hit.  Default \code{50}.}
 
 \item{max_move}{How many times a variable may leave a phase.  At its
 \code{max_move}-th exit it is frozen out of that phase for the rest of the
 run.  Entries are not counted.  A whole number of at least 1, or \code{Inf}
-for no limit.  Default \code{4}.  This is PROC HAZARD's \verb{MOVE=}; see the
-\strong{The frozen set} section.}
+for no limit.  Default \code{4}.  This is PROC HAZARD's \verb{MOVE=}, whose
+default is 1; see the \strong{The frozen set} section.}
 
 \item{force_in}{Character vector of variables that must remain in
 the model.  Such variables are still scored and reported in the

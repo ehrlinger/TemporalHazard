@@ -390,11 +390,19 @@ test_that("MOVE= is mapped onto max_move (#584)", {
                  info = stmts)
     expect_identical(refusal(job), NA_character_, info = stmts)
   }
+  # A fractional MOVE truncates before NOSTEPWISE compares it with 1
+  # (stpwprc.c:53-54), so 1.5 is 1 and draws no reset note.
+  job <- .sel_job("SELECTION NOSTEPWISE MOVE=1.5; EARLY A, B;")
+  expect_equal(job$calls$fit[[3L]][["max_move"]], 1)
+  expect_false(any(grepl("^MOVE", job$untranslated$construct)))
   # NOSTEPWISE still resets MOVE to 1, and says so.
   job <- .sel_job("SELECTION NOSTEPWISE MOVE=3; EARLY A, B;")
   expect_equal(job$calls$fit[[3L]][["max_move"]], 1)
   expect_true(any(job$untranslated$construct == "MOVE=3"))
   # Below 1 nothing is movable, so PROC HAZARD selects nothing: refused.
+  job <- .sel_job("SELECTION MOVE=0.5; EARLY A, B;")
+  u <- job$untranslated
+  expect_match(u$reason[u$construct == "SELECTION"], "MOVE=0.5:", fixed = TRUE)
   job <- .sel_job("SELECTION MOVE=0; EARLY A, B;")
   u <- job$untranslated
   expect_match(u$reason[u$construct == "SELECTION"],

@@ -170,15 +170,16 @@
 #'   Default `0.30` matches SAS `SLENTRY`.
 #' @param slstay Retention p-value threshold for the score / Wald criteria.
 #'   Default `0.20` matches SAS `SLSTAY`.
-#' @param max_steps Limit on the rows of `$steps`: accepted actions and the
-#'   `"frozen"` rows `max_move` writes.  It is checked before each iteration,
-#'   so the iteration that reaches it can write several rows and pass it.
-#'   Emits a `warning()` if hit.  Default `50`.
+#' @param max_steps Limit on the accepted entries and drops.  A `"frozen"`
+#'   row is not a move and does not count, as PROC HAZARD's `MAXSTEPS`
+#'   counts moves only.  It is checked before each iteration, so the
+#'   iteration that reaches it can make two moves and pass it.  Emits a
+#'   `warning()` if hit.  Default `50`.
 #' @param max_move How many times a variable may leave a phase.  At its
 #'   `max_move`-th exit it is frozen out of that phase for the rest of the
 #'   run.  Entries are not counted.  A whole number of at least 1, or `Inf`
-#'   for no limit.  Default `4`.  This is PROC HAZARD's `MOVE=`; see the
-#'   **The frozen set** section.
+#'   for no limit.  Default `4`.  This is PROC HAZARD's `MOVE=`, whose
+#'   default is 1; see the **The frozen set** section.
 #' @param force_in Character vector of variables that must remain in
 #'   the model.  Such variables are still scored and reported in the
 #'   selection trace, but are never dropped.  A factor with several
@@ -845,6 +846,10 @@ hzr_stepwise <- function(fit,
   add_step_table("base", NA_character_, NA_character_)
   n_nonmonotone_entries <- 0L
   stopped_by_max_steps <- FALSE
+  # Accepted entries and drops: what max_steps limits. step_no also counts
+  # the "frozen" rows, which PROC HAZARD's step counter does not
+  # (hazrd2.c:86, hazrd4.c:246), so it cannot be the test (#584).
+  n_moves <- 0L
   # Candidates whose score statistic could not be computed, summed over
   # steps.  Tracked so a screen that stopped because nothing was
   # computable is distinguishable from one that stopped because nothing
@@ -1026,7 +1031,7 @@ hzr_stepwise <- function(fit,
 
   # Main loop
   repeat {
-    if (step_no >= max_steps) {
+    if (n_moves >= max_steps) {
       warning("Stepwise selection hit max_steps = ", max_steps,
               "; stopping early.", call. = FALSE)
       stopped_by_max_steps <- TRUE
@@ -1132,6 +1137,7 @@ hzr_stepwise <- function(fit,
         # Entries are not counted (#584). Any move lifts the bar on the
         # variable dropped before it.
         last_dropped <- character()
+        n_moves <- n_moves + 1L
         add_happened <- TRUE
       }
     }
@@ -1173,6 +1179,7 @@ hzr_stepwise <- function(fit,
         # Counted by the term label, which is what an entry's id is (#449).
         count_exit(bwd$variable, bwd$phase)
         last_dropped <- move_token(bwd$variable, bwd$phase)
+        n_moves <- n_moves + 1L
         drop_happened <- TRUE
       }
     }

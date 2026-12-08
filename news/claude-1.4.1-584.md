@@ -5,6 +5,8 @@
   moved. The variable just dropped cannot re-enter at the next forward
   step, so an enter-and-drop cycle with nothing else moving now takes two
   steps where it took seven at the default of 4. The default stays 4.
+  A `"frozen"` row no longer counts toward `max_steps`, which now limits
+  entries and drops only, as PROC HAZARD's `MAXSTEPS` does.
   `max_move` must now be a whole number of at least 1 (or `Inf`), and a
   multiphase `$scope$frozen` names each variable as `"var@phase"`. Screens
   that dropped a variable can now select a different model (#584).

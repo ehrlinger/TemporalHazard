@@ -2142,21 +2142,24 @@
   out$slstay <- clamp(out$slstay, "SLSTAY", 0, 1, sls_default,
                       paste("PROC HAZARD ignores an SLSTAY outside (0, 1)",
                             "and uses its default (stpwprc.c:36-44)"))
+  # H->mov is an int (common.h), so a fractional MOVE truncates, and it does
+  # so before NOSTEPWISE compares it with 1 (stpwprc.c:53-54).
+  move_given <- out$max_move
+  if (!is.null(out$max_move)) out$max_move <- trunc(out$max_move)
   if (is.null(out$max_move)) {
     out$max_move <- 1
   } else if (saw_oneway && out$max_move > 1) {
     out$untranslated <- rbind(out$untranslated, .hzr_untranslated_frame(
-      NA_integer_, paste0("MOVE=", format(out$max_move)),
+      NA_integer_, paste0("MOVE=", format(move_given)),
       paste("NOSTEPWISE caps every variable at one move, so PROC HAZARD",
             "resets MOVE to 1 (stpwprc.c:54-58, przconc.c:25)")))
     out$max_move <- 1
   }
-  # H->mov is an int (common.h), so a fractional MOVE truncates. Below 1 no
-  # variable is movable (mxmove 0 gates both directions, swvarx.c:158-159,
-  # swvari.c:160), so PROC HAZARD selects nothing: refused, not translated.
-  out$max_move <- trunc(out$max_move)
+  # Below 1 no variable is movable (mxmove 0 gates both directions,
+  # swvarx.c:158-159, swvari.c:160), so PROC HAZARD selects nothing:
+  # refused, not translated. Named as the job wrote it.
   if (out$max_move < 1) {
-    out$refuse <- c(out$refuse, paste0("MOVE=", format(out$max_move)))
+    out$refuse <- c(out$refuse, paste0("MOVE=", format(move_given)))
   }
   out
 }

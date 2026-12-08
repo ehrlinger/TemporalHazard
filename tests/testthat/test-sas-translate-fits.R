@@ -1953,8 +1953,10 @@ test_that("a /I pin on a non-syntactic name holds through the translator (#459)"
     expect_identical(free$job$calls$fit[[3L]][[1L]], as.name("hzr_stepwise"),
                      info = nm)
     expect_s3_class(free$fit, "hzr_stepwise")
-    expect_identical(free$fit$steps$action, "drop", info = nm)
-    expect_identical(free$fit$steps$variable, lab, info = nm)
+    # PROC HAZARD's MOVE default of 1 is written out (#584), so the one
+    # drop freezes the column out.
+    expect_identical(free$fit$steps$action, c("drop", "frozen"), info = nm)
+    expect_identical(free$fit$steps$variable, c(lab, lab), info = nm)
     expect_false(paste0("phase_1.", lab) %in% names(stats::coef(free$fit)),
                  info = nm)
 
