@@ -25,7 +25,8 @@
 #     other installed dependency versions;
 #   - a run with any failure or error;
 #   - a run whose tests differ from the tests on disk, computed names included;
-#   - a test that no feature counts, and a pattern that matches nothing;
+#   - a test that no feature counts, and a pattern that matches nothing,
+#     is empty, or matches every test file;
 #   - a cited or assigned test, or a default-start test, not in the run.
 #
 # USAGE (from the package root)
@@ -162,9 +163,20 @@ feature_matrix <- function(res, root = ".") {
   counted <- logical(nrow(res))
   rows <- lapply(seq_len(nrow(map)), function(i) {
     m <- map[i, ]
+    # An empty pattern matches every file, as does one that is too broad:
+    # a row that claims the whole suite is as hollow as one that claims
+    # nothing. A note with an unquoted comma once split a row in two, and
+    # its second half, pattern empty, counted all 215 files (#707).
+    if (is.na(m$files) || !nzchar(trimws(m$files))) {
+      matrix_refuse("feature '", m$feature, "' has an empty pattern. Is a ",
+                    "field holding a comma left unquoted in ",
+                    "feature-matrix-map.csv?")
+    }
     hit <- grepl(m$files, stem, perl = TRUE)
     if (!any(hit)) matrix_refuse(m$feature, " pattern '", m$files,
                                  "' matches no test file.")
+    if (all(hit)) matrix_refuse(m$feature, " pattern '", m$files,
+                                "' matches every test file.")
     fr <- refs[refs$feature == m$feature, ]
     fa <- assigned[assigned$feature == m$feature, ]
     ref_rows <- do.call(rbind, c(

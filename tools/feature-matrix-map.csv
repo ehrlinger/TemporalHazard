@@ -7,7 +7,7 @@ Model,Multiphase likelihood and optimizer,^multiphase-|^unbounded-phase$|^bounda
 Model,Phase specification and shapes (hzr_phase),^phase-spec$|^phase-constraint|^phase-hazard-t0$|^g3-|^setg1-|^infeasible-shape-scale$|^math-primitives$|^fixed-from-phase$,,tested,
 Model,Phase identifiability and weak directions,^phase-identifiability$|^identifiability-|^weak-,,tested,
 Model,Conservation of Events,^coe-|^conservation-of-events$,test-coe-total-gradient.R::the default start reaches SAS's optimum on the avc model (#565),tested,"The default-start test fixes the shapes at SAS's values, so only the coefficients start from defaults."
-Data,Right censoring and data handling,^time-zero-rows$|^zero-time-rows$|^hazard-data-masking$|^numeric-values-dim$|^list-data-function-element$|^empty-column-name$|^nonsyntactic-name-matching$|^duplicate-design-columns$|^likelihood-data-error-class$,,tested,
+Data,Right censoring and data handling,^time-zero-rows$|^time-zero-validation-order$|^zero-time-rows$|^hazard-data-masking$|^numeric-values-dim$|^list-data-function-element$|^empty-column-name$|^nonsyntactic-name-matching$|^duplicate-design-columns$|^likelihood-data-error-class$,,tested,
 Data,Interval and left censoring,^interval-censoring-|^sas-censoring$|^vector-surv-status$|^entry-time-surv-status$|^sas-interval-objective$,,tested,
 Data,Entry times (left truncation),^entry-time-|^time-lower-entry$|^coe-left-truncation$|^gof-entry-km$,,tested,
 Data,Observation weights,weights,,in progress,SAS parity covers fractional weights; weights beside repeated events are untested (#681).
