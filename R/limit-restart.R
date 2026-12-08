@@ -199,6 +199,23 @@
            error = function(e) NULL)
 }
 
+#' The weight scale a limit check reads objective changes on
+#'
+#' The weighted objective is a sum of weight times each row's term, so a
+#' change in it scales with the weights. Dividing by the mean positive
+#' weight puts a change back on the scale of unit weights, where
+#' `.hzr_limit_span_tau` is set: weights summing to 1 then give the verdict
+#' unit weights give (#779 review, #791).
+#' @param prep `.hzr_evaluate_prepare()` output.
+#' @return A positive number; 1 without weights.
+#' @keywords internal
+#' @noRd
+.hzr_limit_weight_scale <- function(prep) {
+  w <- prep$weights
+  w <- if (length(w) == length(prep$time)) w[!is.na(w) & w > 0] else 1
+  if (length(w)) mean(w) else 1
+}
+
 #' Does moving a G1 phase's t_half across the data's span cost nothing?
 #'
 #' The m < 0 joint limit (#734): nu and t_half run to infinity together at a
@@ -211,7 +228,8 @@
 #' free shape and scale parameters, first to its cumulative hazard over the
 #' observed times (walking the move in 10 steps so a curved ridge is
 #' followed), then on the likelihood; and fire when either move changes the
-#' log-likelihood by less than `.hzr_limit_span_tau`, or raises it by more
+#' log-likelihood by less than `.hzr_limit_span_tau` per unit of weight, or
+#' raises it by more
 #' (the fit is then not a maximum). Both moves are tried. A move measured
 #' flat records a flat span (`.hzr_limit_span_limit`); a move that gains
 #' records `.hzr_limit_span_gain()` (#740 review); a move that could not
@@ -270,6 +288,9 @@
   }
   ll0 <- ll(th)
   if (is.na(ll0)) return(NULL)
+  # Changes are read per unit of weight, as in the ridge check, so rescaled
+  # weights give the same verdict (#791).
+  scale <- .hzr_limit_weight_scale(prep)
   hits <- list()
   for (ph in cand) {
     pk <- paste0(ph, c(".log_mu", ".log_t_half", ".nu", ".m"))
@@ -287,12 +308,12 @@
       # direction before saying anything about the span.
       if (is.na(d)) {
         unchecked <- TRUE
-      } else if (d - ll0 > .hzr_limit_span_tau) {
+      } else if ((d - ll0) / scale > .hzr_limit_span_tau) {
         # Tested first: a gain also passes the flat test below. It ends the
         # search, since a gain in either direction means no maximum.
         gain <- TRUE
         break
-      } else if (ll0 - d < .hzr_limit_span_tau) {
+      } else if ((ll0 - d) / scale < .hzr_limit_span_tau) {
         # No break: the other direction may gain, which takes precedence
         # (#740 review).
         flat <- TRUE
@@ -744,9 +765,7 @@
   if (is.null(prep)) return(NA)
   # The objective is a weighted sum, so its changes are read per unit of
   # weight: rescaled weights then give the same verdict.
-  w <- prep$weights
-  w <- if (length(w) == length(prep$time)) w[!is.na(w) & w > 0] else 1
-  scale <- if (length(w)) mean(w) else 1
+  scale <- .hzr_limit_weight_scale(prep)
   # NA when the objective cannot be evaluated; -Inf, an infeasible point,
   # is kept, because it is a loss and not a failure to measure.
   ll <- function(theta) {
