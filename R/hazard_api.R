@@ -1381,19 +1381,25 @@ hazard <- function(formula = NULL,
   # - status = 0 (right-censored): censoring time in `time` (or `time_lower`)
   # - status = -1 (left-censored): upper bound in `time` (or `time_upper`)
   # - status = 2 (interval-censored): [time_lower, time_upper] required
-  if (!is.null(time_lower)) {
-    time_lower <- .hzr_numeric_values(time_lower)
-    if (!is.numeric(time_lower) || length(time_lower) != n || any(!is.finite(time_lower)) || any(time_lower < 0)) {
-      stop("'time_lower' must be a numeric vector of finite non-negative values matching length(time).", call. = FALSE)
-    }
+  # Type and length here; values only after the rows at time 0 are dropped
+  # below, since PROC HAZARD deletes such a row whatever its bounds hold
+  # (#608): a time-0 event with time_lower = NA used to stop the fit.
+  bound_msg <- function(arg) {
+    paste0("'", arg, "' must be a numeric vector of finite non-negative ",
+           "values matching length(time).")
   }
-
-  if (!is.null(time_upper)) {
-    time_upper <- .hzr_numeric_values(time_upper)
-    if (!is.numeric(time_upper) || length(time_upper) != n || any(!is.finite(time_upper)) || any(time_upper < 0)) {
-      stop("'time_upper' must be a numeric vector of finite non-negative values matching length(time).", call. = FALSE)
+  check_bound <- function(v, arg, values = TRUE) {
+    if (is.null(v)) return(v)
+    if (!is.numeric(v) || length(v) != n ||
+          (values && (any(!is.finite(v)) || any(v < 0)))) {
+      stop(bound_msg(arg), call. = FALSE)
     }
+    v
   }
+  if (!is.null(time_lower)) time_lower <- .hzr_numeric_values(time_lower)
+  if (!is.null(time_upper)) time_upper <- .hzr_numeric_values(time_upper)
+  time_lower <- check_bound(time_lower, "time_lower", values = FALSE)
+  time_upper <- check_bound(time_upper, "time_upper", values = FALSE)
 
   # A row at time 0 is deleted, whatever its status, as PROC HAZARD deletes
   # it at input (#374): hazard/src/hazard/readt.c:12-14 marks TIME <= 0 as
@@ -1413,7 +1419,9 @@ hazard <- function(formula = NULL,
     bounded <- !is.na(status) & status %in% c(-1, 2)
     sas_time[bounded] <- time_upper[bounded]
   }
-  at_zero <- sas_time == 0
+  # An NA upper bound cannot say the row is at 0; it is left to the bound
+  # check after the drop.
+  at_zero <- !is.na(sas_time) & sas_time == 0
   n_dropped_time_zero <- sum(at_zero)
   dropped_time_zero_rows <- which(at_zero)
   dropped_frame <- NULL
@@ -1461,8 +1469,17 @@ hazard <- function(formula = NULL,
     # On the vector path `data` may serve only to look names up, and then
     # need not match `time`; it is read row by row only through a phase
     # formula. Such a `data` of another length is left as it was.
+    # Only the phases a fit reads, validated first (#608): a malformed
+    # `phases` used to fail here as "$ operator is invalid for atomic
+    # vectors", and a phase formula that a single-distribution fit ignores
+    # could trigger the outside-data refusal below.
+    phases_read <- if (identical(dist, "multiphase") && !is.null(phases)) {
+      .hzr_validate_phases(phases)
+    } else {
+      list()
+    }
     phase_reads_data <- length(Filter(function(ph) !is.null(ph$formula),
-                                      phases %||% list())) > 0L
+                                      phases_read)) > 0L
     data_rowwise <- !is.null(formula) || phase_reads_data
     data_n <- if (is.data.frame(data)) nrow(data) else if (is.list(data)) {
       max(0L, vapply(data, NROW, integer(1)))
@@ -1501,7 +1518,8 @@ hazard <- function(formula = NULL,
       #     from OUTSIDE `data`: that value keeps its full length and cannot
       #     follow the rows.
       forms <- c(if (!is.null(formula)) list(formula),
-                 lapply(Filter(function(ph) !is.null(ph$formula), phases),
+                 lapply(Filter(function(ph) !is.null(ph$formula),
+                               phases_read),
                         function(ph) ph$formula))
       outside <- unique(unlist(lapply(forms, function(fm) {
         vars <- setdiff(all.vars(fm), names(data_full))
@@ -1590,6 +1608,9 @@ hazard <- function(formula = NULL,
       ), call = NULL)
     ))
   }
+  # The bounds' values, now that the rows at time 0 are gone (#608).
+  time_lower <- check_bound(time_lower, "time_lower")
+  time_upper <- check_bound(time_upper, "time_upper")
   # For status 0/1 rows `time_lower` is the counting-process ENTRY time when
   # 0 < time_lower < time, and every family forms H(time) - H(time_lower)
   # there (the entry rule lives in each likelihood, e.g.
