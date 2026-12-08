@@ -596,13 +596,15 @@ test_that("the screen check names its own fit and avoids %||% (#160)", {
   expect_no_match(all_src, "%||%", fixed = TRUE)
 })
 
-test_that("the listwise guard says what a candidate actually is (#160)", {
-  # Candidates are outside the BASE model but the screen does see them, so
-  # the guard's "hazard() never sees these variables" was false for them.
+test_that("a missing candidate drops its rows rather than stopping (#160, #395)", {
+  # The guard that stopped here (#344) said what a candidate is (#160). Since
+  # #395 the rows are dropped, as readobs.c drops them, and the status chunk
+  # counts them by variable instead.
   job <- .sel_job("SELECTION; EARLY STRONG, NOISE;")
   msg <- paste(deparse(job$calls$status), collapse = " ")
   expect_no_match(msg, "never sees these variables")
-  expect_match(msg, "candidate")
+  expect_match(msg, "Rows with a missing phase variable", fixed = TRUE)
+  expect_match(msg, "cbind(STRONG, NOISE)", fixed = TRUE)
 })
 
 # --- SELECTION must not blind a refusal that reads the base model ----------
