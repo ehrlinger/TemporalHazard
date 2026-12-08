@@ -221,6 +221,14 @@ writeLines(sub("^repeating-events$", "^repeating-eventsx$", map_text,
                fixed = TRUE), map_path)
 check("a pattern matching no file is refused", outcome(feature_matrix(base)),
       "matches no test file")
+# #707: a note with an unquoted comma splits its row, and the second half
+# has an empty pattern, which matched every file.
+writeLines(c(map_text, "Model,the rest of a split note,,,tested,"), map_path)
+check("an empty pattern is refused", outcome(feature_matrix(base)),
+      "has an empty pattern")
+writeLines(c(map_text, "Model,Everything,.,,tested,"), map_path)
+check("a pattern matching every file is refused",
+      outcome(feature_matrix(base)), "matches every test file")
 writeLines(map_text, map_path)
 
 ref_path <- file.path("tools", "feature-matrix-references.csv")

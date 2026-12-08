@@ -32,6 +32,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ !github.ref_protected }}
 
+# Least privilege (#645): every job here reads the repository and
+# nothing else. GITHUB_PAT is passed only to lift API rate limits.
+permissions:
+  contents: read
+
 jobs:
 
   setup:
@@ -42,7 +47,7 @@ jobs:
 
     steps:
     # NO NEED TO CHECKOUT HERE
-    - uses: r-hub/actions/setup@v1
+    - uses: r-hub/actions/setup@b615722f07e2d920c31552d54d350d5e60ac43f6 # v1
       with:
         config: ${{ github.event.inputs.config }}
       id: rhub-setup
@@ -60,16 +65,16 @@ jobs:
       image: ${{ matrix.config.container }}
 
     steps:
-      - uses: r-hub/actions/checkout@v1
-      - uses: r-hub/actions/platform-info@v1
+      - uses: r-hub/actions/checkout@b615722f07e2d920c31552d54d350d5e60ac43f6 # v1
+      - uses: r-hub/actions/platform-info@b615722f07e2d920c31552d54d350d5e60ac43f6 # v1
         with:
           token: ${{ secrets.RHUB_TOKEN }}
           job-config: ${{ matrix.config.job-config }}
-      - uses: r-hub/actions/setup-deps@v1
+      - uses: r-hub/actions/setup-deps@b615722f07e2d920c31552d54d350d5e60ac43f6 # v1
         with:
           token: ${{ secrets.RHUB_TOKEN }}
           job-config: ${{ matrix.config.job-config }}
-      - uses: r-hub/actions/run-check@v1
+      - uses: r-hub/actions/run-check@b615722f07e2d920c31552d54d350d5e60ac43f6 # v1
         with:
           token: ${{ secrets.RHUB_TOKEN }}
           job-config: ${{ matrix.config.job-config }}
@@ -85,20 +90,20 @@ jobs:
         config: ${{ fromJson(needs.setup.outputs.platforms) }}
 
     steps:
-      - uses: r-hub/actions/checkout@v1
-      - uses: r-hub/actions/setup-r@v1
+      - uses: r-hub/actions/checkout@b615722f07e2d920c31552d54d350d5e60ac43f6 # v1
+      - uses: r-hub/actions/setup-r@b615722f07e2d920c31552d54d350d5e60ac43f6 # v1
         with:
           job-config: ${{ matrix.config.job-config }}
           token: ${{ secrets.RHUB_TOKEN }}
-      - uses: r-hub/actions/platform-info@v1
+      - uses: r-hub/actions/platform-info@b615722f07e2d920c31552d54d350d5e60ac43f6 # v1
         with:
           token: ${{ secrets.RHUB_TOKEN }}
           job-config: ${{ matrix.config.job-config }}
-      - uses: r-hub/actions/setup-deps@v1
+      - uses: r-hub/actions/setup-deps@b615722f07e2d920c31552d54d350d5e60ac43f6 # v1
         with:
           job-config: ${{ matrix.config.job-config }}
           token: ${{ secrets.RHUB_TOKEN }}
-      - uses: r-hub/actions/run-check@v1
+      - uses: r-hub/actions/run-check@b615722f07e2d920c31552d54d350d5e60ac43f6 # v1
         with:
           job-config: ${{ matrix.config.job-config }}
           token: ${{ secrets.RHUB_TOKEN }}
