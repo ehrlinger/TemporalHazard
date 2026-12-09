@@ -1,0 +1,12 @@
+sas_version=9.4
+dataset=repeat-weighted
+dist=multiphase
+model=early_cdf+constant
+covariates=x
+weight_var=wt
+weight_kind=fractional
+conserve=1
+proc_hazard=SAS HAZARD (PROC HAZARD via %HAZARD macro), LCENSOR START, WEIGHT WT
+captured_on=2026-12-09
+hazard_c_version=4.4.6
+logLik=-809.535

@@ -22,10 +22,10 @@
 # The fixture is committed (#803), so a missing one is a packaging fault,
 # not an optional capture: fail rather than turn every parity check into a
 # green skip.
-.weighted_parity_fixture <- function() {
-  fix <- .hzr_load_weighted_fixture("avc-fractional") # nolint: object_usage_linter.
+.weighted_parity_fixture <- function(name = "avc-fractional") {
+  fix <- .hzr_load_weighted_fixture(name) # nolint: object_usage_linter.
   if (is.null(fix)) {
-    stop("weighted-avc-fractional.rds is not installed; it is committed under inst/fixtures/",
+    stop("weighted-", name, ".rds is not installed; it is committed under inst/fixtures/",
          call. = FALSE)
   }
   fix
@@ -131,6 +131,49 @@ test_that("AVC fractional-weight fit: R reproduces the HAZARD 4.4.6 listing from
   se <- sqrt(diag(stats::vcov(r_fit)))[nm]
   # A thousandth of a standard error, and 2e-3 relative on the standard
   # errors, as in test-repeated-events-parity.R.
+  expect_lt(max(abs(est - sas$estimate) / sas$std_error), 1e-3)
+  expect_lt(max(abs(se / sas$std_error - 1)), 2e-3)
+})
+
+# Weights with repeated events (#804). The payload is simulated
+# counting-process data: one row per interval (start, stop] between a
+# subject's events, entered with LCENSOR START, so every row subtracts
+# H(start). WEIGHT multiplies the event rows only, as above. Captured from
+# HAZARD C-Version 4.4.6; the fit starts from hazard()'s defaults.
+test_that("Repeated-events fractional-weight fit: R reproduces the HAZARD 4.4.6 listing", {
+  skip_on_cran()
+  fix <- .weighted_parity_fixture("repeat-fractional")
+  expect_equal(fix$meta$hazard_c_version, "4.4.6")
+
+  csv <- system.file("extdata", "weights-fixtures", "payload",
+                     "repeat-weighted.csv", package = "TemporalHazard")
+  if (!nzchar(csv)) stop("repeat-weighted.csv payload not found", call. = FALSE)
+  d <- utils::read.csv(csv, stringsAsFactors = FALSE)
+  r_fit <- suppressWarnings(hazard(
+    survival::Surv(start, stop, ev) ~ 1, data = d, dist = "multiphase",
+    phases = list(
+      early    = hzr_phase("cdf", t_half = 0.1512095, nu = 1.438652, m = 1,
+                           fixed = "shapes", formula = ~ x),
+      constant = hzr_phase("constant", formula = ~ x)),
+    weights = ifelse(d$ev > 0, d$wt, 1), fit = TRUE,
+    control = list(conserve = TRUE)))
+
+  # Row coverage, against the listing's Initial Summary: 682 rows, 382
+  # events, 300 right-censored, 382 with an entry time above 0.
+  rd <- r_fit$data
+  expect_equal(length(rd$time), 682L)
+  expect_equal(sum(rd$status == 1), 382L)
+  expect_equal(sum(rd$status == 0), 300L)
+  expect_equal(sum(rd$time_lower > 0), 382L)
+
+  f <- r_fit$fit
+  expect_true(f$converged)
+  expect_lt(abs(f$objective - fix$final$logLik), 5e-4)
+  sas <- fix$final$coef
+  nm <- paste0(sas$phase, ".", ifelse(sas$variable %in% c("e0", "c0"), "log_mu", sas$variable))
+  expect_equal(nm, c("early.log_mu", "early.x", "constant.log_mu", "constant.x"))
+  est <- f$theta[nm]
+  se <- sqrt(diag(stats::vcov(r_fit)))[nm]
   expect_lt(max(abs(est - sas$estimate) / sas$std_error), 1e-3)
   expect_lt(max(abs(se / sas$std_error - 1)), 2e-3)
 })
