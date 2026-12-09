@@ -296,7 +296,12 @@ fits a different model whenever it is not 1 on censored rows, and a
 censored row with weight 0 drops out. The SAS equivalent is
 <code>weights = ifelse(status == 0, 1, WT)</code>, times the event count when
 <code>EVENT</code> counts more than one event on a row, which is what
-<code><a href="hzr_translate_sas.html">hzr_translate_sas()</a></code> writes. With <code>data</code>, a name is looked up
+<code><a href="hzr_translate_sas.html">hzr_translate_sas()</a></code> writes. That is the likelihood of HAZARD built
+from its current source (C-Version 4.4.6). The older C-Version 4.3.0
+build differs: it multiplies <code>WEIGHT</code> into an event row's log hazard
+only, and leaves every row's cumulative hazard unweighted. A job with a
+<code>WEIGHT</code> statement run under 4.3.0 therefore gives estimates that
+<code>hazard()</code> does not reproduce (#805). With <code>data</code>, a name is looked up
 among its columns first and then in the calling environment, on both
 interfaces. <code><a href="https://rdrr.io/r/stats/lm.html" class="external-link">stats::lm()</a></code> also looks in <code>data</code> first, but then in the
 formula's environment rather than the caller's, so a formula built
@@ -939,10 +944,10 @@ decomposed hazard plots,
 <span class="r-out co"><span class="r-pr">#&gt;</span> Coefficients:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>          estimate   std_error     z_stat      p_value</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> mu    0.121938323 0.062299561  1.9572902 5.031335e-02</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> nu    1.143693956 0.084297244 13.5673944 6.250475e-42</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> nu    1.143693955 0.084297244 13.5673944 6.250475e-42</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> beta1 0.001710112 0.008807807  0.1941586 8.460517e-01</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> beta2 0.156102262 0.090593058  1.7231151 8.486772e-02</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> beta3 0.017258366 0.362941256  0.0475514 9.620738e-01</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> beta3 0.017258365 0.362941256  0.0475514 9.620738e-01</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># \donttest{</span></span></span>
 <span class="r-in"><span><span class="co"># -- Parametric survival with Kaplan-Meier overlay -----------------</span></span></span>

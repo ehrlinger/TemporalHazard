@@ -248,8 +248,13 @@ hazard(
   equivalent is `weights = ifelse(status == 0, 1, WT)`, times the event
   count when `EVENT` counts more than one event on a row, which is what
   [`hzr_translate_sas()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_translate_sas.md)
-  writes. With `data`, a name is looked up among its columns first and
-  then in the calling environment, on both interfaces.
+  writes. That is the likelihood of HAZARD built from its current source
+  (C-Version 4.4.6). The older C-Version 4.3.0 build differs: it
+  multiplies `WEIGHT` into an event row's log hazard only, and leaves
+  every row's cumulative hazard unweighted. A job with a `WEIGHT`
+  statement run under 4.3.0 therefore gives estimates that `hazard()`
+  does not reproduce (#805). With `data`, a name is looked up among its
+  columns first and then in the calling environment, on both interfaces.
   [`stats::lm()`](https://rdrr.io/r/stats/lm.html) also looks in `data`
   first, but then in the formula's environment rather than the caller's,
   so a formula built inside another function does not bring that
@@ -941,10 +946,10 @@ summary(fit2)
 #> Coefficients:
 #>          estimate   std_error     z_stat      p_value
 #> mu    0.121938323 0.062299561  1.9572902 5.031335e-02
-#> nu    1.143693956 0.084297244 13.5673944 6.250475e-42
+#> nu    1.143693955 0.084297244 13.5673944 6.250475e-42
 #> beta1 0.001710112 0.008807807  0.1941586 8.460517e-01
 #> beta2 0.156102262 0.090593058  1.7231151 8.486772e-02
-#> beta3 0.017258366 0.362941256  0.0475514 9.620738e-01
+#> beta3 0.017258365 0.362941256  0.0475514 9.620738e-01
 
 # \donttest{
 # -- Parametric survival with Kaplan-Meier overlay -----------------

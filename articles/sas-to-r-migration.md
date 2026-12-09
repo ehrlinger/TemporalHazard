@@ -641,16 +641,16 @@ summary(fit)
 #> 
 #>   Phase: early (cdf)
 #>                   estimate    std_error    z_stat      p_value
-#>   log_mu     -1.0485881447 7.526911e-01 -1.393119 1.635839e-01
-#>   log_t_half -1.6580550649 3.631462e-01 -4.565807 4.975776e-06
-#>   nu          1.4374184601 1.770557e-01  8.118456 4.721534e-16
+#>   log_mu     -1.0485881450 7.526911e-01 -1.393119 1.635839e-01
+#>   log_t_half -1.6580550649 3.631461e-01 -4.565807 4.975769e-06
+#>   nu          1.4374184600 1.770557e-01  8.118456 4.721531e-16
 #>   m           1.0000000000           NA        NA           NA
-#>   age        -0.0320556326 9.380715e-03 -3.417184 6.327242e-04
-#>   com_iv      1.3365656290 4.173308e-01  3.202652 1.361682e-03
-#>   mal         0.6872365047 2.671637e-01  2.572343 1.010128e-02
+#>   age        -0.0320556327 9.380715e-03 -3.417184 6.327242e-04
+#>   com_iv      1.3365656292 4.173308e-01  3.202652 1.361682e-03
+#>   mal         0.6872365046 2.671637e-01  2.572343 1.010128e-02
 #>   opmos      -0.0196328991 4.367559e-03 -4.495165 6.951605e-06
 #>   op_age      0.0002086547 5.904499e-05  3.533825 4.095918e-04
-#>   status      0.5169837703 1.571562e-01  3.289618 1.003235e-03
+#>   status      0.5169837706 1.571562e-01  3.289618 1.003235e-03
 #> 
 #>   Phase: constant (constant)
 #>              estimate std_error    z_stat      p_value
@@ -971,6 +971,25 @@ the count carries into `weights`. Read `status = .hzr_status` and
 this job before version 1.2.2, note that `DEAD = 2` used to map straight
 onto `status = 2` and be fitted as interval-censored, which is a
 different likelihood branch rather than an under-count.
+
+A `WEIGHT` statement folds into the same `weights`, multiplying the
+event count rather than replacing it. With `EVENT DEAD` and `WEIGHT WT`
+the pair is `weights = ifelse(DEAD > 0, DEAD * WT, 1)`: a row with
+`DEAD = 2` carries `2 * WT`, and a right-censored row still counts 1.
+Only when the event variable is 0/1 does that reduce to
+`ifelse(status == 0, 1, WT)`. Dropping the count fits a different
+likelihood without any error.
+[`hzr_translate_sas()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_translate_sas.md)
+writes the combined form for you.
+
+Check which HAZARD build produced the listing you compare against: the
+`Procedure HAZARD (C-Version ...)` note in the SAS log names it.
+[`hazard()`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md)
+reproduces C-Version 4.4.6, built from the current source, to the
+listing’s printed digits. The older C-Version 4.3.0 weights only the log
+hazard of an event row, so a weighted job run under it gives different
+estimates, and that difference is not a translation error. Unweighted
+jobs agree under both.
 
 The guard in front of it refuses the rows SAS would have deleted. A
 missing or negative count is dropped outright by the reference program:
