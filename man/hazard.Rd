@@ -567,6 +567,13 @@ versions turned CoE off for any interval- or left-censored row (#750).
 
 Read \code{fit$spec$control$conserve_applied}, not
 \code{fit$spec$control$conserve}: the latter says only what you asked for.
+When CoE was applied, \code{fit$fit$conserve} records what it did to the
+start, as \verb{PROC HAZARD}'s Model Specifications marks it with \verb{#} and
+\code{*}: \code{fixmu_phase}, the phase whose \code{log_mu} CoE solves;
+\code{theta_start_used}, the start the optimizer was given, on the internal
+scale and named as \code{fit$fit$theta}; and \code{init_factor}, the common shift
+added to every phase's \code{log_mu} before that solve (\code{NA} if the shift
+could not be formed). It is \code{NULL} when CoE was not applied.
 \item \code{shape_param_count}: The number of baseline parameters at the front of
 \code{theta}: the scale and any shape parameters, so 2 for \code{"weibull"} and 1
 for \code{"exponential"}. For a single-distribution model only. The fit does

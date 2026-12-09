@@ -723,6 +723,13 @@ NULL
 #'
 #'   Read `fit$spec$control$conserve_applied`, not
 #'   `fit$spec$control$conserve`: the latter says only what you asked for.
+#'   When CoE was applied, `fit$fit$conserve` records what it did to the
+#'   start, as `PROC HAZARD`'s Model Specifications marks it with `#` and
+#'   `*`: `fixmu_phase`, the phase whose `log_mu` CoE solves;
+#'   `theta_start_used`, the start the optimizer was given, on the internal
+#'   scale and named as `fit$fit$theta`; and `init_factor`, the common shift
+#'   added to every phase's `log_mu` before that solve (`NA` if the shift
+#'   could not be formed). It is `NULL` when CoE was not applied.
 #' - `shape_param_count`: The number of baseline parameters at the front of
 #'   `theta`: the scale and any shape parameters, so 2 for `"weibull"` and 1
 #'   for `"exponential"`. For a single-distribution model only. The fit does
@@ -2006,6 +2013,8 @@ hazard <- function(formula = NULL,
     fit_state$conserve_constrained <- isTRUE(optim_result$conserve_constrained)
     fit_state$conserve_constrained_left <-
       isTRUE(optim_result$conserve_constrained_left)
+    # Which phase CoE solved, and the start it used (NULL without CoE).
+    fit_state$conserve <- optim_result$conserve_record
     fit_ran <- TRUE
     degraded_reasons$se <- optim_result$se_unavailable_reason
     degraded_reasons$conserved_variance <- optim_result$conserved_variance_reason
