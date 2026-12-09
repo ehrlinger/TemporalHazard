@@ -528,7 +528,12 @@ NULL
 #'   censored row with weight 0 drops out. The SAS equivalent is
 #'   `weights = ifelse(status == 0, 1, WT)`, times the event count when
 #'   `EVENT` counts more than one event on a row, which is what
-#'   [hzr_translate_sas()] writes. With `data`, a name is looked up
+#'   [hzr_translate_sas()] writes. That is the likelihood of HAZARD built
+#'   from its current source (C-Version 4.4.6). The older C-Version 4.3.0
+#'   build differs: it multiplies `WEIGHT` into an event row's log hazard
+#'   only, and leaves every row's cumulative hazard unweighted. A job with a
+#'   `WEIGHT` statement run under 4.3.0 therefore gives estimates that
+#'   `hazard()` does not reproduce (#805). With `data`, a name is looked up
 #'   among its columns first and then in the calling environment, on both
 #'   interfaces. [stats::lm()] also looks in `data` first, but then in the
 #'   formula's environment rather than the caller's, so a formula built
