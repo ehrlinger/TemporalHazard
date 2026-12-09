@@ -767,8 +767,15 @@ that `DEAD = 2` used to map straight onto `status = 2` and be fitted as
 interval-censored, which is a different likelihood branch rather than
 an under-count.
 
-A `WEIGHT` statement translates the same way, into
-`weights = ifelse(status == 0, 1, WT)`. Check which HAZARD build produced
+A `WEIGHT` statement folds into the same `weights`, multiplying the event
+count rather than replacing it. With `EVENT DEAD` and `WEIGHT WT` the pair
+is `weights = ifelse(DEAD > 0, DEAD * WT, 1)`: a row with `DEAD = 2` carries
+`2 * WT`, and a right-censored row still counts 1. Only when the event
+variable is 0/1 does that reduce to `ifelse(status == 0, 1, WT)`. Dropping
+the count fits a different likelihood without any error.
+`hzr_translate_sas()` writes the combined form for you.
+
+Check which HAZARD build produced
 the listing you compare against: the `Procedure HAZARD (C-Version ...)`
 note in the SAS log names it. `hazard()` reproduces C-Version 4.4.6, built
 from the current source, to the listing's printed digits. The older
