@@ -55,6 +55,29 @@ To run a source build, point `HAZAPPS` at the folder holding it. The
 that name. `run.sh` passes `HAZAPPS` with `sas -set`, because the lri site
 config overrides an exported `HAZAPPS`.
 
+## Weights with repeated events (#804)
+
+A second job, `payload/repeat-weighted.sas`, checks `WEIGHT` on
+counting-process data. `payload/repeat-weighted.csv` is simulated by
+`make-repeat-weighted-csv.R`: 300 subjects, 682 rows, 382 events. Each row
+is one interval (`START`, `STOP`] between a subject's events, entered with
+`LCENSOR START`, and `WT` is a fractional weight per subject. The model is
+the same early CDF (shapes fixed) plus constant phase, with `X` in both.
+
+```sh
+./run.sh repeat-weighted        # on the SAS box, HAZAPPS naming 4.4.6
+```
+```r
+job <- "repeat-weighted"; source("inst/extdata/weights-fixtures/parse-weighted-lst.R")
+```
+
+This builds `inst/fixtures/weighted-repeat-fractional.rds`. The R side is
+`hazard(Surv(start, stop, ev) ~ 1, weights = ifelse(ev > 0, wt, 1))`. The
+capture of 2026-12-09 (C-Version 4.4.6) gives log-likelihood −809.535, and
+R matches its estimates and standard errors within 1e-3 of a standard
+error. Weighting every row, dropping the weights, or dropping the entry
+time each misses by about 2 standard errors or more.
+
 ## Tolerances (R-side comparison)
 
 | Quantity                       | Tolerance        |

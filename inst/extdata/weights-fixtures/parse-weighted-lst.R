@@ -4,8 +4,9 @@
 # Usage (from the project root, after the SAS run via payload/run.sh):
 #
 #   source("inst/extdata/weights-fixtures/parse-weighted-lst.R")
+#   job <- "repeat-weighted"; source("inst/extdata/weights-fixtures/parse-weighted-lst.R")
 #
-# Inputs:
+# Inputs (for the default job):
 #   inst/extdata/weights-fixtures/payload/capture/avc-weighted.lst
 #   inst/extdata/weights-fixtures/payload/capture/weighted_meta.txt
 #
@@ -19,10 +20,22 @@
 # The coefficient-table and log-likelihood parsing mirror
 # stepwise-fixtures/parse-hazard-lst.R (same PROC HAZARD listing format).
 
-lst_file    <- "inst/extdata/weights-fixtures/payload/capture/avc-weighted.lst"
-meta_file   <- "inst/extdata/weights-fixtures/payload/capture/weighted_meta.txt"
-out_coef    <- "inst/extdata/weights-fixtures/payload/capture/weighted_coef.csv"
-fixture_out <- "inst/fixtures/weighted-avc-fractional.rds"
+# Which capture: set `job` before sourcing. "avc-weighted" (the default)
+# or "repeat-weighted", the repeated-events job of #804.
+if (!exists("job", inherits = FALSE)) job <- "avc-weighted"
+cap <- "inst/extdata/weights-fixtures/payload/capture/"
+if (identical(job, "avc-weighted")) {
+  meta_file   <- paste0(cap, "weighted_meta.txt")
+  out_coef    <- paste0(cap, "weighted_coef.csv")
+  fixture_out <- "inst/fixtures/weighted-avc-fractional.rds"
+} else if (identical(job, "repeat-weighted")) {
+  meta_file   <- paste0(cap, "repeat-weighted_meta.txt")
+  out_coef    <- paste0(cap, "repeat-weighted_coef.csv")
+  fixture_out <- "inst/fixtures/weighted-repeat-fractional.rds"
+} else {
+  stop("Unknown job: ", job, call. = FALSE)
+}
+lst_file <- paste0(cap, job, ".lst")
 
 stopifnot(file.exists(lst_file), file.exists(meta_file))
 
