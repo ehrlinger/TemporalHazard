@@ -35,6 +35,26 @@ non-integer `ipw` column appended. `ipw` is a closed-form function of
 values. Regenerate it with `make-avc-weighted-csv.R`. The exact formula is
 illustrative; only the *shared, fractional* values matter for parity.
 
+## Which HAZARD build is the reference
+
+The committed fixture is from HAZARD **C-Version 4.4.6**, built from
+`ehrlinger/hazard`, run on lri-sas-p-02 on 2026-12-09 (#803). R reproduces
+its listing to the printed digits: log-likelihood −178.336, and every
+estimate and standard error.
+
+The binary SAS runs by default on lri, `/programs/apps/sas/hazard`
+(→ `/opt/hazard/bin`, C-Version **4.3.0**), fits a **different**
+likelihood for `WEIGHT`. It weights only the log-hazard term and leaves
+every row's cumulative hazard unweighted, event rows included. On this job
+it gives −180.407 and early `AGE` −0.00229. A listing from that binary will
+fail the parity test, by design. `run.sh` writes the build that ran into
+`weighted_meta.txt` as `hazard_c_version`, and the test checks it.
+
+To run a source build, point `HAZAPPS` at the folder holding it. The
+`%HAZARD` macro calls `hazard.exe`, so copy the Linux binary `hazard` to
+that name. `run.sh` passes `HAZAPPS` with `sas -set`, because the lri site
+config overrides an exported `HAZAPPS`.
+
 ## Tolerances (R-side comparison)
 
 | Quantity                       | Tolerance        |

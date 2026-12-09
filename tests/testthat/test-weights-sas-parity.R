@@ -101,6 +101,38 @@ test_that("AVC fractional-weight fit: R log-likelihood matches SAS", {
 })
 
 
+# The fixture is HAZARD C-Version 4.4.6, built from ehrlinger/hazard, and R
+# reproduces its listing to the printed digits (#803). The tolerances above
+# are loose enough to pass a different model; this one is not. The 4.3.0
+# binary deployed on lri fits another likelihood (log-likelihood -180.407,
+# early AGE -0.00229) and fails every check here. The fit starts from
+# hazard()'s defaults: the shapes are fixed by the SAS job, and mu and the
+# AGE coefficients are not given.
+test_that("AVC fractional-weight fit: R reproduces the HAZARD 4.4.6 listing from default starts", {
+  skip_on_cran()
+  fix <- .hzr_load_weighted_fixture("avc-fractional")
+  if (is.null(fix)) {
+    skip("Weighted parity fixture weighted-avc-fractional.rds not found")
+  }
+  expect_equal(fix$meta$hazard_c_version, "4.4.6")
+
+  r_fit <- .weighted_parity_run()
+  f <- r_fit$fit
+  expect_true(f$converged)
+  # Half a unit in the listing's third decimal.
+  expect_lt(abs(f$objective - fix$final$logLik), 5e-4)
+
+  sas <- fix$final$coef
+  nm <- paste0(sas$phase, ".", ifelse(sas$variable %in% c("e0", "c0"), "log_mu", sas$variable))
+  expect_equal(nm, c("early.log_mu", "early.age", "constant.log_mu", "constant.age"))
+  est <- f$theta[nm]
+  se <- sqrt(diag(stats::vcov(r_fit)))[nm]
+  # A thousandth of a standard error, and 2e-3 relative on the standard
+  # errors, as in test-repeated-events-parity.R.
+  expect_lt(max(abs(est - sas$estimate) / sas$std_error), 1e-3)
+  expect_lt(max(abs(se / sas$std_error - 1)), 2e-3)
+})
+
 # Sanity: the loader/validator work on a synthetic fixture (no SAS output
 # required).  Mirrors the stepwise fixture-validator tests.
 test_that("weighted fixture validator rejects malformed input", {

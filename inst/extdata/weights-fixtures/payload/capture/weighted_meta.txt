@@ -1,0 +1,12 @@
+sas_version=9.4
+dataset=avc
+dist=multiphase
+model=early_cdf+constant
+covariates=age
+weight_var=ipw
+weight_kind=fractional
+conserve=1
+proc_hazard=SAS HAZARD (PROC HAZARD via %HAZARD macro), WEIGHT IPW
+captured_on=2026-12-09
+hazard_c_version=4.4.6
+logLik=-178.336
