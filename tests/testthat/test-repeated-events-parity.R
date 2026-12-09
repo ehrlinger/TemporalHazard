@@ -317,3 +317,90 @@ test_that("hzr_translate_sas() on the cardioversion job builds EVENTS, then stop
   # The job's line 65 is job code, not macro code; the document stops on it.
   expect_error(eval(job$calls$rewrite, env), "IV_EVENT=IV_EVENT+0.0001141553", fixed = TRUE)
 })
+
+# From default starts (#681). The fits above start at the job's PARMS, where
+# SAS's iteration 0 already sits at the optimum, so they show the search can
+# stay at the answer, not that it can find it. These drop the starts the
+# translator writes -- theta and every shape argument the job does not FIX --
+# and fit with hazard()'s default control.
+#
+# The default start is far from the answer: every free shape at 1 (log 0
+# against the listing's log t_half of -4.57), every coefficient at 0. On lri
+# at 2373133c (2026-12-09) only start 4 of 5 reached the listing for the
+# first model and starts 4 and 5 for the stratified one; the others stopped
+# 4 to 9 log-likelihood units below. So the match depends on the default
+# five starts, and this asserts that all five ran.
+strip_starts <- function(cl) {
+  cl$theta <- NULL
+  shapes <- c("t_half", "nu", "m", "tau", "gamma", "alpha", "eta")
+  ph <- cl$phases
+  for (i in seq_along(ph)[-1L]) {
+    p <- ph[[i]]
+    fx <- if (is.null(p$fixed)) character(0) else eval(p$fixed)
+    if (identical(fx, "shapes")) next
+    ph[[i]] <- p[!names(p) %in% setdiff(shapes, fx)]
+  }
+  cl$phases <- ph
+  cl
+}
+
+fit_default_starts <- function(job, events, fit_slot, status_slot) {
+  env <- new.env()
+  env$EVENTS <- stats::setNames(events, toupper(names(events)))
+  eval(job$calls[[status_slot]], env)
+  cl <- job$calls[[fit_slot]][[3L]]
+  # The emitted call must carry starts, or stripping them tests nothing.
+  expect_false(is.null(cl$theta))
+  cl <- strip_starts(cl)
+  expect_null(cl$theta)
+  # Perturbed starts that stop at worse optima can warn about their Hessians;
+  # the reported fit is checked against the listing below.
+  fit <- suppressWarnings(eval(cl, env))
+  starts <- fit$fit$starts
+  expect_equal(nrow(starts), 5L)
+  expect_equal(sum(starts$best, na.rm = TRUE), 1L)
+  fit
+}
+
+test_that("hz.ce_cardioversion_repeated.ehb: the first model reaches the listing from default starts", {
+  testthat::skip_on_cran()
+  testthat::skip_if_not_installed("haven")
+  dir <- skip_if_no_maze_datasets()
+  job <- cardioversion_job(dir)
+
+  fit <- fit_default_starts(job, cardioversion_events(dir), "fit", "status")
+  expect_listing_rows(fit)
+  sas <- sas_table(
+    c("phase_1.log_mu", "phase_1.log_t_half", "phase_1.nu", "phase_1.m",
+      "phase_2.log_mu", "phase_2.log_tau", "phase_2.gamma", "phase_2.alpha", "phase_2.eta"),
+    logged = c(FALSE, FALSE, TRUE, TRUE, FALSE, FALSE, TRUE, TRUE, TRUE),
+    est = c(-1.19976, -4.56749, -1.76693, 1.761105, -1.40628, -0.609944, 1.863922, 0.916978,
+            -1.99124),
+    se = c(0.09400547, 0.06371024, 0.2689927, 0.3089678, 0.2012175, 0.3764006, 0.6892761,
+           0.3171719, 0.8600162)
+  )
+  expect_matches_listing(fit, sas, ll = -267.885)
+})
+
+test_that("hz.ce_cardioversion_repeated.ehb: the stratified model reaches the listing from default starts", {
+  testthat::skip_on_cran()
+  testthat::skip_if_not_installed("haven")
+  dir <- skip_if_no_maze_datasets()
+  job <- cardioversion_job(dir)
+
+  fit <- fit_default_starts(job, cardioversion_events(dir), "fit_2", "status_2")
+  expect_listing_rows(fit)
+  sas <- sas_table(
+    c("phase_1.log_mu", "phase_1.log_t_half", "phase_1.nu", "phase_1.m",
+      "phase_1.MAZE_PRC", "phase_1.ISO_PVI",
+      "phase_2.log_mu", "phase_2.log_tau", "phase_2.gamma", "phase_2.alpha", "phase_2.eta",
+      "phase_2.MAZE_PRC", "phase_2.ISO_PVI"),
+    logged = c(FALSE, FALSE, TRUE, TRUE, FALSE, FALSE,
+               FALSE, FALSE, TRUE, TRUE, TRUE, FALSE, FALSE),
+    est = c(-1.02384, -4.56614, -1.77136, 1.770403, -0.54922, 0.1504561,
+            -1.16547, -0.692292, 2.014376, 0.7332091, -2.11007, -0.938336, -0.461191),
+    se = c(0.1162237, 0.06331743, 0.2646996, 0.3068885, 0.1807944, 0.2205966,
+           0.2346658, 0.3799748, 0.8113678, 0.2687002, 0.9540579, 0.1622002, 0.2525617)
+  )
+  expect_matches_listing(fit, sas, ll = -242.254)
+})
