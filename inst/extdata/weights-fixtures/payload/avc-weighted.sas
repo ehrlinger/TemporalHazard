@@ -13,7 +13,10 @@
  * hazard(weights = ifelse(dead == 0, 1, ipw)) for NON-INTEGER weights --
  * roadmap 7a / FIXTURE-GAP-LIST B5.  WEIGHT multiplies event rows only;
  * a right-censored row counts 1 whatever its IPW (setlik.c, #755), so
- * the R side cannot pass IPW straight through.  R-side correctness is
+ * the R side cannot pass IPW straight through.  That is HAZARD C-Version
+ * 4.4.6 built from ehrlinger/hazard.  The 4.3.0 binary deployed on lri
+ * fits a different likelihood (weight on log h only, every H unweighted)
+ * and is not the reference (#803).  R-side correctness is
  * already proven by the additive-split + linear-scaling invariants in
  * test-weights.R; this fixture is the external SAS confirmation.
  *
@@ -39,7 +42,9 @@ OPTIONS SASAUTOS=("&_macros" SASAUTOS);
 %end;
 OPTIONS SET=TMPDIR "&_hz_tmp";
 
-/* SAS site config overrides HAZAPPS; override it back to the local build. */
+/* SAS site config overrides HAZAPPS, and %sysget() then reads the site's
+   value, so this cannot restore the shell's. run.sh passes HAZAPPS with
+   -set on the sas command line instead, which does override it (#803). */
 %let _hz_apps = %sysget(HAZAPPS);
 %if %length(&_hz_apps) > 0 %then %do;
   OPTIONS SET=HAZAPPS "&_hz_apps";
@@ -104,6 +109,7 @@ DATA _NULL_;
   PUT "weight_var=ipw";
   PUT "weight_kind=fractional";
   PUT "conserve=1";
-  PUT "proc_hazard=SAS HAZARD (PROC HAZARD via %HAZARD macro), WEIGHT IPW";
+  /* Single quotes: in double quotes SAS expands %HAZARD as a macro call. */
+  PUT 'proc_hazard=SAS HAZARD (PROC HAZARD via %HAZARD macro), WEIGHT IPW';
   PUT "captured_on=&run_date";
 RUN;

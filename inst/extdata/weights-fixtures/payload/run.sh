@@ -39,6 +39,13 @@ if [ -z "${HAZAPPS:-}" ]; then
   echo "  Set HAZAPPS=/path/to/dir/containing/hazard.exe before running."
   exit 1
 fi
+# The %HAZARD macro runs $HAZAPPS/hazard.exe on every platform, but a Linux
+# build of ehrlinger/hazard is named plain `hazard`.
+if [ ! -f "$HAZAPPS/hazard.exe" ]; then
+  echo "ERROR: $HAZAPPS has no hazard.exe, which the %HAZARD macro calls."
+  echo "  For a source build: cp $HAZAPPS/hazard $HAZAPPS/hazard.exe"
+  exit 1
+fi
 export HAZAPPS
 
 # ---------------------------------------------------------------------------
@@ -76,6 +83,9 @@ echo "HZ_MACROS=$HZ_MACROS"
 echo ""
 
 mkdir -p capture
+# Clear the last run's output, so a failed run cannot leave an old listing
+# or meta in capture/ to be read as this run's result.
+rm -f avc-weighted.lst avc-weighted.log capture/avc-weighted.lst capture/weighted_meta.txt
 
 # SAS Foundation overrides $TMPDIR internally to /saswork/, breaking the
 # XPORT handoff to the C binary.  Pass HZ_TMPDIR so the SAS script can call
@@ -87,10 +97,23 @@ export HZ_TMPDIR="$HOME/tmp"
 echo "Running SAS..."
 # Run SAS; capture exit code without letting set -e abort before we report
 sas_rc=0
-sas avc-weighted.sas || sas_rc=$?
+# The site SAS config sets HAZAPPS at startup and wins over the shell's, so an
+# exported HAZAPPS never reaches the %HAZARD macro (#803). An option on the
+# command line overrides the config.
+sas -set HAZAPPS "$HAZAPPS" avc-weighted.sas || sas_rc=$?
 
 if [ $sas_rc -ne 0 ]; then
   echo "WARNING: SAS exited with code $sas_rc -- check avc-weighted.log for errors."
+fi
+
+# Which HAZARD build ran. It is printed to the log, not the listing, and two
+# builds fit different WEIGHT likelihoods (#803), so it goes in the meta.
+if [ -f avc-weighted.log ] && [ -f capture/weighted_meta.txt ]; then
+  # No match when SAS failed before HAZARD ran: that must not stop the script
+  # under `set -e` before it prints the log below.
+  hz_ver=$(grep -o 'C-Version [0-9.]*' avc-weighted.log | head -1 | sed 's/C-Version //' || true)
+  echo "hazard_c_version=${hz_ver:-unknown}" >> capture/weighted_meta.txt
+  echo "HAZARD C-Version: ${hz_ver:-unknown}"
 fi
 
 # Copy the SAS listing to capture/ -- this is the raw output parsed by R
@@ -111,3 +134,10 @@ fi
 echo ""
 echo "Files in capture/:"
 ls -lh capture/ 2>/dev/null || echo "(empty)"
+
+# A run with no listing, or with no HAZARD version in its log, is not a
+# capture. A non-zero SAS code alone is not: SAS returns 1 for warnings.
+if [ ! -f capture/avc-weighted.lst ] || [ "${hz_ver:-unknown}" = "unknown" ]; then
+  echo "CAPTURE FAILED: do not build a fixture from this run."
+  exit 1
+fi

@@ -134,6 +134,8 @@
       sas_version = meta_kv[["sas_version"]] %||% NA_character_,
       captured_on = meta_kv[["captured_on"]] %||% NA_character_,
       proc_hazard = meta_kv[["proc_hazard"]] %||% NA_character_,
+      # Two HAZARD builds fit different WEIGHT likelihoods (#803).
+      hazard_c_version = meta_kv[["hazard_c_version"]] %||% NA_character_,
       notes       = meta_kv[["notes"]]
     ),
     final = list(

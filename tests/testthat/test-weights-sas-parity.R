@@ -10,15 +10,26 @@
 #
 # R-side correctness is already proven without SAS by the additive-split
 # and linear-scaling invariants in test-weights.R.  This test adds the
-# external SAS confirmation, and like the other parity tests it skips
-# gracefully when the capture fixture is absent, so the package installs
-# and passes CI with no SAS output.
+# external SAS confirmation. The fixture is committed (HAZARD 4.4.6, #803),
+# so unlike the other parity tests a missing fixture fails rather than skips.
 #
-# To enable: run the SAS template in
+# To recapture: run the SAS template in
 #   inst/extdata/weights-fixtures/payload/avc-weighted.sas  (via run.sh)
 # then convert the listing with
 #   source("inst/extdata/weights-fixtures/parse-weighted-lst.R")
 # which writes inst/fixtures/weighted-avc-fractional.rds.
+
+# The fixture is committed (#803), so a missing one is a packaging fault,
+# not an optional capture: fail rather than turn every parity check into a
+# green skip.
+.weighted_parity_fixture <- function() {
+  fix <- .hzr_load_weighted_fixture("avc-fractional") # nolint: object_usage_linter.
+  if (is.null(fix)) {
+    stop("weighted-avc-fractional.rds is not installed; it is committed under inst/fixtures/",
+         call. = FALSE)
+  }
+  fix
+}
 
 .weighted_parity_tolerance <- list(
   logLik      = 0.5,    # absolute
@@ -32,7 +43,7 @@
   csv <- system.file("extdata", "weights-fixtures", "payload",
                      "avc-weighted.csv", package = "TemporalHazard")
   if (!nzchar(csv) || !file.exists(csv)) {
-    testthat::skip("avc-weighted.csv payload not found")
+    stop("avc-weighted.csv payload not found", call. = FALSE)
   }
   d <- utils::read.csv(csv, stringsAsFactors = FALSE)
   d <- d[stats::complete.cases(d[, c("int_dead", "dead", "age", "ipw")]), ]
@@ -62,10 +73,7 @@
 
 test_that("AVC fractional-weight fit: R covariate estimates match SAS", {
   skip_on_cran()
-  fix <- .hzr_load_weighted_fixture("avc-fractional")
-  if (is.null(fix)) {
-    skip("Weighted parity fixture weighted-avc-fractional.rds not found")
-  }
+  fix <- .weighted_parity_fixture()
 
   r_fit  <- .weighted_parity_run()
   r_coef <- coef(r_fit)
@@ -88,10 +96,7 @@ test_that("AVC fractional-weight fit: R covariate estimates match SAS", {
 
 test_that("AVC fractional-weight fit: R log-likelihood matches SAS", {
   skip_on_cran()
-  fix <- .hzr_load_weighted_fixture("avc-fractional")
-  if (is.null(fix)) {
-    skip("Weighted parity fixture weighted-avc-fractional.rds not found")
-  }
+  fix <- .weighted_parity_fixture()
 
   r_fit <- .weighted_parity_run()
   expect_equal(r_fit$fit$objective, fix$final$logLik,
@@ -100,6 +105,35 @@ test_that("AVC fractional-weight fit: R log-likelihood matches SAS", {
                               ") vs SAS logLik (", fix$final$logLik, ")"))
 })
 
+
+# The fixture is HAZARD C-Version 4.4.6, built from ehrlinger/hazard, and R
+# reproduces its listing to the printed digits (#803). The tolerances above
+# are loose enough to pass a different model; this one is not. The 4.3.0
+# binary deployed on lri fits another likelihood (log-likelihood -180.407,
+# early AGE -0.00229) and fails every check here. The fit starts from
+# hazard()'s defaults: the shapes are fixed by the SAS job, and mu and the
+# AGE coefficients are not given.
+test_that("AVC fractional-weight fit: R reproduces the HAZARD 4.4.6 listing from default starts", {
+  skip_on_cran()
+  fix <- .weighted_parity_fixture()
+  expect_equal(fix$meta$hazard_c_version, "4.4.6")
+
+  r_fit <- .weighted_parity_run()
+  f <- r_fit$fit
+  expect_true(f$converged)
+  # Half a unit in the listing's third decimal.
+  expect_lt(abs(f$objective - fix$final$logLik), 5e-4)
+
+  sas <- fix$final$coef
+  nm <- paste0(sas$phase, ".", ifelse(sas$variable %in% c("e0", "c0"), "log_mu", sas$variable))
+  expect_equal(nm, c("early.log_mu", "early.age", "constant.log_mu", "constant.age"))
+  est <- f$theta[nm]
+  se <- sqrt(diag(stats::vcov(r_fit)))[nm]
+  # A thousandth of a standard error, and 2e-3 relative on the standard
+  # errors, as in test-repeated-events-parity.R.
+  expect_lt(max(abs(est - sas$estimate) / sas$std_error), 1e-3)
+  expect_lt(max(abs(se / sas$std_error - 1)), 2e-3)
+})
 
 # Sanity: the loader/validator work on a synthetic fixture (no SAS output
 # required).  Mirrors the stepwise fixture-validator tests.

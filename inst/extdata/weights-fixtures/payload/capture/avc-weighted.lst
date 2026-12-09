@@ -1,0 +1,124 @@
+                                                           The SAS System                      13:30 Wednesday, December 9, 2026   1
+
+                          T H R E E   P H A S E   P A R A M E T R I C   H A Z A R D   P R O C E D U R E
+
+    Initial Summary:
+    ================
+
+      There are   310 observations available for analysis with:
+                             70 events
+                            240 Right Censored Observations
+                            310 Total Subjects
+
+                                                         Variable        Min            Max
+                                    -----------------------------------------------------------
+                                    Time:                INT_DEAD    0.001368954       170.5826
+                                    Event:               DEAD                  0              1
+                                    Weight:              IPW             0.50271            1.5
+                                    -----------------------------------------------------------
+
+   *------*
+   | Note |
+   *------*
+
+      in  240 observation(s) RCENSOR has been changed from 0 to 1
+
+
+
+
+    Concomitant Information:
+    ========================
+
+
+                              Phase     Variable           Mean          Min           Max
+                              -----------------------------------------------------------------
+                              Early:    AGE               120.2347     0.9199368      790.9813
+                                        -------------------------------------------------------
+                              Constant: AGE               120.2347     0.9199368      790.9813
+                              -----------------------------------------------------------------
+                                                           The SAS System                      13:30 Wednesday, December 9, 2026   2
+
+
+
+    Model Specifications:
+    =====================
+
+                                       Initial Parameter Values
+                                       ------------------------                                                    Starting
+          Phase        Parameter       Specified        Used       |  Theta                          Estimated?    Value
+          -------------------------------------------------------------------------------------------------------------------
+          Early:       DELTA                    0             0    |  E1                             No
+                       THALF            0.1512095     0.1512095    |  E2                             No
+                        (RHO                          0.1512095)   |
+                       NU                1.438652      1.438652    |  E3                             No
+                       M                        1             1    |  E4                             No
+                       MUE              0.2361727      0.178887 *  |  E0 = Ln(muE)                   Yes               -1.721
+                       ------------------------------------------------------------------------------------------------------
+          Constant:    MUC           0.0005436977  0.0004118193 *  |  C0 = Ln(muC)                   Yes             -7.79493
+          -------------------------------------------------------------------------------------------------------------------
+    * The value used is different from the value specified.
+
+    Based on the values used, the following flags and equations have been set:
+          *-------------------------------------------------*
+          |  Early:                                         |
+          |        Delta = 0                Yes             |
+          |        M*Nu = |1|               No              |
+          |        M>0, Nu>0, Generic equations 6 - 8       |
+          |  Constant:                                      |
+          |        Equations 24 - 25                        |
+          *-------------------------------------------------*
+
+
+    Computational Methods:
+    ======================
+
+      Optimization: Newton method using analytic derivatives
+                    initiated using an initial hessian matrix
+
+      Conservation of events: Invoked initially
+
+
+    Results:
+    ========
+
+
+
+        Optimization terminated after    0 iterations and     7 function evaluations
+        Normal exit: Convergence attained
+        Log base 10 of condition code =     5.441579
+        Number of events conserved =           70
+
+        Log likelihood =     -178.336
+                                                           The SAS System                      13:30 Wednesday, December 9, 2026   3
+
+
+
+    Final Results:
+    ==============
+
+
+                                                  Parameter Estimate Summary
+
+                         Phase      Parameter    Estimate       Std error             Z          Prob>|Z|
+                         -------------------------------------------------------------------------------------
+                         Early:     E0              -1.47746      0.2116344         -6.981          <.0001
+                                    AGE          -0.00295837    0.001877695         -1.576          0.1151
+                                    --------------------------------------------------------------------------
+                         Constant:  C0              -7.63943      0.5796604        -13.179          <.0001
+                                    AGE          0.001535289    0.001935891          0.793          0.4277
+                         -------------------------------------------------------------------------------------
+
+
+                                                  Estimates for Model Parameters
+
+                                          Phase       Parameter     Fixed?     Estimate
+                                          ------------------------------------------------
+                                          Early:      DELTA         Yes                  0
+                                                      THALF         Yes          0.1512095
+                                                       (RHO                      0.1512095)
+                                                      NU            Yes           1.438652
+                                                      M             Yes                  1
+                                                      MUE                        0.2282174
+                                                      ------------------------------------
+                                          Constant:   MUC                     0.0004811032
+                                          ------------------------------------------------
