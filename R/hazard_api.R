@@ -726,8 +726,11 @@ NULL
 #'   When CoE was applied, `fit$fit$conserve` records what it did to the
 #'   start, as `PROC HAZARD`'s Model Specifications marks it with `#` and
 #'   `*`: `fixmu_phase`, the phase whose `log_mu` CoE solves;
-#'   `theta_start_used`, the start the optimizer was given, on the internal
-#'   scale and named as `fit$fit$theta`; and `init_factor`, the common shift
+#'   `theta_start_used`, the start after both CoE steps, on the internal
+#'   scale and named as `fit$fit$theta`. That is the base start, the first
+#'   row of `fit$fit$starts`, before `n_starts` perturbs it; after a limit
+#'   restart (`fit$fit$limit`) it is the start of the restart that won.
+#'   `init_factor` is the common shift
 #'   added to every phase's `log_mu` before that solve (`NA` if the shift
 #'   could not be formed). It is `NULL` when CoE was not applied.
 #' - `shape_param_count`: The number of baseline parameters at the front of

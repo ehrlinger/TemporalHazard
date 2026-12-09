@@ -10,9 +10,17 @@ skip_on_cran()
 # shift of the initial scaling.
 #
 # The record is checked against what it claims, not only for its shape: the
-# recorded start must conserve the events, and every other entry must be the
-# specified start moved by the recorded shift. A record copied from the
-# specified start, or taken before the scaling, fails both.
+# recorded start must conserve the events, every other entry must be the
+# specified start moved by the recorded shift, and the conserved phase must be
+# the one the selection rule picks there. A record copied from the specified
+# start, or taken before the scaling, fails the first two; a phase named by
+# position fails the third, since on both fixtures the conserved phase is not
+# the first.
+#
+# Under a common shift the expected count is linear in it, so the scaling
+# alone conserves the events and the closed-form solve that follows moves
+# nothing at the start. A record taken between the two would be the same
+# vector; no fixture here can tell them apart.
 
 coe_record_fit <- function(phases, conserve = TRUE) {
   data(avc, package = "TemporalHazard", envir = environment())
@@ -21,7 +29,8 @@ coe_record_fit <- function(phases, conserve = TRUE) {
   suppressWarnings(hazard(
     survival::Surv(int_dead, dead) ~ 1, data = avc, dist = "multiphase",
     phases = phases, fit = TRUE,
-    control = list(n_starts = 1, conserve = conserve, maxit = 10)
+    control = list(n_starts = 1, conserve = conserve, maxit = 10,
+                   limit_restart = FALSE)
   ))
 }
 
@@ -35,6 +44,8 @@ coe_specified_start <- function(phases) {
 expect_coe_record <- function(fit, phases) {
   rec <- fit$fit$conserve
   expect_true(fit$spec$control$conserve_applied)
+  # One start and no restart, so the record is of the start that was fitted.
+  expect_null(fit$fit$limit)
   expect_named(rec, c("fixmu_phase", "theta_start_used", "init_factor"))
   expect_length(rec$fixmu_phase, 1L)
   expect_true(rec$fixmu_phase %in% names(phases))
@@ -48,6 +59,14 @@ expect_coe_record <- function(fit, phases) {
     stats::setNames(vector("list", length(v)), names(v))
   )
   expect_equal(sum(h), sum(fit$data$status == 1), tolerance = 1e-8)
+
+  # The conserved phase is the one the selection rule picks at the recorded
+  # start.
+  expect_identical(rec$fixmu_phase, .hzr_select_fixmu_phase(
+    rec$theta_start_used, fit$data$time, fit$data$status, v, none,
+    stats::setNames(vector("list", length(v)), names(v))
+  ))
+  expect_false(identical(rec$fixmu_phase, names(phases)[1]))
 
   # The shift moved the start: a zero or NA shift would mean nothing was
   # scaled, and the `*` would have nothing to mark.
