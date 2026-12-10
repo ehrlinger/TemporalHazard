@@ -108,7 +108,8 @@ print(x, digits = 4, ...)
   For single-distribution fits, `"score"` computes the observed
   information numerically via the suggested numDeriv package and errors
   if it is not installed; a multiphase fit uses the analytic Hessian
-  instead and does not need it. See
+  instead, and needs numDeriv only when any row is left- or
+  interval-censored, where the analytic Hessian declines. See
   [`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md).
 
 - id:
@@ -378,14 +379,15 @@ saved.
 
 When `scope` is supplied, each replicate instead runs a fresh
 [`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md)
-selection on the resampled data (starting from a fixed-shape refit of
-`object`) instead of refitting `object`'s exact formula. This is the R
+selection on the resampled data, starting from a refit of `object`'s own
+model there, instead of refitting `object`'s exact formula. The shapes
+are fixed in that refit only where `object` fixes them. This is the R
 equivalent of the SAS `%HAZBOOT` macro: fit the hazard shape with no
-covariates (fixing it via `hzr_phase(..., fixed = "shapes")`), then
-bootstrap-screen candidate covariates for how often they enter the
-model. `summary$pct` then reports the selection frequency across
-replicates, and `summary$mean`/`sd`/`ci_*` describe the coefficient
-distribution conditional on selection.
+covariates, fix it with `hzr_phase(..., fixed = "shapes")`, and pass
+that fit as `object`; the screen then counts how often each candidate
+covariate enters the model. `summary$pct` then reports the selection
+frequency across replicates, and `summary$mean`/`sd`/`ci_*` describe the
+coefficient distribution conditional on selection.
 
 A replicate in which any fit (the base refit, a stepwise refit or the
 final fit) may not be a maximum, by the rule

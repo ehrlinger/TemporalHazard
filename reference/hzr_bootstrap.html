@@ -170,7 +170,9 @@ candidates tractable. Following SAS, the variance used during
 final-model standard errors are unaffected. For single-distribution
 fits, <code>"score"</code> computes the observed information numerically via the
 suggested <span class="pkg">numDeriv</span> package and errors if it is not installed; a
-multiphase fit uses the analytic Hessian instead and does not need it.
+multiphase fit uses the analytic Hessian instead, and needs
+<span class="pkg">numDeriv</span> only when any row is left- or interval-censored, where
+the analytic Hessian declines.
 See <code><a href="hzr_stepwise.html">hzr_stepwise()</a></code>.</p></dd>
 
 
@@ -420,11 +422,12 @@ saved.</p>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>When <code>scope</code> is supplied, each replicate instead runs a fresh
-<code><a href="hzr_stepwise.html">hzr_stepwise()</a></code> selection on the resampled data (starting from a
-fixed-shape refit of <code>object</code>) instead of refitting <code>object</code>'s exact
-formula. This is the R equivalent of the SAS <code>%HAZBOOT</code> macro: fit the
-hazard shape with no covariates (fixing it via <code>hzr_phase(..., fixed = "shapes")</code>), then bootstrap-screen candidate covariates for how often
-they enter the model. <code>summary$pct</code> then reports the selection
+<code><a href="hzr_stepwise.html">hzr_stepwise()</a></code> selection on the resampled data, starting from a refit
+of <code>object</code>'s own model there, instead of refitting <code>object</code>'s exact
+formula. The shapes are fixed in that refit only where <code>object</code> fixes
+them. This is the R equivalent of the SAS <code>%HAZBOOT</code> macro: fit the
+hazard shape with no covariates, fix it with <code>hzr_phase(..., fixed = "shapes")</code>, and pass that fit as <code>object</code>; the screen then counts how
+often each candidate covariate enters the model. <code>summary$pct</code> then reports the selection
 frequency across replicates, and <code>summary$mean</code>/<code>sd</code>/<code>ci_*</code> describe the
 coefficient distribution conditional on selection.</p>
 <p>A replicate in which any fit (the base refit, a stepwise refit or the final
