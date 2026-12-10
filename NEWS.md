@@ -1,3 +1,196 @@
+# TemporalHazard 1.4.1
+
+A GitHub release, not submitted to CRAN; CRAN carries 1.4.0. It is a patch
+release, but some calls that ran under 1.4.0 now give a different result:
+
+- Under `objective = "likelihood"`, a fit with weighted interval- or
+  left-censored rows no longer conserves events by default (#778).
+  `conserve = TRUE` still forces it.
+- `hzr_stepwise()` counts `max_move` per variable and phase, keeps a frozen
+  variable out, and bars a just-dropped variable from the next forward
+  step, as PROC HAZARD's `MOVE=` does (#584). A selection can take fewer
+  steps and reach a different model.
+- A model translated by `hzr_translate_sas()` now fits only the rows
+  complete on every phase variable, as PROC HAZARD does. Before, a row
+  missing a phase variable outside the fitted formulas stopped the job
+  (#395). The translation also carries the job's `MOVE=` (#584).
+- A weighted multiphase fit whose weights sum to a small total, 1 for
+  instance, no longer reads a well-identified `t_half` as a flat span and
+  refits from the restart grid, so its estimates can differ (#791).
+
+It adds `hzr_conserve_info()`.
+
+* Under `objective = "sas"` with interval-censored rows, four more messages
+  no longer call the objective a likelihood (#563): `hazard()`'s warning when
+  the optimizer's polish found no maximum (`nlm()` code 5), the reason
+  `predict()` and `print()` give for a fit that ended where its objective is
+  undefined, `predict()`'s advice to refit from starting values where it is
+  finite, and the multiphase error counting starts that ended there. The
+  code 5 warning now says "log-likelihood", not "likelihood", for an
+  ordinary fit.
+
+* Two internal `predict()` calls in the cumulative-hazard helper behind
+  `hzr_deciles()` and `hzr_gof()` now carry the `stats::` prefix, like the
+  rest of `R/diagnostics.R`. No change in results (#769).
+
+* `hzr_jacobian()` returns `names = character(0)`, not `NULL`, for a
+  prediction that depends on no parameter: the relative hazard or linear
+  predictor of a Weibull fit with no covariate in use, which is exact and
+  has a standard error of 0. `J` then has no columns, as before; `?hzr_jacobian`
+  now says so, and a test rebuilds every `se.fit` from the attribute (#770).
+
+* The `Limit check:` line of `print()` and `summary()` no longer reads a
+  bare "none" where that overstates what was checked. On a fit that did not
+  converge, or has no finite objective, it now says the checks that need an
+  optimum (the unusable-Hessian and flat-span checks) did not run (#780).
+  Where the ridge check below could not run, on a fit with a cdf or
+  hazard phase whose `nu` and `m` are both free, it says the ridge where
+  `nu` goes to 0 while `m` grows without bound was not checked (#779).
+
+* A multiphase fit that conserves events with interval- or left-censored
+  rows under `objective = "likelihood"` is now flagged. Since #778 such a
+  fit conserves only when asked, with `control = list(conserve = TRUE)`
+  (see the entry below on the new default). Such a
+  fit is constrained: Conservation of Events counts each of those rows as
+  one event, which is the score equation under `objective = "sas"` but not
+  under `"likelihood"`, so the fit lies below the likelihood's maximum (by
+  1.2 to 1.5 log-likelihood units in the #778 example) while its standard
+  errors, z-tests and stepwise score tests treat it as the maximum. It used
+  to say nothing. `fit$fit$conserve_constrained` is now `TRUE` on such a
+  fit, `hazard()` warns with class `hzr_coe_constrained`, `print()` and
+  `summary()` show a line, and `hzr_stepwise()` warns once on such a base,
+  saying under `criterion = "score"` that the score statistics carry the
+  base's own score. Each message names the alternatives:
+  `control = list(conserve = FALSE)` for the maximum-likelihood fit, or
+  `objective = "sas"` to conserve exactly, as SAS/C HAZARD does (offered
+  only where there are no left-censored rows, which it refuses). A fit that
+  asks for conservation is otherwise unchanged (#778, #754).
+
+* A test now pins the wording of `hazard()`'s "kept rising" warning for an
+  `objective = "sas"` fit whose interval-censored rows all have weight 0: it
+  names the log-likelihood, because those rows do not enter the fit. No
+  change in behaviour (#563, follow-up to #781).
+
+* `hazard()` now checks a multiphase fit for the ridge where a cdf or hazard
+  phase's `nu` goes to 0 while `m` grows without bound (#779). Along it the
+  phase tends to a power law in t that stops at 1, and only `m * nu` is
+  identified, so a fit there can stop at any large `m` and still give it an
+  ordinary z-test. The check moves `m` up tenfold with `m * nu` held, and
+  `nu` up with `m` held, and asks the objective about each. It only
+  reports: no fit is restarted or changed. The result is
+  `fit$fit$limit_ridge`, and `print()` and `summary()` add a `Ridge:` line
+  for a phase on the ridge. The `Limit check:` line says "not checked" for
+  the ridge only where the check could not run.
+
+* The limit layer's span check, which asks whether moving a cdf or hazard
+  phase's `t_half` across the data's range costs nothing, now reads the
+  objective's change per unit of weight, as the #779 ridge check does. A
+  weighted fit's verdict no longer depends on how the weights are scaled:
+  weights summing to 1 could read a well-identified `t_half` as a flat span
+  and send the fit through the restart grid (#791).
+
+* `?hazard` now says, under `weights`, that a total weight near 1e10 is not
+  supported: the optimizer treats a log-likelihood of -1e10 or below as
+  infeasible, so such a fit can be refused with `hzr_infeasible_start`.
+  Rescale the weights first (#513).
+
+* `predict(newdata = )` no longer hides why rebuilding the design failed.
+  When a term does not give one value per row of `newdata`, the error still
+  names it first (#409), and now follows that with the error the build
+  itself raised, unless that error is only the same row mismatch. A
+  list-valued term (`invalid type (list) ...`), a factor in the formula's
+  environment whose levels changed, or a `model.frame()` call failing inside
+  your own term was
+  replaced by the naming error, which could leave you repairing a term that
+  was not the cause (#446).
+
+* **Conservation of Events is now off by default under `objective =
+  "likelihood"` when any interval- or left-censored row carries weight.**
+  There the conserved identity is not the interval term's score equation,
+  so the conserved fit was a constrained one, below the likelihood's
+  maximum: by 1.2 to 1.5 log-likelihood units on the 400 rows of the #778
+  example, a gap that cross-started fits confirm is the constraint and not a
+  second optimum. Such fits now return the maximum, and record
+  `conserve_disabled_reason = "interval_likelihood"`. `control = list(conserve
+  = TRUE)` still conserves, flagged as constrained (#786). Under
+  `objective = "sas"` CoE stays on, as it is that objective's score
+  equation, so a job translated from SAS with `ICENSOR`, which is fitted
+  under `"sas"` (#543), still reproduces `PROC HAZARD`. `hzr_bootstrap()`
+  keeps the original fit's choice in every replicate, so a resample that
+  draws no interval-censored row is not conserved when the fit was not
+  (#778).
+
+* `hazard()` checks `time_lower` and `time_upper` for finite, non-negative
+  values after it drops the rows at time 0, not before. A time-0 row with a
+  missing bound no longer stops the fit, since PROC HAZARD deletes that row
+  whatever it holds. A missing bound on a kept row is still refused. When
+  rows at time 0 are dropped, `phases` is now validated before the check for
+  phase formulas that read values from outside `data`, so a malformed
+  `phases` gets the `hzr_phase()` message rather than "$ operator is invalid
+  for atomic vectors", and a phase formula that a single-distribution fit
+  ignores no longer triggers that check (#608).
+
+* `hzr_stepwise()`'s `max_move` now follows PROC HAZARD's `MOVE=` rule.
+  It counts how often a variable leaves a phase, not its entries, and at
+  the `max_move`-th exit it freezes the variable **out** of that phase, so
+  a variable is never frozen in and one that enters two phases has not
+  moved. The variable just dropped cannot re-enter at the next forward
+  step, so an enter-and-drop cycle with nothing else moving now takes two
+  steps where it took seven at the default of 4. The default stays 4.
+  A `"frozen"` row no longer counts toward `max_steps`, which now limits
+  entries and drops only, as PROC HAZARD's `MAXSTEPS` does.
+  `max_move` must now be a whole number of at least 1 (or `Inf`), and a
+  multiphase `$scope$frozen` names each variable as `"var@phase"`. Screens
+  that dropped a variable can now select a different model (#584).
+
+* `hzr_translate_sas()` now writes a job's `MOVE=` as `max_move`, PROC
+  HAZARD's default of 1 included, where it used to record `MOVE=` as
+  untranslated. A `MOVE` below 1, which leaves nothing movable, is refused
+  (#584).
+
+* `hzr_translate_sas()`: a translated job now fits only the rows complete
+  over every phase-statement variable, as PROC HAZARD deletes the rest
+  (`readobs.c`), whether or not the variable is in the fitted model. The
+  status chunk warns with the number of rows dropped and the missing values
+  by variable, to check against the listing's deletions. A missing value in
+  a variable outside the fitted model (`/E`, a `SELECTION` candidate, or a
+  phase the job does not build) used to stop the chunk and ask the reader to
+  drop the rows, and one inside the model was dropped by `hazard()`
+  without a count (#395).
+
+* The maze cardioversion SAS parity tests now also fit both models from
+  `hazard()`'s default starts, with the translator's PARMS starts removed, and
+  check that each fit reaches the SAS listing (#681). They need the study volume,
+  so they run only where `HAZARD_MAZE_DATASETS` is set.
+
+* The fractional-weight SAS parity fixture (`weighted-avc-fractional.rds`)
+  is now committed, captured from HAZARD C-Version 4.4.6. `hazard()` with
+  `weights = ifelse(dead == 0, 1, ipw)` reproduces that listing's
+  log-likelihood, estimates and standard errors to the printed digits, and a
+  new test asserts it. The older HAZARD binary, C-Version 4.3.0, fits a
+  different `WEIGHT` likelihood, weighting the log hazard only, and gives
+  different estimates (#803).
+
+* `?hazard` (`weights`) and the SAS migration vignette now say which HAZARD
+  build `hazard()` reproduces for a `WEIGHT` statement: C-Version 4.4.6, built
+  from the current source. The older C-Version 4.3.0 weights only an event
+  row's log hazard, so a weighted job run under it gives different estimates
+  (#805).
+
+* A second fractional-weight SAS parity fixture covers weights with repeated
+  events: simulated counting-process data, one row per interval between
+  events, fitted by HAZARD C-Version 4.4.6 with `LCENSOR` and `WEIGHT`.
+  `hazard(Surv(start, stop, ev) ~ 1, weights = ifelse(ev > 0, wt, 1))`
+  reproduces its log-likelihood, estimates and standard errors, and a new
+  test asserts it (#804).
+
+* New `hzr_conserve_info()` reports what Conservation of Events did to a
+  conserved multiphase fit's start: `fixmu_phase`, the phase whose `log_mu`
+  CoE solved, `theta_start_used`, the base start after CoE scaling, and
+  `init_factor`, the common `log_mu` shift. With them a listing can print the
+  `#` and `*` marks of `PROC HAZARD`'s Model Specifications. The fit stores
+  them in `fit$fit$conserve`; both are `NULL` when CoE was not applied.
+
 # TemporalHazard 1.4.0
 
 This release follows 1.3.0 on CRAN. It also carries 1.3.1 and 1.3.2, which
