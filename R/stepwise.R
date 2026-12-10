@@ -1345,10 +1345,11 @@ hzr_stepwise <- function(fit,
   if (stopped_uncomputable) {
     warning("Stepwise selection stopped because no remaining candidate ",
             "could be tested for ", paste(stopped_untestable, collapse = " or "),
-            ": its score statistic, or its Wald statistic for want of a ",
-            "variance, could not be computed (",
-            n_uncomputable_scores, " candidate score(s) were NA across the ",
-            "run). This is not the same as no candidate meeting `slentry` ",
+            ": each was declined before a test, or its test statistic ",
+            "could not be computed, for the reasons below (",
+            n_uncomputable_scores, " candidate test(s) were not completed ",
+            "across the run, counted once at each step that tried one). ",
+            "This is not the same as no candidate meeting `slentry` ",
             "or `slstay`: the screen stopped without being able to test them.",
             .hzr_format_reasons(uncomputable_reasons,
                                 .hzr_objective_name(fit, current)),
@@ -1360,7 +1361,8 @@ hzr_stepwise <- function(fit,
     # could be scored.  A completed run is where that is least visible and
     # most misleading, so it warns on its own.
     warning("Stepwise selection completed, but ", n_indefinite,
-            " candidate(s) were tested by NEITHER criterion. The score ",
+            " candidate test(s), counted once at each step that tried one, ",
+            "were done by NEITHER criterion. The score ",
             "statistic could not be computed for them, and under ",
             "`criterion = \"score\"` they are then refit and Wald-tested ",
             "automatically -- so reaching this means that rescue did not ",
@@ -1369,9 +1371,12 @@ hzr_stepwise <- function(fit,
             "`information_indefinite` or `nuisance_singular`, and is listed ",
             "in `$criteria$refit_failures`), or it converged but yielded no ",
             "usable variance to test with (`fallback_no_variance`, which ",
-            "leaves `refit_failures` empty). Such candidates are often ",
-            "STRONG -- a large effect is what drives the score's information ",
-            "indefinite -- so the selected set may omit them. Re-running ",
+            "leaves `refit_failures` empty). Under ",
+            "`information_indefinite` or `coefficient_diverging` such ",
+            "candidates are often STRONG, since a large effect is what drives ",
+            "them, so the selected set may omit them; `nuisance_singular` ",
+            "and `information_nonpositive` describe the current model, not ",
+            "the candidate. Re-running ",
             "with `criterion = \"wald\"` runs the same refit and fails the ",
             "same way. See `$criteria$uncomputable_reasons` for which ",
             "mechanism applied.", call. = FALSE)
@@ -1405,7 +1410,7 @@ hzr_stepwise <- function(fit,
                                             "duplicate_column"])
   if (!stopped_uncomputable && n_duplicate > 0L) {
     warning("Stepwise selection declined ", n_duplicate, " candidate ",
-            "score(s) without testing them: ",
+            "score(s), counted once at each step, without testing them: ",
             .hzr_score_reason_text("duplicate_column"), ". See ",
             "`$criteria$uncomputable_reasons`.", call. = FALSE)
   }
@@ -1415,7 +1420,7 @@ hzr_stepwise <- function(fit,
                                           "missing_values"])
   if (!stopped_uncomputable && n_missing > 0L) {
     warning("Stepwise selection declined ", n_missing, " candidate ",
-            "score(s) without testing them: ",
+            "score(s), counted once at each step, without testing them: ",
             .hzr_score_reason_text("missing_values"), ". See ",
             "`$criteria$uncomputable_reasons`.", call. = FALSE)
   }
@@ -1425,8 +1430,8 @@ hzr_stepwise <- function(fit,
                                               "rows_differ"])
   if (!stopped_uncomputable && n_rows_differ > 0L) {
     warning("Stepwise selection declined ", n_rows_differ, " candidate ",
-            "entr", if (n_rows_differ == 1L) "y" else "ies", " without ",
-            "testing them: ",
+            "entr", if (n_rows_differ == 1L) "y" else "ies", ", counted ",
+            "once at each step, without testing them: ",
             .hzr_score_reason_text("rows_differ", .hzr_objective_name(fit, current)),
             ". See ",
             "`$criteria$uncomputable_reasons`.", call. = FALSE)
@@ -1437,8 +1442,8 @@ hzr_stepwise <- function(fit,
                                              "loglik_below_base"])
   if (!stopped_uncomputable && n_below_base > 0L) {
     warning("Stepwise selection declined ", n_below_base, " candidate ",
-            "entr", if (n_below_base == 1L) "y" else "ies", " without ",
-            "testing them: ",
+            "entr", if (n_below_base == 1L) "y" else "ies", ", counted ",
+            "once at each step, without testing them: ",
             .hzr_score_reason_text("loglik_below_base",
                                    .hzr_objective_name(fit, current)),
             ". See `$criteria$uncomputable_reasons`.", call. = FALSE)

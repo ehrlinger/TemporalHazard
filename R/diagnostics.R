@@ -3457,9 +3457,10 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
 
   if (n_uncomputable_reps > 0L) {
     warning(n_uncomputable_reps, " of ", n_success, " successful replicates ",
-            "stopped because no remaining candidate could be tested -- the ",
-            "score statistic, or for a removal the Wald statistic, could not ",
-            "be computed -- rather than because no candidate met `slentry` ",
+            "stopped because no remaining candidate could be tested -- each ",
+            "was declined before a test, or its test statistic could not be ",
+            "computed, for the reasons below -- rather than because no ",
+            "candidate met `slentry` ",
             "or `slstay`. Every reported selection frequency is biased by ",
             "them: a candidate they could not test for entry counts as not ",
             "selected, and one they could not test for removal as selected.",
@@ -3472,16 +3473,20 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
     # reaching this count means the refit failed and it went untested after
     # all -- and these are typically the strong ones, which depresses exactly
     # the selection frequencies a screen exists to measure.
-    warning(n_indefinite, " candidate score(s) across ", n_success,
-            " replicates were tested by NEITHER criterion: the score ",
+    warning(n_indefinite, " candidate test(s) across ", n_success,
+            " replicates, counted once at each step that tried one, were ",
+            "done by NEITHER criterion: the score ",
             "statistic could not be computed, and the Wald refit that would ",
             "have rescued them either failed to converge (the candidate ",
             "keeps the score's reason, such as `information_indefinite` or ",
             "`nuisance_singular`) or converged without a usable ",
-            "variance to test with (`fallback_no_variance`). These are ",
-            "often STRONG candidates -- a large effect is what drives the ",
-            "score's information indefinite -- so their selection frequencies are ",
-            "understated rather than merely noisy. See ",
+            "variance to test with (`fallback_no_variance`). Under ",
+            "`information_indefinite` or `coefficient_diverging` these are ",
+            "often STRONG candidates, since a large effect is what drives ",
+            "them, so their selection frequencies are understated rather ",
+            "than merely noisy; `nuisance_singular` and ",
+            "`information_nonpositive` describe the replicate's current ",
+            "model, not the candidate. See ",
             "`$uncomputable_reasons` for which mechanism.", call. = FALSE)
   }
 

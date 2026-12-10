@@ -476,13 +476,20 @@ test_that("the emitted screen reports candidates it could not score (#160, #400)
                          stopped_uncomputable = stopped))
   }
   # A completed screen that could not score two candidates says so, by reason.
-  env$fit <- crit(c(nuisance_singular = 2L))
+  env$fit <- crit(c(no_information = 2L))
   msg <- tryCatch({
     eval(job$calls$screen_check, env)
     "none"
   }, warning = conditionMessage)
   expect_match(msg, "2 candidate score(s)", fixed = TRUE)
-  expect_match(msg, "nuisance_singular = 2", fixed = TRUE)
+  expect_match(msg, "no_information = 2", fixed = TRUE)
+  # Reasons hzr_stepwise() names itself on a completed run, each with its
+  # own cause, are not said again here in score wording (#397, #550).
+  for (r in c("rows_differ", "loglik_below_base", "duplicate_column",
+              "missing_values", "nuisance_singular", "fallback_no_variance")) {
+    env$fit <- crit(stats::setNames(2L, r))
+    expect_no_warning(eval(job$calls$screen_check, env))
+  }
   env$fit <- crit(stats::setNames(integer(0), character(0)))
   expect_no_warning(eval(job$calls$screen_check, env))
   # A Wald test without a variance is not an uncomputable SCORE, and
@@ -491,7 +498,7 @@ test_that("the emitted screen reports candidates it could not score (#160, #400)
   expect_no_warning(eval(job$calls$screen_check, env))
   # A screen that STOPPED on uncomputable candidates has already warned, with
   # every reason; the check must not say it a second time (#400).
-  env$fit <- crit(c(nuisance_singular = 3L), stopped = TRUE)
+  env$fit <- crit(c(no_information = 3L), stopped = TRUE)
   expect_no_warning(eval(job$calls$screen_check, env))
 })
 
@@ -601,7 +608,7 @@ test_that("the screen check names its own fit and avoids %||% (#160)", {
   # matters is the message the reader sees.
   env <- new.env(parent = baseenv())
   env$fit_2 <- list(criteria = list(n_uncomputable_scores = 2L,
-                                    uncomputable_reasons = c(nuisance_singular = 2L),
+                                    uncomputable_reasons = c(no_information = 2L),
                                     stopped_uncomputable = FALSE))
   expect_warning(eval(job$calls[[chk[2L]]], env),
                  "fit_2\\$criteria\\$uncomputable_reasons")

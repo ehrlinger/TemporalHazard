@@ -105,7 +105,7 @@ test_that("a completed AIC screen warns about a refused entry (#488)", {
   expect_equal(out$sw$steps$variable, "w")
   expect_false(out$sw$criteria$stopped_uncomputable)
   expect_equal(out$sw$criteria$uncomputable_reasons, c(rows_differ = 1L))
-  declined <- grep("declined 1 candidate entry without testing", out$msgs,
+  declined <- grep("declined 1 candidate entry, counted once at each step, without testing", out$msgs,
                    fixed = TRUE, value = TRUE)
   expect_length(declined, 1L)
   expect_match(declined, "different rows", fixed = TRUE)

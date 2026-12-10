@@ -118,7 +118,7 @@ test_that("hzr_stepwise() under Wald counts and warns about it (#538)", {
   # It was not declined for want of a variance, and is not reported so.
   expect_length(sw$criteria$wald_untested_entries, 0L)
   expect_false(any(grepl("without a Wald test", out$msgs, fixed = TRUE)))
-  declined <- grep("declined 1 candidate entry without testing", out$msgs,
+  declined <- grep("declined 1 candidate entry, counted once at each step, without testing", out$msgs,
                    fixed = TRUE, value = TRUE)
   expect_length(declined, 1L)
   expect_match(declined, "below the current model's", fixed = TRUE)
@@ -165,7 +165,7 @@ test_that("the score criterion's Wald fallback refuses it too (#538)", {
   cr <- out$sw$criteria
   expect_equal(cr$n_wald_fallbacks, 1L)
   expect_equal(cr$uncomputable_reasons, c(loglik_below_base = 1L))
-  declined <- grep("declined 1 candidate entry without testing", out$msgs,
+  declined <- grep("declined 1 candidate entry, counted once at each step, without testing", out$msgs,
                    fixed = TRUE, value = TRUE)
   expect_length(declined, 1L)
 })
@@ -204,6 +204,6 @@ test_that("a later below-base refusal clears an earlier variance entry", {
   expect_equal(out$sw$steps$variable, "mal")
   expect_length(out$sw$criteria$wald_untested_entries, 0L)
   expect_false(any(grepl("without a Wald test", out$msgs, fixed = TRUE)))
-  expect_true(any(grepl("declined 1 candidate entry without testing",
+  expect_true(any(grepl("declined 1 candidate entry, counted once at each step, without testing",
                         out$msgs, fixed = TRUE)))
 })
