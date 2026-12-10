@@ -359,7 +359,9 @@ lower. Its record carries \code{share} and \code{tol}, and
 \code{warned_by = "phase_share"} when the identifiability warning has
 already reported the phase, so that this record raises no warning of its
 own. Under a lower threshold, \code{0} included, that warning is off and
-the record is announced itself. A fit can carry several records, in no
+the record is announced itself. When the boundary check could not run
+and \code{fit$fit$boundary} is \code{NA}, the record is not stored, so
+it is announced as well, after the identifiability warning. A fit can carry several records, in no
 guaranteed order, so select them by \code{mechanism}. Only rows the
 likelihood reads
 count as observed times. A fit with any record that has no

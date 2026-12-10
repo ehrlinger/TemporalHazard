@@ -1935,8 +1935,10 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
   # too: x = -9999 on one censored row gave a step of 1e-3 against a
   # standard deviation of 0.086, and a fall of 6.7e-5 (#662). That is the
   # fall the curvature predicts, 0.5 * (len / sd)^2, so the ray is flat only
-  # if it falls by less than half of that as well. Along a separation one
-  # sense still rises, a fall of zero or less, so the flat verdict stands.
+  # if it falls by less than half of that as well. Along a separation the
+  # ray falls far less than the curvature predicts, or rises, so the flat
+  # verdict stands: pushed 10 units deeper by hand, both senses of the
+  # reference-level fixture fell about 20 times less than the threshold.
   # The prediction and the fall both scale with the weights. Without a finite
   # standard deviation, flat at zero curvature, `tol` alone decides.
   expect <- 0.5 * (len / sd_dir)^2

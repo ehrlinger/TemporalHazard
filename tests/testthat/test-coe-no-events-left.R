@@ -189,8 +189,9 @@ test_that("only the conserved phase, under the threshold, is recorded (#565)", {
   # Another phase being absent is the identifiability check's business.
   expect_null(.hzr_coe_vanished_record(shares, "early", 1e-8))
   # At or above the threshold, or not measurable.
-  shares$share[2] <- 5e-8
+  shares$share[2] <- 1e-8
   expect_null(.hzr_coe_vanished_record(shares, "constant", 0))
+  expect_null(.hzr_coe_vanished_record(shares, "constant", 1e-8))
   shares$share[2] <- NA_real_
   expect_null(.hzr_coe_vanished_record(shares, "constant", 1e-8))
 })
@@ -250,6 +251,11 @@ test_that("a vanished conserved phase is announced when $boundary stays NA (#575
     inherits(cnd, "hzr_coe_phase_vanished")
   }, logical(1))
   expect_identical(sum(vanished), 1L)
+  # Said twice, by design: the identifiability warning and this record.
+  expect_true(any(vapply(w, function(cnd) {
+    grepl("Phase 'constant' contributes at most", conditionMessage(cnd),
+          fixed = TRUE)
+  }, logical(1))))
   expect_match(conditionMessage(w[[which(vanished)]]), "'constant'",
                fixed = TRUE)
 })
