@@ -81,7 +81,9 @@ candidates tractable. Following SAS, the variance used during
 final-model standard errors are unaffected. For single-distribution
 fits, \code{"score"} computes the observed information numerically via the
 suggested \pkg{numDeriv} package and errors if it is not installed; a
-multiphase fit uses the analytic Hessian instead and does not need it.
+multiphase fit uses the analytic Hessian instead, and needs
+\pkg{numDeriv} only when any row is left- or interval-censored, where
+the analytic Hessian declines.
 See \code{\link[=hzr_stepwise]{hzr_stepwise()}}.}
 
 \item{id}{Optional patient identifier, for data with more than one row per
@@ -284,11 +286,12 @@ This is the R equivalent of the SAS \code{bootstrap.hazard.sas} macro.
 }
 \details{
 When \code{scope} is supplied, each replicate instead runs a fresh
-\code{\link[=hzr_stepwise]{hzr_stepwise()}} selection on the resampled data (starting from a
-fixed-shape refit of \code{object}) instead of refitting \code{object}'s exact
-formula. This is the R equivalent of the SAS \verb{\%HAZBOOT} macro: fit the
-hazard shape with no covariates (fixing it via \code{hzr_phase(..., fixed = "shapes")}), then bootstrap-screen candidate covariates for how often
-they enter the model. \code{summary$pct} then reports the selection
+\code{\link[=hzr_stepwise]{hzr_stepwise()}} selection on the resampled data, starting from a refit
+of \code{object}'s own model there, instead of refitting \code{object}'s exact
+formula. The shapes are fixed in that refit only where \code{object} fixes
+them. This is the R equivalent of the SAS \verb{\%HAZBOOT} macro: fit the
+hazard shape with no covariates, fix it with \code{hzr_phase(..., fixed = "shapes")}, and pass that fit as \code{object}; the screen then counts how
+often each candidate covariate enters the model. \code{summary$pct} then reports the selection
 frequency across replicates, and \code{summary$mean}/\code{sd}/\verb{ci_*} describe the
 coefficient distribution conditional on selection.
 

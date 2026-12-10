@@ -337,7 +337,7 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
       # DATA= gets, once per name.
       if (!is.null(r$in_name) && !(r$in_name %in% guarded_data)) {
         calls[[.hzr_next_call_name(calls, "data")]] <- bquote(
-          if (!exists(.(r$in_name))) {
+          if (!exists(.(r$in_name), mode = "list")) {
             stop("This job built ", .(r$in_name), " in SAS DATA steps, which ",
                  "hzr_translate_sas() does not translate. Assign ", .(r$in_name),
                  " as it stood at the job's %repeat call, with its columns named ",
@@ -389,7 +389,7 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
         if (!(dname %in% guarded_data)) {
           guard_slot <- .hzr_next_call_name(calls, "data")
           calls[[guard_slot]] <- bquote(
-            if (!exists(.(dname))) {
+            if (!exists(.(dname), mode = "list")) {
               stop("This job read ", .(dname), " from a SAS DATA step, which ",
                    "hzr_translate_sas() does not translate. Assign ", .(dname),
                    " before rendering.")

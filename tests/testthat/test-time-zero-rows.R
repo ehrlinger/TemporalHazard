@@ -326,6 +326,25 @@ test_that("a response that depends on the dropped rows is refused", {
     "depends on the 1 row(s) at time 0", fixed = TRUE)
 })
 
+test_that("a formula reading `data` whole under its own name says so (#499)", {
+  # I(age > median(dd$age)) reads the frame whole: the median includes the
+  # row at time 0. It used to be refused as an outside per-row value, with
+  # "Put it in `data`", which makes no sense when `dd` is `data`.
+  withr::local_seed(6)
+  n <- 60
+  dd <- data.frame(time = c(0, stats::rexp(n, 0.4) + 0.01),
+                   status = c(1, stats::rbinom(n, 1, 0.7)),
+                   age = stats::rnorm(n + 1, 60, 10))
+  err <- tryCatch(suppressWarnings(hazard(
+    survival::Surv(time, status) ~ I(age > median(dd$age)), data = dd,
+    dist = "weibull", theta = c(0.5, 1, 0), fit = TRUE)),
+    error = function(e) conditionMessage(e))
+  expect_match(err, "reads the data frame 'dd' whole", fixed = TRUE)
+  expect_match(err, "Compute that value into a column of `data`",
+               fixed = TRUE)
+  expect_no_match(err, "Put it in", fixed = TRUE)
+})
+
 test_that("a formula reading per-row values from outside data is refused", {
   withr::local_seed(5)
   n <- 60
