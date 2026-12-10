@@ -14,6 +14,9 @@ release, but some calls that ran under 1.4.0 now give a different result:
   complete on every phase variable, as PROC HAZARD does. Before, a row
   missing a phase variable outside the fitted formulas stopped the job
   (#395). The translation also carries the job's `MOVE=` (#584).
+- A weighted multiphase fit whose weights sum to a small total, 1 for
+  instance, no longer reads a well-identified `t_half` as a flat span and
+  refits from the restart grid, so its estimates can differ (#791).
 
 It adds `hzr_conserve_info()`.
 
@@ -47,7 +50,7 @@ It adds `hzr_conserve_info()`.
 * A multiphase fit that conserves events with interval- or left-censored
   rows under `objective = "likelihood"` is now flagged. Since #778 such a
   fit conserves only when asked, with `control = list(conserve = TRUE)`
-  (see the entry above on the new default). Such a
+  (see the entry below on the new default). Such a
   fit is constrained: Conservation of Events counts each of those rows as
   one event, which is the score equation under `objective = "sas"` but not
   under `"likelihood"`, so the fit lies below the likelihood's maximum (by
@@ -139,6 +142,7 @@ It adds `hzr_conserve_info()`.
   `max_move` must now be a whole number of at least 1 (or `Inf`), and a
   multiphase `$scope$frozen` names each variable as `"var@phase"`. Screens
   that dropped a variable can now select a different model (#584).
+
 * `hzr_translate_sas()` now writes a job's `MOVE=` as `max_move`, PROC
   HAZARD's default of 1 included, where it used to record `MOVE=` as
   untranslated. A `MOVE` below 1, which leaves nothing movable, is refused
