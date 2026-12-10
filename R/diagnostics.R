@@ -3352,7 +3352,10 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
   # square, and is relative to the largest replicate, as sd was to the mean.
   spread_flat <- vapply(summary_df$parameter, function(p) {
     est <- replicates$estimate[replicates$parameter == p]
-    length(est) > 1L && isTRUE(
+    # A non-finite replicate (an overflowed Weibull mu, which the
+    # unrepresentable-scale count reports) has no spread to read: Inf <= Inf
+    # would call it flat, so it is skipped, as sd()'s NaN skipped it before.
+    length(est) > 1L && all(is.finite(est)) && isTRUE(
       diff(range(est)) <= sqrt(.Machine$double.eps) * max(abs(est)))
   }, logical(1))
   flat <- summary_df$parameter[
