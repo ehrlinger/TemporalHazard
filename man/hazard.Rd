@@ -576,7 +576,8 @@ row of \code{fit$fit$starts}, before \code{n_starts} perturbs it; after a limit
 restart (\code{fit$fit$limit}) it is the start of the restart that won.
 \code{init_factor} is the common shift
 added to every phase's \code{log_mu} before that solve (\code{NA} if the shift
-could not be formed). It is \code{NULL} when CoE was not applied.
+could not be formed). It is \code{NULL} when CoE was not applied. Read it
+with \code{\link[=hzr_conserve_info]{hzr_conserve_info()}}.
 \item \code{shape_param_count}: The number of baseline parameters at the front of
 \code{theta}: the scale and any shape parameters, so 2 for \code{"weibull"} and 1
 for \code{"exponential"}. For a single-distribution model only. The fit does

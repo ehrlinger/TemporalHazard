@@ -732,7 +732,8 @@ NULL
 #'   restart (`fit$fit$limit`) it is the start of the restart that won.
 #'   `init_factor` is the common shift
 #'   added to every phase's `log_mu` before that solve (`NA` if the shift
-#'   could not be formed). It is `NULL` when CoE was not applied.
+#'   could not be formed). It is `NULL` when CoE was not applied. Read it
+#'   with [hzr_conserve_info()].
 #' - `shape_param_count`: The number of baseline parameters at the front of
 #'   `theta`: the scale and any shape parameters, so 2 for `"weibull"` and 1
 #'   for `"exponential"`. For a single-distribution model only. The fit does

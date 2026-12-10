@@ -42,7 +42,8 @@ coe_specified_start <- function(phases) {
 }
 
 expect_coe_record <- function(fit, phases) {
-  rec <- fit$fit$conserve
+  rec <- hzr_conserve_info(fit)
+  expect_identical(rec, fit$fit$conserve)
   expect_true(fit$spec$control$conserve_applied)
   # One start and no restart, so the record is of the start that was fitted.
   expect_null(fit$fit$limit)
@@ -106,11 +107,16 @@ test_that("nothing is recorded when CoE is not applied", {
   # object where every field is absent.
   expect_false(is.null(fit$fit$theta))
   expect_identical(fit$spec$control$conserve_disabled_reason, "not_requested")
-  expect_null(fit$fit$conserve)
+  expect_null(hzr_conserve_info(fit))
 
   one <- list(constant = hzr_phase("constant"))
   fit1 <- coe_record_fit(one)
   expect_false(is.null(fit1$fit$theta))
   expect_identical(fit1$spec$control$conserve_disabled_reason, "single_phase")
-  expect_null(fit1$fit$conserve)
+  expect_null(hzr_conserve_info(fit1))
+})
+
+test_that("hzr_conserve_info() refuses what is not a hazard fit", {
+  expect_error(hzr_conserve_info(list(fit = list(conserve = 1))),
+               "fitted hazard")
 })
