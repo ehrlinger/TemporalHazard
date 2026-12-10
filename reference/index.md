@@ -35,6 +35,9 @@
 
   Parameter names for a phase specification, in `theta` order
 
+- [`hzr_conserve_info()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_conserve_info.md)
+  : What Conservation of Events did to a fit's start
+
 ## Variable selection
 
 - [`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md)

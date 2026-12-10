@@ -615,6 +615,17 @@ Control parameters:
 
   Read `fit$spec$control$conserve_applied`, not
   `fit$spec$control$conserve`: the latter says only what you asked for.
+  When CoE was applied, `fit$fit$conserve` records what it did to the
+  start, as `PROC HAZARD`'s Model Specifications marks it with `#` and
+  `*`: `fixmu_phase`, the phase whose `log_mu` CoE solves;
+  `theta_start_used`, the start after both CoE steps, on the internal
+  scale and named as `fit$fit$theta`. That is the base start, the first
+  row of `fit$fit$starts`, before `n_starts` perturbs it; after a limit
+  restart (`fit$fit$limit`) it is the start of the restart that won.
+  `init_factor` is the common shift added to every phase's `log_mu`
+  before that solve (`NA` if the shift could not be formed). It is
+  `NULL` when CoE was not applied. Read it with
+  [`hzr_conserve_info()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_conserve_info.md).
 
 - `shape_param_count`: The number of baseline parameters at the front of
   `theta`: the scale and any shape parameters, so 2 for `"weibull"` and
@@ -946,10 +957,10 @@ summary(fit2)
 #> Coefficients:
 #>          estimate   std_error     z_stat      p_value
 #> mu    0.121938323 0.062299561  1.9572902 5.031335e-02
-#> nu    1.143693955 0.084297244 13.5673944 6.250475e-42
+#> nu    1.143693956 0.084297244 13.5673944 6.250475e-42
 #> beta1 0.001710112 0.008807807  0.1941586 8.460517e-01
 #> beta2 0.156102262 0.090593058  1.7231151 8.486772e-02
-#> beta3 0.017258365 0.362941256  0.0475514 9.620738e-01
+#> beta3 0.017258366 0.362941256  0.0475514 9.620738e-01
 
 # \donttest{
 # -- Parametric survival with Kaplan-Meier overlay -----------------
