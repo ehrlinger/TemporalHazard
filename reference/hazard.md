@@ -311,26 +311,26 @@ maximized log-likelihood, so larger is better, or PROC HAZARD's
 objective under `objective = "sas"`
 ([`summary()`](https://rdrr.io/r/base/summary.html) reports which, as
 its `objective`); `converged`, `se`, `vcov`, `counts`, `message`, and
-`rel_gradient`, `rel_gradient_reason` and `polish_code`, the SAS/C
-acceptance test described under "Convergence"; all `NULL` when
-`fit = FALSE`; multiphase fits add `starts`, one row per optimisation
-start with its `status` (`"ok"`, `"nonconverged"`, `"infeasible"`,
-`"nonfinite"` or `"error"`), `objective` (on the same scale as the
-fit's, so the best start has the largest; `NA` unless the start reached
-a point where the likelihood is defined, and recorded as the optimizer
-returned it, before any Conservation of Events adjustment to the
-conserved phase's scale), `convergence` (the
-[`optim`](https://rdrr.io/r/stats/optim.html) code, `0` for success),
-whether it was the `best` and so the reported fit, the `message` of any
-error, and `coords`: each start is searched twice when the fit has
-covariates, on the raw parameters and with each covariate coefficient
-measured per standard deviation of its covariate, and `coords` names the
-search kept, `"raw"` or `"standardised"`. The standardised search is
-kept only when it reaches a higher objective by more than `1e-6`
-relative; a tie goes to the raw search. A start that stops at `maxit`
-has a finite `objective` and can win the selection, so `status`
-distinguishes it from one that converged. Every fit carries `weak`,
-which takes one of three values: a list, when the likelihood is
+`rel_gradient`, `rel_gradient_reason` and `polish_code` and
+`polish_unkept`, the SAS/C acceptance test described under
+"Convergence"; all `NULL` when `fit = FALSE`; multiphase fits add
+`starts`, one row per optimisation start with its `status` (`"ok"`,
+`"nonconverged"`, `"infeasible"`, `"nonfinite"` or `"error"`),
+`objective` (on the same scale as the fit's, so the best start has the
+largest; `NA` unless the start reached a point where the likelihood is
+defined, and recorded as the optimizer returned it, before any
+Conservation of Events adjustment to the conserved phase's scale),
+`convergence` (the [`optim`](https://rdrr.io/r/stats/optim.html) code,
+`0` for success), whether it was the `best` and so the reported fit, the
+`message` of any error, and `coords`: each start is searched twice when
+the fit has covariates, on the raw parameters and with each covariate
+coefficient measured per standard deviation of its covariate, and
+`coords` names the search kept, `"raw"` or `"standardised"`. The
+standardised search is kept only when it reaches a higher objective by
+more than `1e-6` relative; a tie goes to the raw search. A start that
+stops at `maxit` has a finite `objective` and can win the selection, so
+`status` distinguishes it from one that converged. Every fit carries
+`weak`, which takes one of three values: a list, when the likelihood is
 near-flat along a parameter combination, giving the `params` spanning
 that direction, their squared loadings (`weights`), the strongest
 pairwise `correlation` among them, the Hessian `rcond` and
@@ -754,8 +754,11 @@ and the continued point is kept if it improves the log-likelihood.
 
 Every fit records the result in `fit$fit$rel_gradient` and, when the
 continuation improved the fit, its termination code in
-`fit$fit$polish_code`. [`print()`](https://rdrr.io/r/base/print.html)
-and [`summary()`](https://rdrr.io/r/base/summary.html) show both.
+`fit$fit$polish_code`. When the continuation ran and found no better
+point, or stopped with an error, the fit keeps the point it had, and
+`fit$fit$polish_unkept` says which.
+[`print()`](https://rdrr.io/r/base/print.html) and
+[`summary()`](https://rdrr.io/r/base/summary.html) show them.
 `rel_gradient` is `NA` when the test was not applied (the optimizer did
 not report convergence) or the gradient cannot be evaluated at the
 estimates; `NA` is never reported as a pass. Neither is it always a

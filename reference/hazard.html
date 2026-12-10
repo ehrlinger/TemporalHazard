@@ -360,7 +360,7 @@ under <code>objective = "sas"</code> (<code><a href="https://rdrr.io/r/base/summ
 <code>objective</code>); <code>converged</code>, <code>se</code>, <code>vcov</code>,
 <code>counts</code>, <code>message</code>,
 and <code>rel_gradient</code>, <code>rel_gradient_reason</code> and
-<code>polish_code</code>, the SAS/C acceptance
+<code>polish_code</code> and <code>polish_unkept</code>, the SAS/C acceptance
 test described under "Convergence";
 all <code>NULL</code> when <code>fit = FALSE</code>; multiphase fits add
 <code>starts</code>, one row per optimisation start with its <code>status</code>
@@ -767,7 +767,9 @@ the fit is continued with <code><a href="https://rdrr.io/r/stats/nlm.html" class
 continued point is kept if it improves the log-likelihood.</p>
 <p>Every fit records the result in <code>fit$fit$rel_gradient</code> and, when the
 continuation improved the fit, its termination code in
-<code>fit$fit$polish_code</code>. <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> and <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> show both.
+<code>fit$fit$polish_code</code>. When the continuation ran and found no better
+point, or stopped with an error, the fit keeps the point it had, and
+<code>fit$fit$polish_unkept</code> says which. <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> and <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> show them.
 <code>rel_gradient</code> is <code>NA</code> when the test was not applied (the optimizer did
 not report convergence) or the gradient cannot be evaluated at the
 estimates; <code>NA</code> is never reported as a pass. Neither is it always a
