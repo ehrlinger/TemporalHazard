@@ -4,8 +4,9 @@
   largest variance was about 1e-3 against a standard deviation of 0.086,
   and the fit's own maximum fell by less than the tolerance there. The
   bootstrap warned that the fit was flat and dropped 28 of 60 replicates.
-  The check now also asks the fall to reach half of what the fit's
-  curvature predicts for that step, so it keeps all 60. Along a
+  When the fit has a variance matrix, the check now also asks the fall to
+  reach half of what it predicts for that step, so it keeps all 60. A fit
+  without one is read as before. Along a
   separation the fall is far below that prediction, so those fits are
   still caught. A step so short that even the prediction is lost to
   rounding no longer reports a flat likelihood.

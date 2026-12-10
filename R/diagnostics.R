@@ -1939,10 +1939,14 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
   # ray falls far less than the curvature predicts, or rises, so the flat
   # verdict stands: pushed 10 units deeper by hand, both senses of the
   # reference-level fixture fell about 20 times less than the threshold.
-  # The prediction and the fall both scale with the weights. Without a finite
-  # standard deviation, flat at zero curvature, `tol` alone decides.
+  # The prediction and the fall both scale with the weights. The prediction
+  # comes from the fit's own vcov only: the finite-difference Hessian's
+  # smallest eigenvalue is rounding noise along a flat direction, zero on
+  # one platform and a small positive number on another, and a prediction
+  # read from it is noise too. Without vcov, or at zero curvature, `tol`
+  # alone decides, as before #662.
   expect <- 0.5 * (len / sd_dir)^2
-  if (!is.finite(sd_dir)) {
+  if (!v_ok || !is.finite(sd_dir)) {
     return(flat_along(dir, len))
   }
   # A larger outlier shrinks the step until even the predicted fall is lost
