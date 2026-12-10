@@ -395,15 +395,19 @@ phase. Both records also carry `gain` and the higher point as
 adds `gamma_hat`); the estimates are not changed. `"coe_phase_vanished"`
 is a fit under Conservation of Events that has itself run to that
 boundary, or beside it: the conserved phase's largest share of the
-cumulative hazard is below `control$phase_share_tol`. Its record carries
-`share` and `tol`, and `warned_by = "phase_share"`: the identifiability
-warning has already reported the phase, so this record raises no warning
-of its own. A fit can carry several records, in no guaranteed order, so
-select them by `mechanism`. Only rows the likelihood reads count as
-observed times. A fit with any record that has no `warned_by` raises one
-warning whose classes are `"hzr_"` plus each such record's mechanism,
-all inheriting `"hzr_boundary"`, so one handler catches the whole
-family.
+cumulative hazard is below `control$phase_share_tol`, or below 1e-8 when
+that is set lower. Its record carries `share` and `tol`, and
+`warned_by = "phase_share"` when the identifiability warning has already
+reported the phase, so that this record raises no warning of its own.
+Under a lower threshold, `0` included, that warning is off and the
+record is announced itself. When the boundary check could not run and
+`fit$fit$boundary` is `NA`, the record is not stored, so it is announced
+as well, after the identifiability warning. A fit can carry several
+records, in no guaranteed order, so select them by `mechanism`. Only
+rows the likelihood reads count as observed times. A fit with any record
+that has no `warned_by` raises one warning whose classes are `"hzr_"`
+plus each such record's mechanism, all inheriting `"hzr_boundary"`, so
+one handler catches the whole family.
 
 - `fit$fit$limit`: `NA` when the limit check did not run (an unfitted
   object, or a non-multiphase model); `NULL` when it ran and found no
@@ -559,7 +563,9 @@ Control parameters:
   so where such points exist, rather than claiming the likelihood is
   unchanged (#228). The measured shares are kept on the fit as
   `fit$fit$phase_share`. Raise it to catch marginal phases, set it to 0
-  to silence the check.
+  to silence the check. A conserved phase below 1e-8 is still reported,
+  as a `fit$fit$boundary` record with its own warning
+  (`"coe_phase_vanished"`, below).
 
 - `reltol`: Relative convergence tolerance on the objective the
   optimizer minimizes, the negative log-likelihood (default 1e-5). The

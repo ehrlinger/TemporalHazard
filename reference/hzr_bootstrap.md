@@ -209,13 +209,15 @@ A list with class `"hzr_bootstrap"` containing:
   `"refit did not converge (converged = FALSE)"` (a refit that reports
   `converged = FALSE`, including one stopped on a score that is not
   finite, \#518), or
-  `"likelihood flat or still rising (no unique finite maximum)"` (a
-  refit that reports convergence where stepping its estimates further
+  `"likelihood flat or still rising past the estimate (not a unique finite maximum)"`
+  (a refit that reports convergence where stepping its estimates further
   out, along a coefficient or the direction its standard errors or
   Hessian say is flattest, does not lower the log-likelihood. Under
   separation in the resample an estimate is at infinity; with collinear
-  columns the estimates are finite but not determined. Such replicates
-  also draw a warning naming their count, \#654), or, in select mode,
+  columns the estimates are finite but not determined; and a refit can
+  also stop short of a finite maximum, with the log-likelihood still
+  rising where it stopped (#662). Such replicates also draw a warning
+  naming their count, \#654), or, in select mode,
   `"base refit did not converge"` (a base refit with a non-finite
   objective) or `"base refit did not converge (converged = FALSE)"` (a
   base refit that reports `converged = FALSE`: the screen measures its
