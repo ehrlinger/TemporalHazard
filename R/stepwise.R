@@ -346,7 +346,13 @@
 #'       one that tested them and liked none; a refusal is determinate: the
 #'       move was tested and would have left the model as it was.  Read
 #'       `refit_failure_reasons` for which it was).
-#'       Check it before reading a zero-row `steps` as an honest null result.}
+#'       Check it before reading a zero-row `steps` as an honest null result.
+#'       Under `criterion = "wald"` or `"aic"`, and for the score
+#'       criterion's Wald fallback, it also carries
+#'       `possible_false_max_candidates`: the tokens of forward candidates
+#'       whose refit stopped where it may not be a maximum, each warned about
+#'       by name (class `"hzr_possible_false_maximum"`). Such a candidate is
+#'       still scored, so read its row with care.}
 #'     \item{\code{trace_msg}}{Character vector of the trace lines,
 #'       captured regardless of the `trace` flag.}
 #'     \item{\code{elapsed}}{`difftime` from start to finish.}
@@ -1028,6 +1034,8 @@ hzr_stepwise <- function(fit,
   pending_freeze <- character()
   pending_phase  <- character()
   pending_var    <- character()
+  # Forward candidates whose refit may not be a maximum (#531, #606).
+  false_max_candidates <- character()
 
   # Main loop
   repeat {
@@ -1056,14 +1064,23 @@ hzr_stepwise <- function(fit,
     effective_force_in  <- force_in_id
 
     if (direction %in% c("forward", "both")) {
-      fwd <- do.call(.hzr_stepwise_forward_step, c(list(
-        current   = current,
-        scope     = scope,
-        data      = data,
-        criterion = criterion,
-        slentry   = slentry,
-        force_out = effective_force_out
-      ), extra_args))
+      fwd <- withCallingHandlers(
+        do.call(.hzr_stepwise_forward_step, c(list(
+          current   = current,
+          scope     = scope,
+          data      = data,
+          criterion = criterion,
+          slentry   = slentry,
+          force_out = effective_force_out
+        ), extra_args)),
+        # The warning itself goes on to the caller; this only keeps a record
+        # that suppressWarnings() and a saved result cannot lose (#606).
+        hzr_possible_false_maximum = function(w) {
+          if (!is.null(w$token)) {
+            false_max_candidates <<- unique(c(false_max_candidates, w$token))
+          }
+        }
+      )
 
       # Scored against the model of the latest table, before any entry.
       step_tables[[length(step_tables)]]$not_in_model <-
@@ -1298,7 +1315,8 @@ hzr_stepwise <- function(fit,
     refit_failures        = refit_failures,
     refit_failure_reasons = refit_failure_reasons,
     stopped_refit_failed  = stopped_refit_failed,
-    n_nonmonotone_entries = n_nonmonotone_entries
+    n_nonmonotone_entries = n_nonmonotone_entries,
+    possible_false_max_candidates = false_max_candidates
   )
 
   # Both codes mean "no criterion tested this candidate". Keying the warning

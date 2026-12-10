@@ -37,20 +37,33 @@ test_that("the #518 false maxima that stop on code 2 warn, and stay converged", 
   d <- pfm_avc()
   one <- survival::Surv(int_dead, dead) ~ 1
   cov <- survival::Surv(int_dead, dead) ~ age + mal
+  # The fourth entry is a start near the maximum. The fit from it passes
+  # SAS/C's gradient test, so it is the reference that shows each stop above
+  # really is a false maximum: the warning is asserted on fits that are
+  # short of the maximum, not only on fits the rule happens to flag (#606).
   cases <- list(
-    lognormal_far = list(one, "lognormal", c(1e5, 1)),
-    weibull_far = list(one, "weibull", c(1e5, 0.5)),
-    exponential_covariates = list(cov, "exponential", c(100, -1, -1)),
-    lognormal_covariates = list(cov, "lognormal", c(-100, 1, 1, 1)),
+    lognormal_far = list(one, "lognormal", c(1e5, 1), c(1, 1)),
+    weibull_far = list(one, "weibull", c(1e5, 0.5), c(0.01, 0.5)),
+    exponential_covariates = list(cov, "exponential", c(100, -1, -1),
+                                  c(0.01, 0, 0)),
+    lognormal_covariates = list(cov, "lognormal", c(-100, 1, 1, 1),
+                                c(1, 1, 0, 0)),
     # An ordinary start, not a far one (#531, first comment).
     exponential_ordinary_start = list(cov, "exponential",
-                                      c(15.693, -0.539, -9.526))
+                                      c(15.693, -0.539, -9.526),
+                                      c(0.01, 0, 0))
   )
   for (nm in names(cases)) {
     a <- cases[[nm]]
     r <- pfm_fit(hazard(a[[1L]], data = d, dist = a[[2L]], theta = a[[3L]],
                         fit = TRUE))
     f <- r$fit$fit
+    ref <- suppressWarnings(hazard(a[[1L]], data = d, dist = a[[2L]],
+                                   theta = a[[4L]], fit = TRUE))$fit
+    expect_true(ref$converged, label = paste(nm, "reference converged"))
+    expect_lte(ref$rel_gradient, .Machine$double.eps^(1 / 3))
+    # Measured 2026-12-10: every stop here is 500 or more units short.
+    expect_gt(ref$objective - f$objective, 100)
     # From c(-100, 1, 1, 1) this fit's false maximum depends on the platform:
     # code 3 at LL -9477.9 on Linux, code 4 at LL -1072.3 on Windows (#615).
     # The rule leaves codes 4 and 5 to their own warning, so there that one
@@ -127,9 +140,10 @@ pfm_w566_data <- function(alpha, b) {
 test_that("a stop with no polish code (no lower point found) warns too", {
   skip_on_cran()
   # The nlm continuation records a code only when it improves the point, so
-  # a continuation that found no lower point leaves it NA -- the same stop as
-  # code 2 or 3. This raw-x Weibull fit stops 0.04 below its centred twin,
-  # the same model, with no code recorded.
+  # a continuation that was not kept leaves it NA -- the same stop as code 2
+  # or 3. This raw-x Weibull fit stops 0.04 below its centred twin, the same
+  # model, with no code recorded: its continuation stops with an error, which
+  # `polish_unkept` records (#595).
   d <- pfm_w566_data(60, -0.06)
   r <- pfm_fit(hazard(survival::Surv(time, dead) ~ x, data = d,
                       dist = "weibull", theta = c(exp(300), 0.2, -0.06),
@@ -140,6 +154,10 @@ test_that("a stop with no polish code (no lower point found) warns too", {
   f <- r$fit$fit
   # The premises: no code, a large gradient, and genuinely short.
   expect_true(is.na(f$polish_code))
+  expect_match(f$polish_unkept, "^stopped with an error")
+  expect_match(paste(utils::capture.output(print(r$fit)), collapse = "\n"),
+               "continued with nlm(), which stopped with an error",
+               fixed = TRUE)
   expect_gt(f$rel_gradient, 1e-3)
   expect_gt(ctr$fit$objective - f$objective, 0.01)
   w <- pfm_classed(r)

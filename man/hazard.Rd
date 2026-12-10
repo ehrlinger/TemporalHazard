@@ -260,7 +260,7 @@ under \code{objective = "sas"} (\code{summary()} reports which, as its
 \code{objective}); \code{converged}, \code{se}, \code{vcov},
 \code{counts}, \code{message},
 and \code{rel_gradient}, \code{rel_gradient_reason} and
-\code{polish_code}, the SAS/C acceptance
+\code{polish_code} and \code{polish_unkept}, the SAS/C acceptance
 test described under "Convergence";
 all \code{NULL} when \code{fit = FALSE}; multiphase fits add
 \code{starts}, one row per optimisation start with its \code{status}
@@ -697,7 +697,9 @@ continued point is kept if it improves the log-likelihood.
 
 Every fit records the result in \code{fit$fit$rel_gradient} and, when the
 continuation improved the fit, its termination code in
-\code{fit$fit$polish_code}. \code{print()} and \code{summary()} show both.
+\code{fit$fit$polish_code}. When the continuation ran and found no better
+point, or stopped with an error, the fit keeps the point it had, and
+\code{fit$fit$polish_unkept} says which. \code{print()} and \code{summary()} show them.
 \code{rel_gradient} is \code{NA} when the test was not applied (the optimizer did
 not report convergence) or the gradient cannot be evaluated at the
 estimates; \code{NA} is never reported as a pass. Neither is it always a

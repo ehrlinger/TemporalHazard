@@ -303,7 +303,13 @@ failure is a screen that could not test its candidates, rather than
 one that tested them and liked none; a refusal is determinate: the
 move was tested and would have left the model as it was.  Read
 \code{refit_failure_reasons} for which it was).
-Check it before reading a zero-row \code{steps} as an honest null result.}
+Check it before reading a zero-row \code{steps} as an honest null result.
+Under \code{criterion = "wald"} or \code{"aic"}, and for the score
+criterion's Wald fallback, it also carries
+\code{possible_false_max_candidates}: the tokens of forward candidates
+whose refit stopped where it may not be a maximum, each warned about
+by name (class \code{"hzr_possible_false_maximum"}). Such a candidate is
+still scored, so read its row with care.}
 \item{\code{trace_msg}}{Character vector of the trace lines,
 captured regardless of the \code{trace} flag.}
 \item{\code{elapsed}}{\code{difftime} from start to finish.}

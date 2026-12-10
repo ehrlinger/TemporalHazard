@@ -272,7 +272,9 @@ NULL
 #'
 #' Every fit records the result in `fit$fit$rel_gradient` and, when the
 #' continuation improved the fit, its termination code in
-#' `fit$fit$polish_code`. `print()` and `summary()` show both.
+#' `fit$fit$polish_code`. When the continuation ran and found no better
+#' point, or stopped with an error, the fit keeps the point it had, and
+#' `fit$fit$polish_unkept` says which. `print()` and `summary()` show them.
 #' `rel_gradient` is `NA` when the test was not applied (the optimizer did
 #' not report convergence) or the gradient cannot be evaluated at the
 #' estimates; `NA` is never reported as a pass. Neither is it always a
@@ -946,7 +948,7 @@ NULL
 #'   \code{objective}); \code{converged}, \code{se}, \code{vcov},
 #'   \code{counts}, \code{message},
 #'   and \code{rel_gradient}, \code{rel_gradient_reason} and
-#'   \code{polish_code}, the SAS/C acceptance
+#'   \code{polish_code} and \code{polish_unkept}, the SAS/C acceptance
 #'   test described under "Convergence";
 #'   all \code{NULL} when \code{fit = FALSE}; multiphase fits add
 #'   \code{starts}, one row per optimisation start with its \code{status}
@@ -2127,6 +2129,7 @@ hazard <- function(formula = NULL,
     fit_state$rel_gradient <- optim_result$rel_gradient
     fit_state$rel_gradient_reason <- optim_result$rel_gradient_reason
     fit_state$polish_code  <- optim_result$polish_code
+    fit_state$polish_unkept <- optim_result$polish_unkept
     # Codes 4 and 5 imply a failed test when nlm() and the statistic use the
     # same gradient. They do on every path now (#565); the statistic is still
     # checked, which costs nothing.
@@ -3384,20 +3387,28 @@ predict.hazard <- function(object, newdata = NULL,
 # fitted before the reason was recorded carry none, and print as before.
 .hzr_format_gradient_test <- function(rel_gradient, polish_code,
                                       converged = TRUE,
-                                      reason = NA_character_) {
+                                      reason = NA_character_,
+                                      polish_unkept = NULL) {
   if (!isTRUE(converged) || length(rel_gradient) != 1L) return(NULL)
   has_code <- length(polish_code) == 1L && !is.na(polish_code)
+  # A continuation that ran and was not kept leaves the BFGS point. Saying
+  # nothing read as a continuation that never ran (#595).
+  unkept <- if (!has_code && length(polish_unkept) == 1L &&
+                  !is.na(polish_unkept)) {
+    paste0("; continued with nlm(), which ", polish_unkept)
+  }
   if (is.na(rel_gradient)) {
     has_reason <- length(reason) == 1L && !is.na(reason) && nzchar(reason)
     return(paste0("  gradient:     not evaluated at the estimates",
                   if (has_reason) paste0(": ", reason),
-                  if (has_code) paste0(" (nlm code ", polish_code, ")")))
+                  if (has_code) paste0(" (nlm code ", polish_code, ")"),
+                  unkept))
   }
   gradtl <- .Machine$double.eps^(1 / 3)
   verdict <- if (rel_gradient <= gradtl) "met" else "not met"
   paste0("  gradient:     relative ", signif(rel_gradient, 3),
          " (SAS/C requires <= ", signif(gradtl, 3), "; ", verdict,
-         if (has_code) paste0(", nlm code ", polish_code), ")")
+         if (has_code) paste0(", nlm code ", polish_code), unkept, ")")
 }
 
 # Why a fit has no objective, for print() and predict() (#513): the reason
@@ -3451,7 +3462,9 @@ print.hazard <- function(x, ...) {
     cat("  converged:   ", x$fit$converged, "\n")
     cat(.hzr_format_gradient_test(x$fit$rel_gradient, x$fit$polish_code,
                                   converged = x$fit$converged,
-                                  reason = x$fit$rel_gradient_reason),
+                                  reason = x$fit$rel_gradient_reason,
+                                  polish_unkept =
+                                    x$fit$polish_unkept),
         sep = "\n")
   } else if (isFALSE(x$fit$converged)) {
     # No objective because the fit ended where the likelihood is not defined
@@ -3604,6 +3617,7 @@ summary.hazard <- function(object, ...) {
     rel_gradient = object$fit$rel_gradient,
     rel_gradient_reason = object$fit$rel_gradient_reason,
     polish_code = object$fit$polish_code,
+    polish_unkept = object$fit$polish_unkept,
     # NA where the objective is not a log-likelihood, so a reader of
     # `$log_lik` cannot difference it against one (#544).
     log_lik = if (.hzr_objective_not_loglik(object)) {
@@ -3688,7 +3702,9 @@ print.summary.hazard <- function(x, ...) {
     cat("  converged:   ", x$converged, "\n")
     cat(.hzr_format_gradient_test(x$rel_gradient, x$polish_code,
                                   converged = x$converged,
-                                  reason = x$rel_gradient_reason), sep = "\n")
+                                  reason = x$rel_gradient_reason,
+                                  polish_unkept = x$polish_unkept),
+        sep = "\n")
   }
   if (!is.null(x$log_lik) && !is.na(x$log_lik)) {
     cat("  log-lik:     ", format(x$log_lik, digits = 6), "\n")
