@@ -2618,6 +2618,9 @@
   fixmu_phase <- NULL
   fixmu_pos <- NULL
   total_events <- NULL
+  # The common log_mu shift of the initial CoE scaling; stays NA when that
+  # scaling did not run. Recorded on the fit with the start it produced.
+  coe_init_factor <- NA_real_
   log_mu_positions <- .hzr_log_mu_positions(phases, covariate_counts)
 
   # Interval (2) and left-censored (-1) rows are conserved as C HAZARD
@@ -2676,6 +2679,7 @@
       if (sumcz_init > 0 && is.finite(sumcz_init)) {
         init_factor <- log(total_events / sumcz_init)
         if (is.finite(init_factor)) {
+          coe_init_factor <- init_factor
           for (nm in names(phases)) {
             theta_start[log_mu_positions[[nm]]] <-
               theta_start[log_mu_positions[[nm]]] + init_factor
@@ -2696,6 +2700,11 @@
         coe_time, status, phases, covariate_counts, x_list, total_events,
         weights = weights, time_lower = time_lower
       )
+      # The start the optimizer is handed, after both CoE steps. PROC
+      # HAZARD's Model Specifications marks a rate whose used value differs
+      # from the specified one with `*`, and the conserved phase's with `#`;
+      # a listing can only print those if the fit says what it used.
+      coe_theta_start <- theta_start
 
       # Wrap logl and gradient: apply CoE before each evaluation
       logl_fn_pre_coe <- logl_fn
@@ -3486,6 +3495,17 @@
   # so a weight-0 left row rules it out too.
   best_result$conserve_constrained_left <-
     best_result$conserve_constrained && any(status == -1)
+
+  # Which phase CoE solved and the start it used, for the `#` and `*` marks
+  # of a Model Specifications listing. NULL when CoE was not applied, so
+  # there is nothing to read as a conserved phase.
+  best_result$conserve_record <- if (best_result$conserve_applied) {
+    list(
+      fixmu_phase = fixmu_phase,
+      theta_start_used = stats::setNames(coe_theta_start, theta_names),
+      init_factor = coe_init_factor
+    )
+  }
 
   # A FIXGE2 g3 phase that stopped short of its gamma = Inf supremum (#418).
   # Post-fit and report-only: its records join the setup holds' channel, so
