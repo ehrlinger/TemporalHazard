@@ -21,6 +21,10 @@ to compare with the specified start;
 \item \code{init_factor}: the common shift added to every phase's \code{log_mu}, or
 \code{NA} when it could not be formed.
 }
+
+A fit saved by an earlier version, on which CoE was applied but nothing
+was recorded, is an error of class \code{hzr_conserve_unrecorded} rather
+than \code{NULL}, which would read as "not applied".
 }
 \description{
 Reports which phase Conservation of Events (CoE) solved and the start it

@@ -120,3 +120,16 @@ test_that("hzr_conserve_info() refuses what is not a hazard fit", {
   expect_error(hzr_conserve_info(list(fit = list(conserve = 1))),
                "fitted hazard")
 })
+
+test_that("a saved fit with CoE applied but no record is refused, not NULL", {
+  # Shaped like a conserved fit saved before fit$fit$conserve existed.
+  old <- structure(
+    list(fit = list(theta = c(a = 1)),
+         spec = list(control = list(conserve_applied = TRUE))),
+    class = "hazard"
+  )
+  expect_error(hzr_conserve_info(old), class = "hzr_conserve_unrecorded")
+  # The same object without CoE applied is NULL: nothing to record.
+  old$spec$control$conserve_applied <- FALSE
+  expect_null(hzr_conserve_info(old))
+})

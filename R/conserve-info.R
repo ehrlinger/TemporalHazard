@@ -28,6 +28,10 @@
 #'   - `init_factor`: the common shift added to every phase's `log_mu`, or
 #'     `NA` when it could not be formed.
 #'
+#'   A fit saved by an earlier version, on which CoE was applied but nothing
+#'   was recorded, is an error of class `hzr_conserve_unrecorded` rather
+#'   than `NULL`, which would read as "not applied".
+#'
 #' @examples
 #' \donttest{
 #' data(avc)
@@ -49,5 +53,18 @@ hzr_conserve_info <- function(object) {
   if (!inherits(object, "hazard")) {
     stop("object must be a fitted hazard() object.", call. = FALSE)
   }
-  object$fit$conserve
+  rec <- object$fit$conserve
+  # A fit saved before the record existed can say CoE was applied and carry
+  # no record. NULL would read as "not applied", the wrong state, so refuse.
+  if (is.null(rec) && isTRUE(object$spec$control$conserve_applied)) {
+    stop(structure(
+      class = c("hzr_conserve_unrecorded", "error", "condition"),
+      list(message = paste0(
+        "Conservation of Events was applied to this fit, but it was saved ",
+        "by a version of TemporalHazard that did not record the conserved ",
+        "phase or its start. Refit it to record them."
+      ), call = NULL)
+    ))
+  }
+  rec
 }
