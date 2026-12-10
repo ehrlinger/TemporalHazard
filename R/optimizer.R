@@ -467,8 +467,10 @@ NULL
         error = function(e) e
       )
       if (inherits(polish, "error")) {
+        # One line: it is printed inside the gradient row.
         polish_unkept <- paste0("stopped with an error (",
-                                conditionMessage(polish), ")")
+                                gsub("\\s+", " ", conditionMessage(polish)),
+                                ")")
         polish <- NULL
       }
       if (!is.null(polish) && is.finite(polish$minimum) &&
@@ -488,8 +490,13 @@ NULL
           " iterations (code ", polish$code, ")"
         )
       } else if (!is.null(polish)) {
-        polish_unkept <- paste0("found no better point (nlm code ",
-                                polish$code, ")")
+        polish_unkept <- paste0(
+          if (is.finite(polish$minimum)) {
+            "found no better point"
+          } else {
+            "returned a non-finite value"
+          },
+          " (nlm code ", polish$code, ")")
       }
     }
   }

@@ -3370,7 +3370,7 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
               paste0("every replicate that estimated ",
                      if (plural) "them" else "it")
             },
-            " (sd = 0 to within rounding). A parameter the data inform ",
+            " (sd = 0: no spread to within rounding). A parameter the data inform ",
             "moves between resamples, so the replicates did not re-estimate ",
             if (plural) "these" else "it", ", or the data do not inform ",
             if (plural) "them" else "it", ", and the summary's sd and ",

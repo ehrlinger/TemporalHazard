@@ -2,7 +2,9 @@
   refit stops where it may not be a maximum (#531). The warning used to
   come from `hazard()` with no candidate named. The tokens of those
   candidates are also kept in `$criteria$possible_false_max_candidates`,
-  so `suppressWarnings()` or a saved result cannot lose them (#595, #606).
+  so `suppressWarnings()` or a saved result cannot lose them. The rule is
+  for single-distribution fits, so a multiphase screen records `NA` there
+  (#595, #606).
 
 * When `hazard()` continues a fit with `nlm()` and does not keep the
   result, because `nlm()` found no better point or stopped with an error,
@@ -13,8 +15,8 @@
 * `hzr_bootstrap()` no longer reports a Weibull `mu` below about 1e-154 as
   identical in every replicate, and its summary no longer gives that `mu`
   an `sd` of 0. Squaring such a `mu` underflows inside `sd()`, so
-  replicates that moved read as unmoved. The spread is now computed on a
-  scaled copy (#599).
+  replicates that moved read as unmoved. The `sd` is now computed on a
+  scaled copy, and the identical-replicates check reads the range (#599).
 
 * `test-possible-false-maximum.R` now checks that each fit it flags is a
   real false maximum, at least 100 log-likelihood units below a fit that

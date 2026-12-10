@@ -775,20 +775,19 @@
   # A rescued winner was already fitted, with identical arguments, in the
   # fallback loop above. Reuse it rather than paying for the same fit twice.
   refitted <- fallback_fits[[best_idx]]
-  if (is.null(refitted)) {
-    refitted <- tryCatch(
-      .hzr_refit_with_scope(
-        current, action = "add", var = .hzr_candidate_term(cands[[best_idx]]),
-        phase = best_phase, data = data, ...
-      ),
-      error = function(e) e
-    )
-  }
-
   failure_token <- if (is.na(best$phase)) {
     best$variable
   } else {
     paste0(best$variable, "@", best$phase)
+  }
+  if (is.null(refitted)) {
+    refitted <- tryCatch(
+      .hzr_name_false_maximum(.hzr_refit_with_scope(
+        current, action = "add", var = .hzr_candidate_term(cands[[best_idx]]),
+        phase = best_phase, data = data, ...
+      ), failure_token),
+      error = function(e) e
+    )
   }
 
   if (inherits(refitted, "error") || isFALSE(refitted$fit$converged)) {

@@ -32,8 +32,9 @@ test_that("a tiny Weibull mu that moved across replicates is not called identica
   expect_gt(length(unique(mu)), 1L)
   expect_false(any(grepl("identical in", ws, fixed = TRUE)))
   s <- bs$summary[bs$summary$parameter == "mu", ]
+  # Against an sd computed on a rescaled copy, where nothing underflows.
   expect_gt(s$sd, 0)
-  expect_equal(s$sd, stats::sd(mu / max(mu)) * max(mu))
+  expect_equal(s$sd * 1e170, stats::sd(mu * 1e170))
 })
 
 # The known positive, replicates that did not move still warning, is
@@ -97,4 +98,20 @@ test_that("a continuation that ran and was not kept is printed (#595)", {
                                "requires <= ",
                                signif(.Machine$double.eps^(1 / 3), 3),
                                "; not met)"))
+})
+
+test_that("a multiphase screen records NA, not an empty 'none found'", {
+  obj <- .fit_driver_base()
+  d <- obj$data
+  mp <- suppressWarnings(hazard(
+    survival::Surv(time, status) ~ 1, data = d, dist = "multiphase",
+    phases = list(early = hzr_phase("cdf", t_half = 0.5, nu = 1, m = 1,
+                                    fixed = "shapes"),
+                  constant = hzr_phase("constant")),
+    fit = TRUE, control = list(n_starts = 1L)))
+  res <- suppressWarnings(
+    hzr_stepwise(mp, scope = list(constant = ~ x1), data = d, direction = "forward",
+                 criterion = "wald", trace = FALSE, max_steps = 1)
+  )
+  expect_identical(res$criteria$possible_false_max_candidates, NA_character_)
 })
