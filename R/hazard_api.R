@@ -1262,6 +1262,9 @@ hazard <- function(formula = NULL,
 
   # Columns of `data` are read before any argument is: Surv() and
   # model.matrix() take a classed numeric's stored doubles too (#231).
+  # The caller's own object is kept for the time-zero refusal below, which
+  # recognises `data` read whole under the caller's name (#499).
+  data_caller <- data
   data <- .hzr_numeric_frame_values(data)
 
   # Recorded here because it cannot be recovered from the stored call: a
@@ -1565,7 +1568,7 @@ hazard <- function(formula = NULL,
       is_data <- vapply(outside, function(v) {
         any(vapply(forms, function(fm) {
           identical(get0(v, envir = environment(fm), inherits = TRUE),
-                    data_full)
+                    data_caller)
         }, logical(1)))
       }, logical(1))
       if (any(is_data)) {

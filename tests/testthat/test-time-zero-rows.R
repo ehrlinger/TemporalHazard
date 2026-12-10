@@ -343,6 +343,17 @@ test_that("a formula reading `data` whole under its own name says so (#499)", {
   expect_match(err, "Compute that value into a column of `data`",
                fixed = TRUE)
   expect_no_match(err, "Put it in", fixed = TRUE)
+  # A classed numeric column is converted before the check; the caller's
+  # frame is still recognised as `data` (#813 review).
+  dd_lab <- dd
+  dd_lab$sex <- structure(as.double(stats::rbinom(n + 1, 1, 0.5)),
+                          class = "hzr_test_labelled")
+  err <- tryCatch(suppressWarnings(hazard(
+    survival::Surv(time, status) ~ I(age > median(dd_lab$age)), data = dd_lab,
+    dist = "weibull", theta = c(0.5, 1, 0), fit = TRUE)),
+    error = function(e) conditionMessage(e))
+  expect_match(err, "reads 'dd_lab', which is `data` itself, whole",
+               fixed = TRUE)
   # An outside vector beside it is named too.
   g <- stats::rnorm(n + 1)
   err <- tryCatch(suppressWarnings(hazard(
