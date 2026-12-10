@@ -1886,13 +1886,13 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
     if (is.null(curv)) NA_real_ else drop(dir[fi] %*% curv %*% dir[fi])
   }
 
-  flat_along <- function(dir, len) {
+  flat_along <- function(dir, len, below = tol) {
     if (!is.finite(len) || len <= 0) {
       return(FALSE)
     }
     any(vapply(c(1, -1), function(s) {
       ll <- ll_phi(phi + s * len * dir)
-      isTRUE(is.finite(ll) && ll0 - ll < tol)
+      isTRUE(is.finite(ll) && ll0 - ll < below)
     }, logical(1)))
   }
 
@@ -1929,7 +1929,18 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
     c_min <- ev$values[length(fi)]
     sd_dir <- if (c_min > 0) 1 / sqrt(c_min) else Inf
   }
-  flat_along(dir, min(n_sd * sd_dir, reach_len(dir), na.rm = TRUE))
+  len <- min(n_sd * sd_dir, reach_len(dir), na.rm = TRUE)
+  # One extreme row sets the reach, so the step can fall to a small fraction
+  # of a standard deviation, where a genuine maximum falls by less than `tol`
+  # too: x = -9999 on one censored row gave a step of 1e-3 against a
+  # standard deviation of 0.086, and a fall of 6.7e-5 (#662). That is the
+  # fall the curvature predicts, 0.5 * (len / sd)^2, so the ray is flat only
+  # if it falls by less than half of that as well. Along a separation one
+  # sense still rises, a fall of zero or less, so the flat verdict stands.
+  # The prediction and the fall both scale with the weights. Without a finite
+  # standard deviation, flat at zero curvature, `tol` alone decides.
+  expect <- 0.5 * (len / sd_dir)^2
+  flat_along(dir, len, if (is.finite(sd_dir)) min(tol, expect / 2) else tol)
 }
 
 #' Why a bootstrap refit's return value is not a fit, if it is not
@@ -2187,12 +2198,14 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 #'     `"refit did not converge (converged = FALSE)"` (a refit that reports
 #'     `converged = FALSE`, including one stopped on a score that is not
 #'     finite, #518), or
-#'     `"likelihood flat or still rising (no unique finite maximum)"` (a
+#'     `"likelihood flat or still rising past the estimate (not a finite maximum)"` (a
 #'     refit that reports convergence where stepping its estimates further
 #'     out, along a coefficient or the direction its standard errors or
 #'     Hessian say is flattest, does not lower the log-likelihood. Under
 #'     separation in the resample an estimate is at infinity; with
-#'     collinear columns the estimates are finite but not determined. Such
+#'     collinear columns the estimates are finite but not determined; and a
+#'     refit can also stop short of a finite maximum, with the
+#'     log-likelihood still rising where it stopped (#662). Such
 #'     replicates also draw a warning naming their count, #654), or, in
 #'     select mode,
 #'     `"base refit did not converge"` (a base refit with a non-finite
@@ -2898,8 +2911,9 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
     warning("hzr_bootstrap(): the likelihood of the fit being bootstrapped ",
             "is flat or still rising past its estimate, although the fit ",
             "reports convergence: an estimate is at infinity (as under ",
-            "separation) or not determined by the data (as with collinear ",
-            "columns). Replicates like it are dropped as failures, and most ",
+            "separation), not determined by the data (as with collinear ",
+            "columns), or short of a maximum the optimizer stopped before. ",
+            "Replicates like it are dropped as failures, and most ",
             "may be.", call. = FALSE)
   }
 
@@ -2917,7 +2931,8 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
   # were rescued reads like a clean one (#683).
   n_restarted <- 0L
   restart_reasons <- stats::setNames(integer(0), character(0))
-  monotone_reason <- "likelihood flat or still rising (no unique finite maximum)"
+  monotone_reason <- paste("likelihood flat or still rising past the",
+                           "estimate (not a finite maximum)")
   # Parameters held by `fixed =` in any replicate: identical across replicates
   # by design, so the zero-variance check below must not name them (#373).
   fixed_names <- character()
@@ -3539,7 +3554,8 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
     warning("hzr_bootstrap(): ", n_monotone, " of ", n_boot, " replicates ",
             "were dropped because their likelihood was flat or still ",
             "rising past the estimate: an estimate at infinity, as under ",
-            "separation in the resample, or one the data do not determine. ",
+            "separation in the resample, one the data do not determine, ",
+            "or a refit that stopped short of its maximum. ",
             "The summary is over the ", n_success, " that remain, so it is ",
             "conditional on a resample in which the model is identified: it ",
             "understates the uncertainty of the parameters involved, and ",

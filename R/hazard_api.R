@@ -678,7 +678,9 @@ NULL
 #'   bounds; the saturated warning says so where such points exist, rather
 #'   than claiming the likelihood is unchanged (#228). The measured shares are
 #'   kept on the fit as `fit$fit$phase_share`. Raise it to catch marginal
-#'   phases, set it to 0 to silence the check.
+#'   phases, set it to 0 to silence the check. A conserved phase below 1e-8
+#'   is still reported, as a `fit$fit$boundary` record with its own warning
+#'   (`"coe_phase_vanished"`, below).
 #' - `reltol`: Relative convergence tolerance on the objective the optimizer
 #'   minimizes, the negative log-likelihood (default 1e-5). The stored
 #'   `fit$fit$objective` has the opposite sign (see Value). BFGS stops when
@@ -1042,10 +1044,12 @@ NULL
 #'   estimates are not changed. \code{"coe_phase_vanished"} is a fit under
 #'   Conservation of Events that has itself run to that boundary, or beside
 #'   it: the conserved phase's largest share of the cumulative hazard is
-#'   below \code{control$phase_share_tol}. Its record carries \code{share}
-#'   and \code{tol}, and \code{warned_by = "phase_share"}: the
-#'   identifiability warning has already reported the phase, so this record
-#'   raises no warning of its own. A fit can carry several records, in no
+#'   below \code{control$phase_share_tol}, or below 1e-8 when that is set
+#'   lower. Its record carries \code{share} and \code{tol}, and
+#'   \code{warned_by = "phase_share"} when the identifiability warning has
+#'   already reported the phase, so that this record raises no warning of its
+#'   own. Under a lower threshold, \code{0} included, that warning is off and
+#'   the record is announced itself. A fit can carry several records, in no
 #'   guaranteed order, so select them by \code{mechanism}. Only rows the
 #'   likelihood reads
 #'   count as observed times. A fit with any record that has no
@@ -2302,8 +2306,11 @@ hazard <- function(formula = NULL,
     }
   }
   # A record another warning has already announced is kept on $boundary and
-  # not announced again (`warned_by`, #565).
-  if (is.list(boundary_records)) {
+  # not announced again (`warned_by`, #565). When $boundary stays NA the
+  # holds are not kept, so each is announced here, or it would be neither
+  # stored nor said (#575).
+  if (is.list(boundary_records) &&
+      !.hzr_is_na_scalar(fit_state$boundary)) {
     boundary_records <- Filter(function(r) is.null(r$warned_by),
                                boundary_records)
   }
