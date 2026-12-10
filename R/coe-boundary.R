@@ -134,6 +134,14 @@
 #' not, and one mechanism has one record shape. It raises no warning of its
 #' own: `warned_by` names the warning that has already said so.
 #'
+#'
+#' The record keeps the default threshold, 1e-8, as a floor. Below it the
+#' conserved phase is gone whatever `control$phase_share_tol` says, and a
+#' threshold set lower, 0 included, switches off the identifiability warning
+#' but not this record (#575). Before #569 the certificate fired here at any
+#' threshold. When that warning did not fire, the record carries no
+#' `warned_by`, so `hazard()` announces it itself.
+#'
 #' @param phase_share The frame from `.hzr_check_phase_identifiability()`.
 #' @param fixmu_phase The conserved phase.
 #' @param tol The threshold that check used.
@@ -142,7 +150,8 @@
 #' @noRd
 .hzr_coe_vanished_record <- function(phase_share, fixmu_phase, tol) {
   share <- phase_share$share[match(fixmu_phase, phase_share$phase)]
-  if (length(share) != 1L || !is.finite(share) || !(share < tol)) {
+  floor_tol <- max(tol, 1e-8)
+  if (length(share) != 1L || !is.finite(share) || !(share < floor_tol)) {
     return(NULL)
   }
   list(
@@ -150,8 +159,8 @@
     phase = fixmu_phase,
     parameter = "log_mu",
     share = share,
-    tol = tol,
-    warned_by = "phase_share",
+    tol = floor_tol,
+    warned_by = if (share < tol) "phase_share",
     detail = paste0(
       "Conservation of Events solved phase '", fixmu_phase, "''s log_mu to ",
       "absorb the events the other phases leave, and they leave almost ",

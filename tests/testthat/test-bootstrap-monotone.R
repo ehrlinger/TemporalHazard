@@ -115,6 +115,46 @@ test_that("one extreme covariate value does not read as a flat likelihood", {
   expect_false(.hzr_monotone_likelihood(fit))
 })
 
+test_that("an extreme row that caps the step does not read as flat (#662)", {
+  # x = -9999, censored: that row sets the reach, so the direction of
+  # largest variance is stepped about 1e-3 against a standard deviation of
+  # 0.086. A genuine maximum falls by 6.7e-5 there, under `tol`, which is
+  # what the curvature predicts. On main the check returned TRUE and the
+  # bootstrap dropped 28 of 60 replicates as flat.
+  d <- withr::with_seed(2, {
+    x <- stats::rnorm(200)
+    data.frame(time = stats::rexp(200, 0.3 * exp(0.3 * x)),
+               status = stats::rbinom(200, 1, 0.7), x = x)
+  })
+  d$x[1] <- -9999
+  d$status[1] <- 0L
+  fit <- hazard(survival::Surv(time, status) ~ x, data = d,
+                dist = "exponential", theta = c(-1, 0), fit = TRUE)
+  expect_true(isTRUE(fit$fit$converged))
+  expect_false(.hzr_monotone_likelihood(fit))
+  b <- suppressWarnings(hzr_bootstrap(fit, n_boot = 60, seed = 1))
+  expect_identical(b$n_success, 60L)
+  expect_length(b$failure_reasons, 0L)
+  # And the replicates were refitted, not copied.
+  slope <- b$replicates$estimate[b$replicates$parameter == "x"]
+  expect_length(slope, 60L)
+  expect_gt(stats::sd(slope), 0.01)
+})
+
+test_that("a step too short to resolve any fall does not read as flat (#662)", {
+  # x = -1e10 shrinks the capped step to 1e-9, where a genuine maximum is
+  # predicted to fall by 2.5e-17 against a log-likelihood of -200: lost to
+  # rounding. The data put the maximum exactly at (0, 0.3).
+  x <- c(rep(c(-0.5, 0.5), each = 100), -1e10)
+  d <- data.frame(time = c(exp(-0.3 * x[1:200]), 1),
+                  status = c(rep(1L, 200), 0L), x = x)
+  fit <- suppressWarnings(hazard(
+    survival::Surv(time, status) ~ x, data = d, dist = "exponential",
+    theta = c(0, 0.3), fit = TRUE))
+  expect_equal(unname(fit$fit$theta), c(0, 0.3), tolerance = 1e-6)
+  expect_false(.hzr_monotone_likelihood(fit))
+})
+
 test_that("the check sees an exactly flat direction in the design", {
   # A factor level absent from a resample leaves a column of zeros, whose
   # coefficient stays where it started; an exact multiple of a column is
@@ -191,9 +231,15 @@ test_that("rescaling every weight leaves the verdict as it was", {
     survival::Surv(time, status) ~ g, data = .mono_reference,
     dist = "exponential", theta = c(0.3, 0, 0), fit = TRUE))
   ok <- .mono_fit(.mono_data)
+  # A fit under weights s has its vcov divided by s, so it is rescaled with
+  # them: the step's predicted fall then scales as the fall does.
+  v_sep <- sep$fit$vcov
+  v_ok <- ok$fit$vcov
   for (s in c(5e-8, 1e6)) {
     sep$data$weights <- rep(s, length(sep$data$time))
     ok$data$weights <- rep(s, length(ok$data$time))
+    sep$fit$vcov <- v_sep / s
+    ok$fit$vcov <- v_ok / s
     expect_true(.hzr_monotone_likelihood(sep), label = paste("separated", s))
     expect_false(.hzr_monotone_likelihood(ok), label = paste("maximum", s))
   }
@@ -270,7 +316,8 @@ test_that("an error in the check fails its replicate, not the run", {
 
 test_that("hzr_bootstrap() drops replicates on a monotone likelihood (#654)", {
   fit <- .mono_fit(.mono_data)
-  reason <- "likelihood flat or still rising (no unique finite maximum)"
+  reason <- paste("likelihood flat or still rising past the estimate",
+                  "(not a unique finite maximum)")
   expect_warning(
     b <- hzr_bootstrap(fit, n_boot = 40, seed = 1),
     "replicates were dropped because their likelihood was flat or still"
@@ -319,7 +366,8 @@ test_that("the drop warning says the summary is conditional (rollup review)", {
   # say what the summary is conditional on, and say it louder when much of
   # the run was dropped.
   fit <- .mono_fit(.mono_data)
-  reason <- "likelihood flat or still rising (no unique finite maximum)"
+  reason <- paste("likelihood flat or still rising past the estimate",
+                  "(not a unique finite maximum)")
   msgs <- character()
   b <- withCallingHandlers(
     hzr_bootstrap(fit, n_boot = 40, seed = 1),

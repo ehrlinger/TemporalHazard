@@ -188,11 +188,76 @@ test_that("only the conserved phase, under the threshold, is recorded (#565)", {
   expect_identical(rec$share, 4e-9)
   # Another phase being absent is the identifiability check's business.
   expect_null(.hzr_coe_vanished_record(shares, "early", 1e-8))
-  # At or above the threshold, not measurable, or the check switched off.
-  expect_null(.hzr_coe_vanished_record(shares, "constant", 4e-9))
+  # At or above the threshold, or not measurable.
+  shares$share[2] <- 1e-8
   expect_null(.hzr_coe_vanished_record(shares, "constant", 0))
+  expect_null(.hzr_coe_vanished_record(shares, "constant", 1e-8))
   shares$share[2] <- NA_real_
   expect_null(.hzr_coe_vanished_record(shares, "constant", 1e-8))
+})
+
+test_that("switching the identifiability check off still records a vanished conserved phase (#575)", {
+  # phase_share_tol = 0 silences the identifiability warning. The conserved
+  # phase is gone all the same, so the record keeps 1e-8 as its floor and,
+  # with no warning to point at, carries no `warned_by`: hazard() announces
+  # it. On main both went quiet together.
+  shares <- data.frame(phase = c("early", "constant", "late"),
+                       share = c(0.9, 4e-9, 2e-12), variation = NA_real_)
+  for (tol in c(0, 1e-9)) {
+    rec <- .hzr_coe_vanished_record(shares, "constant", tol)
+    expect_identical(rec$mechanism, "coe_phase_vanished")
+    expect_identical(rec$share, 4e-9)
+    expect_identical(rec$tol, 1e-8)
+    expect_null(rec$warned_by)
+    cnd <- .hzr_boundary_condition(list(rec))
+    expect_s3_class(cnd, "hzr_coe_phase_vanished")
+    expect_match(conditionMessage(cnd), "'constant'", fixed = TRUE)
+  }
+  # Above the floor the threshold is the user's, and its warning has spoken.
+  rec <- .hzr_coe_vanished_record(shares, "constant", 1e-5)
+  expect_identical(rec$tol, 1e-5)
+  expect_identical(rec$warned_by, "phase_share")
+  expect_null(.hzr_coe_vanished_record(shares, "early", 0))
+})
+
+test_that("a vanished conserved phase is announced when $boundary stays NA (#575)", {
+  skip_on_cran()
+  # When the post-fit boundary check cannot run, $boundary stays NA and the
+  # holds are announced instead of stored. The record's `warned_by` used to
+  # filter it out of that announcement too, so it was neither kept nor said.
+  data(avc, package = "TemporalHazard", envir = environment())
+  local_mocked_bindings(
+    .hzr_boundary_check_impl = function(...) {
+      list(boundary = NA, reason = "mocked: check could not run")
+    }
+  )
+  w <- list()
+  fit <- withCallingHandlers(
+    hazard(survival::Surv(int_dead, dead) ~ 1, data = avc,
+           dist = "multiphase",
+           phases = list(early = hzr_phase("cdf", t_half = 0.5, nu = 1, m = 1),
+                         constant = hzr_phase("constant"),
+                         late = hzr_phase("g3", tau = 1, gamma = 3, alpha = 1,
+                                          eta = 1)),
+           fit = TRUE,
+           control = list(n_starts = 1, conserve = TRUE,
+                          phase_share_tol = 1e-5)),
+    warning = function(cnd) {
+      w[[length(w) + 1L]] <<- cnd
+      invokeRestart("muffleWarning")
+    })
+  expect_true(.hzr_is_na_scalar(fit$fit$boundary))
+  vanished <- vapply(w, function(cnd) {
+    inherits(cnd, "hzr_coe_phase_vanished")
+  }, logical(1))
+  expect_identical(sum(vanished), 1L)
+  # Said twice, by design: the identifiability warning and this record.
+  expect_true(any(vapply(w, function(cnd) {
+    grepl("Phase 'constant' contributes at most", conditionMessage(cnd),
+          fixed = TRUE)
+  }, logical(1))))
+  expect_match(conditionMessage(w[[which(vanished)]]), "'constant'",
+               fixed = TRUE)
 })
 
 test_that("a CoE fit at its maximum carries no boundary record (#261)", {
