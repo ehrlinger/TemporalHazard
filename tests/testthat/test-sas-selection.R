@@ -486,7 +486,8 @@ test_that("the emitted screen reports candidates it could not score (#160, #400)
   # Reasons hzr_stepwise() names itself on a completed run, each with its
   # own cause, are not said again here in score wording (#397, #550).
   for (r in c("rows_differ", "loglik_below_base", "duplicate_column",
-              "missing_values", "nuisance_singular", "fallback_no_variance")) {
+              "missing_values", "wald_no_variance", "fallback_no_variance",
+              .hzr_score_fallback_reasons)) {
     env$fit <- crit(stats::setNames(2L, r))
     expect_no_warning(eval(job$calls$screen_check, env))
   }
