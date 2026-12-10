@@ -303,7 +303,15 @@ failure is a screen that could not test its candidates, rather than
 one that tested them and liked none; a refusal is determinate: the
 move was tested and would have left the model as it was.  Read
 \code{refit_failure_reasons} for which it was).
-Check it before reading a zero-row \code{steps} as an honest null result.}
+Check it before reading a zero-row \code{steps} as an honest null result.
+It also carries \code{possible_false_max_candidates}: the tokens of
+forward candidates whose refit, at any step, stopped where it may
+not be a maximum, each warned about by name (class
+\code{"hzr_possible_false_maximum"}). Under the score criterion only
+candidates that are refitted count: the Wald fallbacks and the
+entered winner. Such a candidate is still scored, so read its rows
+in \code{steps} with care. The rule applies to single-distribution fits
+only, so for a multiphase fit this is \code{NA}, not "none found".}
 \item{\code{trace_msg}}{Character vector of the trace lines,
 captured regardless of the \code{trace} flag.}
 \item{\code{elapsed}}{\code{difftime} from start to finish.}

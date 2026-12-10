@@ -327,20 +327,19 @@
 
   for (i in seq_along(cands)) {
     cand <- cands[[i]]
-    candidate_fit <- tryCatch(
-      .hzr_refit_with_scope(
-        current, action = "add",
-        var = .hzr_candidate_term(cand), phase = cand$phase,
-        data = data, ...
-      ),
-      error = function(e) e
-    )
-
     failure_token <- if (is.null(cand$phase)) {
       cand$var
     } else {
       paste0(cand$var, "@", cand$phase)
     }
+    candidate_fit <- tryCatch(
+      .hzr_name_false_maximum(.hzr_refit_with_scope(
+        current, action = "add",
+        var = .hzr_candidate_term(cand), phase = cand$phase,
+        data = data, ...
+      ), failure_token),
+      error = function(e) e
+    )
 
     # Coefficient name of the newly-entered variable in the candidate fit,
     # resolved by the column the refit added rather than by `var`, which
@@ -627,10 +626,17 @@
   for (i in which(is.na(all_scores$score) &
                     all_scores$reason %in% .hzr_score_fallback_reasons)) {
     cand_phase <- if (is.na(all_scores$phase[i])) NULL else all_scores$phase[i]
+    fallback_token <- if (is.null(cand_phase)) {
+      all_scores$variable[i]
+    } else {
+      paste0(all_scores$variable[i], "@", cand_phase)
+    }
     refit <- tryCatch(
-      .hzr_refit_with_scope(current, action = "add",
-                            var = .hzr_candidate_term(cands[[i]]),
-                            phase = cand_phase, data = data, ...),
+      .hzr_name_false_maximum(
+        .hzr_refit_with_scope(current, action = "add",
+                              var = .hzr_candidate_term(cands[[i]]),
+                              phase = cand_phase, data = data, ...),
+        fallback_token),
       error = function(e) e
     )
     # The coefficient-name refusal (no column added, or several) is this
@@ -653,11 +659,6 @@
     # left is an uncomputable_reasons count that now means the opposite.
     if (is.null(refit) || inherits(refit, "error") ||
           isFALSE(refit$fit$converged)) {
-      fallback_token <- if (is.null(cand_phase)) {
-        all_scores$variable[i]
-      } else {
-        paste0(all_scores$variable[i], "@", cand_phase)
-      }
       reason <- .hzr_refit_failure_reason(refit)
       warning("Stepwise forward: Wald-fallback refit failed for ",
               fallback_token, ": ", reason, call. = FALSE)
@@ -774,20 +775,19 @@
   # A rescued winner was already fitted, with identical arguments, in the
   # fallback loop above. Reuse it rather than paying for the same fit twice.
   refitted <- fallback_fits[[best_idx]]
-  if (is.null(refitted)) {
-    refitted <- tryCatch(
-      .hzr_refit_with_scope(
-        current, action = "add", var = .hzr_candidate_term(cands[[best_idx]]),
-        phase = best_phase, data = data, ...
-      ),
-      error = function(e) e
-    )
-  }
-
   failure_token <- if (is.na(best$phase)) {
     best$variable
   } else {
     paste0(best$variable, "@", best$phase)
+  }
+  if (is.null(refitted)) {
+    refitted <- tryCatch(
+      .hzr_name_false_maximum(.hzr_refit_with_scope(
+        current, action = "add", var = .hzr_candidate_term(cands[[best_idx]]),
+        phase = best_phase, data = data, ...
+      ), failure_token),
+      error = function(e) e
+    )
   }
 
   if (inherits(refitted, "error") || isFALSE(refitted$fit$converged)) {
@@ -1488,3 +1488,21 @@
 #' @keywords internal
 #' @noRd
 `%||%` <- function(a, b) if (is.null(a)) b else a
+
+
+# A candidate refit that stops where it may not be a maximum (#531) warns
+# from hazard(), which cannot know it is a stepwise candidate, so a screen's
+# user could not tell which candidate it was (#595, #606). The warning is
+# raised again naming the candidate, with the same class, so
+# hzr_bootstrap() still counts it, and with the token as a field, which
+# hzr_stepwise() collects into `possible_false_max_candidates`.
+.hzr_name_false_maximum <- function(expr, token) {
+  withCallingHandlers(expr, hzr_possible_false_maximum = function(w) {
+    warning(warningCondition(
+      paste0("Stepwise candidate ", token, ": ", conditionMessage(w)),
+      class = "hzr_possible_false_maximum", call = NULL,
+      token = token
+    ))
+    invokeRestart("muffleWarning")
+  })
+}

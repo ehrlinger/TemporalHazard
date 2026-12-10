@@ -3304,7 +3304,13 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
         n         = nrow(d),
         pct       = 100 * nrow(d) / n_boot,
         mean      = mean(d$estimate),
-        sd        = stats::sd(d$estimate),
+        # Scaled first: a Weibull mu below about 1e-154 squares to 0 inside
+        # sd(), which then read 0 for replicates that moved (#599).
+        sd        = {
+          s <- max(abs(d$estimate))
+          if (is.finite(s) && s > 0) stats::sd(d$estimate / s) * s else
+            stats::sd(d$estimate)
+        },
         min       = min(d$estimate),
         max       = max(d$estimate),
         ci_lower  = stats::quantile(d$estimate, 0.025),
@@ -3338,12 +3344,22 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
   # re-estimated (#373). AGENTS.md prescribes asserting that a free parameter
   # varies; this is that assertion. "Did not move" is relative to its size:
   # identical replicates can differ in the last bits, so sd was 1e-14 around
-  # a mean of 50 for a fit started at theta = 50. sd() of a single replicate
-  # is NA, so the is.na() test also skips a parameter estimated only once.
+  # a mean of 50 for a fit started at theta = 50. A parameter estimated only
+  # once has no spread to read, and is skipped.
+  # The spread is read as the range, not the sd: a Weibull mu that is tiny
+  # but representable, below about 1e-154, squares to 0 inside sd(), which
+  # then reads 0 for replicates that did move (#599). The range takes no
+  # square, and is relative to the largest replicate, as sd was to the mean.
+  spread_flat <- vapply(summary_df$parameter, function(p) {
+    est <- replicates$estimate[replicates$parameter == p]
+    # A non-finite replicate (an overflowed Weibull mu, which the
+    # unrepresentable-scale count reports) has no spread to read: Inf <= Inf
+    # would call it flat, so it is skipped, as sd()'s NaN skipped it before.
+    length(est) > 1L && all(is.finite(est)) && isTRUE(
+      diff(range(est)) <= sqrt(.Machine$double.eps) * max(abs(est)))
+  }, logical(1))
   flat <- summary_df$parameter[
-    !is.na(summary_df$sd) &
-      summary_df$sd <= sqrt(.Machine$double.eps) * abs(summary_df$mean) &
-      !summary_df$parameter %in% fixed_names
+    spread_flat & !summary_df$parameter %in% fixed_names
   ]
   if (length(flat)) {
     n_flat <- summary_df$n[match(flat, summary_df$parameter)]
@@ -3357,7 +3373,7 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
               paste0("every replicate that estimated ",
                      if (plural) "them" else "it")
             },
-            " (sd = 0 to within rounding). A parameter the data inform ",
+            " (sd = 0: no spread to within rounding). A parameter the data inform ",
             "moves between resamples, so the replicates did not re-estimate ",
             if (plural) "these" else "it", ", or the data do not inform ",
             if (plural) "them" else "it", ", and the summary's sd and ",

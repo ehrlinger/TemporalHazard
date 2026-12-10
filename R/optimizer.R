@@ -443,6 +443,11 @@ NULL
     "the bounded optimizer stops on its own projected gradient"
   }
   polish_code <- NA_integer_
+  # What a continuation that ran but was not kept did (#595): its nlm() code
+  # when it found no better point, or its error. Kept apart from
+  # polish_code, which the gradient-test and false-maximum rules read as the
+  # code of the point returned.
+  polish_unkept <- NA_character_
   if (!use_bounds && result$convergence == 0L) {
     rel <- rel_gradient(result$par, result$value)
     rel_grad <- rel$value
@@ -459,8 +464,15 @@ NULL
           steptol = .Machine$double.eps^(2 / 3), iterlim = control$maxit,
           check.analyticals = FALSE
         )),
-        error = function(e) NULL
+        error = function(e) e
       )
+      if (inherits(polish, "error")) {
+        # One line: it is printed inside the gradient row.
+        polish_unkept <- paste0("stopped with an error (",
+                                gsub("\\s+", " ", conditionMessage(polish)),
+                                ")")
+        polish <- NULL
+      }
       if (!is.null(polish) && is.finite(polish$minimum) &&
           polish$minimum < result$value) {
         # nlm() drops names; optim() keeps them, and the single-distribution
@@ -477,6 +489,14 @@ NULL
           "continued with nlm() for ", polish$iterations,
           " iterations (code ", polish$code, ")"
         )
+      } else if (!is.null(polish)) {
+        polish_unkept <- paste0(
+          if (is.finite(polish$minimum)) {
+            "found no better point"
+          } else {
+            "returned a non-finite value"
+          },
+          " (nlm code ", polish$code, ")")
       }
     }
   }
@@ -627,6 +647,9 @@ NULL
     # and only the second is a statement about the estimates (#351).
     rel_gradient_reason = rel_reason,
     # stats::nlm()'s termination code when the polish ran and was kept.
-    polish_code = polish_code
+    polish_code = polish_code,
+    # When it ran and was not kept, so the BFGS point stands, what it did;
+    # NA otherwise.
+    polish_unkept = polish_unkept
   )
 }
