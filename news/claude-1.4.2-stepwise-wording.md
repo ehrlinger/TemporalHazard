@@ -9,8 +9,8 @@
     criterion, now say that they count once at each step. One candidate
     declined at three steps counts three.
   * The "tested by NEITHER criterion" warning no longer calls every such
-    candidate likely strong. Under `nuisance_singular` the fault is the
-    current model's, not the candidate's.
+    candidate likely strong. Under `nuisance_singular` the score failed at
+    the current model, so it says nothing about the candidate's strength.
 * The screen check in a translated `SELECTION` job no longer repeats, in
   score wording, a refusal that `hzr_stepwise()` has already named with its
   own cause, such as `loglik_below_base` (#397, #550).

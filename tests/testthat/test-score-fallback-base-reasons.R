@@ -231,7 +231,7 @@ test_that("a rescue that fails under a new reason is reported as untested (#570)
                fixed = TRUE)
   # nuisance_singular is the current model's fault, not a sign that the
   # candidate is strong (#582).
-  expect_match(neither, "the fault is the current model's, not the candidate's",
+  expect_match(neither, "the score failed at the current model, so it says ",
                fixed = TRUE)
 
   # The bootstrap: each replicate completes its one step with mal untested.
@@ -254,7 +254,7 @@ test_that("a rescue that fails under a new reason is reported as untested (#570)
   expect_length(b_neither, 1L)
   expect_match(b_neither, "3 candidate test(s) across 3 replicates",
                fixed = TRUE)
-  expect_match(b_neither, "the fault is the replicate's current model",
+  expect_match(b_neither, "the score failed at the replicate's current model",
                fixed = TRUE)
 })
 

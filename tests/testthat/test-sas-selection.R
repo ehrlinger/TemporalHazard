@@ -491,6 +491,28 @@ test_that("the emitted screen reports candidates it could not score (#160, #400)
     env$fit <- crit(stats::setNames(2L, r))
     expect_no_warning(eval(job$calls$screen_check, env))
   }
+  # Both directions: the emitted list's fallback codes are exactly the
+  # fallback set, so a code that leaves the set (and so the NEITHER
+  # warning) is not left excluded here, with nothing to report it.
+  excluded <- unlist(lapply(as.list(job$calls$screen_check), function(e) {
+    hits <- character()
+    walk <- function(x) {
+      if (is.call(x) && identical(x[[1L]], as.name("c")) &&
+            all(vapply(as.list(x)[-1L], is.character, logical(1)))) {
+        hits <<- c(hits, unlist(as.list(x)[-1L]))
+      } else if (is.call(x)) {
+        for (a in as.list(x)[-1L]) walk(a)
+      }
+    }
+    walk(e)
+    hits
+  }))
+  expect_setequal(
+    setdiff(excluded, c("rows_differ", "loglik_below_base",
+                        "duplicate_column", "missing_values",
+                        "wald_no_variance", "fallback_no_variance")),
+    .hzr_score_fallback_reasons
+  )
   env$fit <- crit(stats::setNames(integer(0), character(0)))
   expect_no_warning(eval(job$calls$screen_check, env))
   # A Wald test without a variance is not an uncomputable SCORE, and
