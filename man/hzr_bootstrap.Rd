@@ -153,7 +153,7 @@ defined, #486), or
 \code{"refit did not converge (converged = FALSE)"} (a refit that reports
 \code{converged = FALSE}, including one stopped on a score that is not
 finite, #518), or
-\code{"likelihood flat or still rising past the estimate (not a finite maximum)"} (a
+\code{"likelihood flat or still rising past the estimate (not a unique finite maximum)"} (a
 refit that reports convergence where stepping its estimates further
 out, along a coefficient or the direction its standard errors or
 Hessian say is flattest, does not lower the log-likelihood. Under

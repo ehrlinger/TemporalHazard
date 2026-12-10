@@ -1942,7 +1942,18 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
   # The prediction and the fall both scale with the weights. Without a finite
   # standard deviation, flat at zero curvature, `tol` alone decides.
   expect <- 0.5 * (len / sd_dir)^2
-  flat_along(dir, len, if (is.finite(sd_dir)) min(tol, expect / 2) else tol)
+  if (!is.finite(sd_dir)) {
+    return(flat_along(dir, len))
+  }
+  # A larger outlier shrinks the step until even the predicted fall is lost
+  # to rounding: x = -1e10 gave a step of 1e-9 and a prediction of 2.5e-17
+  # against a log-likelihood of -200. Such a ray cannot tell a maximum from
+  # a flat run, so it does not report one. The coefficient rays, which have
+  # a floor of n_sd standard errors, have already been read.
+  if (expect < 1024 * .Machine$double.eps * abs(ll0)) {
+    return(FALSE)
+  }
+  flat_along(dir, len, min(tol, expect / 2))
 }
 
 #' Why a bootstrap refit's return value is not a fit, if it is not
@@ -2200,7 +2211,7 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 #'     `"refit did not converge (converged = FALSE)"` (a refit that reports
 #'     `converged = FALSE`, including one stopped on a score that is not
 #'     finite, #518), or
-#'     `"likelihood flat or still rising past the estimate (not a finite maximum)"` (a
+#'     `"likelihood flat or still rising past the estimate (not a unique finite maximum)"` (a
 #'     refit that reports convergence where stepping its estimates further
 #'     out, along a coefficient or the direction its standard errors or
 #'     Hessian say is flattest, does not lower the log-likelihood. Under
@@ -2934,7 +2945,7 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
   n_restarted <- 0L
   restart_reasons <- stats::setNames(integer(0), character(0))
   monotone_reason <- paste("likelihood flat or still rising past the",
-                           "estimate (not a finite maximum)")
+                           "estimate (not a unique finite maximum)")
   # Parameters held by `fixed =` in any replicate: identical across replicates
   # by design, so the zero-variance check below must not name them (#373).
   fixed_names <- character()
@@ -3565,9 +3576,11 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
             if (n_monotone >= 0.2 * n_boot) {
               paste0(" With ", round(100 * n_monotone / n_boot), "% of ",
                      "replicates dropped, treat the summary as unreliable: ",
-                     "the model is not identified in a large share of ",
-                     "resamples. Simplify the model, or fit fewer ",
-                     "covariates in the phase with few events.")
+                     "in a large share of resamples the model is not ",
+                     "identified or the refit stopped short. Check the ",
+                     "fit's convergence and try other starts; if the ",
+                     "likelihood is still flat, simplify the model, or fit ",
+                     "fewer covariates in the phase with few events.")
             },
             " See `$failure_reasons`.", call. = FALSE)
   }
