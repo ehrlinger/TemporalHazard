@@ -1558,24 +1558,29 @@ hazard <- function(formula = NULL,
           !is.null(val) && !is.function(val) && NROW(val) == data_rows
         }, logical(1))]
       })))
-      # A whole frame of the same rows, often `data` itself under the
-      # caller's name, as in I(age > median(d$age)), is read whole: a value
-      # computed from it includes the rows at time 0. "Put it in `data`"
-      # makes no sense for it (#499).
-      is_frame <- vapply(outside, function(v) {
+      # `data` itself under the caller's name, as in
+      # I(age > median(d$age)), is read whole: a value computed from it
+      # includes the rows at time 0. "Put it in `data`" makes no sense for
+      # it (#499). Any other outside name keeps the message below.
+      is_data <- vapply(outside, function(v) {
         any(vapply(forms, function(fm) {
-          is.data.frame(get0(v, envir = environment(fm), inherits = TRUE))
+          identical(get0(v, envir = environment(fm), inherits = TRUE),
+                    data_full)
         }, logical(1)))
       }, logical(1))
-      if (any(is_frame)) {
-        frames <- outside[is_frame]
+      if (any(is_data)) {
+        others <- outside[!is_data]
         stop(n_dropped_time_zero, " row(s) are at time 0 and are dropped ",
              "before fitting, as PROC HAZARD drops them, but the formula ",
-             "reads the data frame ",
-             paste0("'", frames, "'", collapse = ", "), " whole, so a value computed from it, such as a median, ",
-             "includes the dropped rows. Compute that value into a column of ",
-             "`data` first, or drop the rows at time 0 yourself.",
-             call. = FALSE)
+             "reads ", paste0("'", outside[is_data], "'", collapse = ", "),
+             ", which is `data` itself, whole, so a value computed from it, ",
+             "such as a median, includes the dropped rows. Compute that ",
+             "value into a column of `data` first",
+             if (length(others)) {
+               paste0(", and put ", paste0("'", others, "'", collapse = ", "),
+                      ", read from outside `data`, in it too")
+             },
+             ", or drop the rows at time 0 yourself.", call. = FALSE)
       }
       if (length(outside)) {
         stop(n_dropped_time_zero, " row(s) are at time 0 and are dropped ",

@@ -339,10 +339,24 @@ test_that("a formula reading `data` whole under its own name says so (#499)", {
     survival::Surv(time, status) ~ I(age > median(dd$age)), data = dd,
     dist = "weibull", theta = c(0.5, 1, 0), fit = TRUE)),
     error = function(e) conditionMessage(e))
-  expect_match(err, "reads the data frame 'dd' whole", fixed = TRUE)
+  expect_match(err, "reads 'dd', which is `data` itself, whole", fixed = TRUE)
   expect_match(err, "Compute that value into a column of `data`",
                fixed = TRUE)
   expect_no_match(err, "Put it in", fixed = TRUE)
+  # An outside vector beside it is named too.
+  g <- stats::rnorm(n + 1)
+  err <- tryCatch(suppressWarnings(hazard(
+    survival::Surv(time, status) ~ I(age > median(dd$age)) + g, data = dd,
+    dist = "weibull", theta = c(0.5, 1, 0, 0), fit = TRUE)),
+    error = function(e) conditionMessage(e))
+  expect_match(err, "and put 'g', read from outside `data`", fixed = TRUE)
+  # Another frame of the same rows, read per row, keeps the old advice.
+  other <- data.frame(z = stats::rnorm(n + 1))
+  err <- tryCatch(suppressWarnings(hazard(
+    survival::Surv(time, status) ~ other$z, data = dd,
+    dist = "weibull", theta = c(0.5, 1, 0), fit = TRUE)),
+    error = function(e) conditionMessage(e))
+  expect_match(err, "reads 'other' from outside `data`", fixed = TRUE)
 })
 
 test_that("a formula reading per-row values from outside data is refused", {

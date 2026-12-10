@@ -5,7 +5,8 @@
   dropped rows, and to compute it into a column first.
 * A translated job reading `DATA=D`, or C, T, F or I, no longer passes its
   missing-data guard through a base R object of that name, such as
-  `stats::D`. The guard now looks for a data frame (#499).
+  `stats::D`. The guard now looks for a data object, a list such as a data frame, not a
+  function or a constant (#499).
 * `?hzr_bootstrap` no longer says a select-mode replicate starts from a
   fixed-shape refit. It refits `object`'s own model, with the shapes fixed
   only where `object` fixes them. `?hzr_stepwise` and `?hzr_bootstrap` now

@@ -148,6 +148,10 @@ test_that("a %repeat job emits guard, macro, status and fit, in that order", {
   expect_equal(names(job$calls), c("data", "repeated", "status", "fit"))
   # The guard is on the macro's input; EVENTS is built by a chunk, so it gets none.
   expect_error(eval(job$calls$data, new.env(parent = globalenv())), "Assign BD_CARD")
+  # A base R object of the input's name does not satisfy it (#499).
+  d_job <- translate_lines(c(sub("in=bd_card", "in=d", repeat_call), hz_block))
+  expect_error(eval(d_job$calls$data, new.env(parent = globalenv())),
+               "Assign D", fixed = TRUE)
   env <- new.env(parent = globalenv())
   env$BD_CARD <- bd_card()
   eval_upto(job, env, "repeated")
