@@ -326,6 +326,50 @@ test_that("a response that depends on the dropped rows is refused", {
     "depends on the 1 row(s) at time 0", fixed = TRUE)
 })
 
+test_that("a formula reading `data` whole under its own name says so (#499)", {
+  # I(age > median(dd$age)) reads the frame whole: the median includes the
+  # row at time 0. It used to be refused as an outside per-row value, with
+  # "Put it in `data`", which makes no sense when `dd` is `data`.
+  withr::local_seed(6)
+  n <- 60
+  dd <- data.frame(time = c(0, stats::rexp(n, 0.4) + 0.01),
+                   status = c(1, stats::rbinom(n, 1, 0.7)),
+                   age = stats::rnorm(n + 1, 60, 10))
+  err <- tryCatch(suppressWarnings(hazard(
+    survival::Surv(time, status) ~ I(age > median(dd$age)), data = dd,
+    dist = "weibull", theta = c(0.5, 1, 0), fit = TRUE)),
+    error = function(e) conditionMessage(e))
+  expect_match(err, "reads 'dd', which is `data` itself, whole", fixed = TRUE)
+  expect_match(err, "Compute that value into a column of `data`",
+               fixed = TRUE)
+  expect_no_match(err, "Put it in", fixed = TRUE)
+  # A classed numeric column is converted before the check; the caller's
+  # frame is still recognised as `data` (#813 review).
+  dd_lab <- dd
+  dd_lab$sex <- structure(as.double(stats::rbinom(n + 1, 1, 0.5)),
+                          class = "hzr_test_labelled")
+  err <- tryCatch(suppressWarnings(hazard(
+    survival::Surv(time, status) ~ I(age > median(dd_lab$age)), data = dd_lab,
+    dist = "weibull", theta = c(0.5, 1, 0), fit = TRUE)),
+    error = function(e) conditionMessage(e))
+  expect_match(err, "reads 'dd_lab', which is `data` itself, whole",
+               fixed = TRUE)
+  # An outside vector beside it is named too.
+  g <- stats::rnorm(n + 1)
+  err <- tryCatch(suppressWarnings(hazard(
+    survival::Surv(time, status) ~ I(age > median(dd$age)) + g, data = dd,
+    dist = "weibull", theta = c(0.5, 1, 0, 0), fit = TRUE)),
+    error = function(e) conditionMessage(e))
+  expect_match(err, "and put 'g', read from outside `data`", fixed = TRUE)
+  # Another frame of the same rows, read per row, keeps the old advice.
+  other <- data.frame(z = stats::rnorm(n + 1))
+  err <- tryCatch(suppressWarnings(hazard(
+    survival::Surv(time, status) ~ other$z, data = dd,
+    dist = "weibull", theta = c(0.5, 1, 0), fit = TRUE)),
+    error = function(e) conditionMessage(e))
+  expect_match(err, "reads 'other' from outside `data`", fixed = TRUE)
+})
+
 test_that("a formula reading per-row values from outside data is refused", {
   withr::local_seed(5)
   n <- 60

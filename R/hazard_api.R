@@ -1262,6 +1262,9 @@ hazard <- function(formula = NULL,
 
   # Columns of `data` are read before any argument is: Surv() and
   # model.matrix() take a classed numeric's stored doubles too (#231).
+  # The caller's own object is kept for the time-zero refusal below, which
+  # recognises `data` read whole under the caller's name (#499).
+  data_caller <- data
   data <- .hzr_numeric_frame_values(data)
 
   # Recorded here because it cannot be recovered from the stored call: a
@@ -1558,6 +1561,30 @@ hazard <- function(formula = NULL,
           !is.null(val) && !is.function(val) && NROW(val) == data_rows
         }, logical(1))]
       })))
+      # `data` itself under the caller's name, as in
+      # I(age > median(d$age)), is read whole: a value computed from it
+      # includes the rows at time 0. "Put it in `data`" makes no sense for
+      # it (#499). Any other outside name keeps the message below.
+      is_data <- vapply(outside, function(v) {
+        any(vapply(forms, function(fm) {
+          identical(get0(v, envir = environment(fm), inherits = TRUE),
+                    data_caller)
+        }, logical(1)))
+      }, logical(1))
+      if (any(is_data)) {
+        others <- outside[!is_data]
+        stop(n_dropped_time_zero, " row(s) are at time 0 and are dropped ",
+             "before fitting, as PROC HAZARD drops them, but the formula ",
+             "reads ", paste0("'", outside[is_data], "'", collapse = ", "),
+             ", which is `data` itself, whole, so a value computed from it, ",
+             "such as a median, includes the dropped rows. Compute that ",
+             "value into a column of `data` first",
+             if (length(others)) {
+               paste0(", and put ", paste0("'", others, "'", collapse = ", "),
+                      ", read from outside `data`, in it too")
+             },
+             ", or drop the rows at time 0 yourself.", call. = FALSE)
+      }
       if (length(outside)) {
         stop(n_dropped_time_zero, " row(s) are at time 0 and are dropped ",
              "before fitting, as PROC HAZARD drops them, but the formula ",

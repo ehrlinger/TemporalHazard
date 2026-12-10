@@ -75,7 +75,7 @@ test_that("a hazard() call with data= gets a loud missing-data guard chunk, firs
   job <- hzr_translate_sas(f, out_dir = out)
 
   expect_identical(names(job$calls)[[1L]], "data")
-  expect_true(any(grepl("exists(\"AVCS\")",
+  expect_true(any(grepl("exists(\"AVCS\", mode = \"list\")",
                          deparse(job$calls$data, width.cutoff = 500L),
                          fixed = TRUE)))
 
@@ -86,6 +86,23 @@ test_that("a hazard() call with data= gets a loud missing-data guard chunk, firs
   expect_length(data_line, 1L)
   expect_length(fit_line, 1L)
   expect_true(data_line < fit_line)
+})
+
+test_that("the missing-data guard is not satisfied by a base function's name (#499)", {
+  # DATA=D used to pass exists() through stats::D, and the fit then failed
+  # on a function where a data frame belonged.
+  f <- withr::local_tempfile(fileext = ".sas")
+  writeLines(
+    "%HAZARD( PROC HAZARD DATA=D; EVENT DEAD; TIME T; PARMS MUE=1 THALF=1; );",
+    f
+  )
+  job <- hzr_translate_sas(f, out_dir = withr::local_tempdir())
+  guard <- job$calls$data
+  expect_error(eval(guard, new.env(parent = globalenv())),
+               "This job read D from a SAS DATA step", fixed = TRUE)
+  e <- new.env(parent = globalenv())
+  e$D <- data.frame(DEAD = 1, T = 1)
+  expect_no_error(eval(guard, e))
 })
 
 test_that("hzr_translate_sas parses the packaged example without writing when out_dir is NULL", {

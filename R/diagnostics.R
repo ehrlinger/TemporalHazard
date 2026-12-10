@@ -2058,12 +2058,13 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 #' This is the R equivalent of the SAS `bootstrap.hazard.sas` macro.
 #'
 #' When `scope` is supplied, each replicate instead runs a fresh
-#' [hzr_stepwise()] selection on the resampled data (starting from a
-#' fixed-shape refit of `object`) instead of refitting `object`'s exact
-#' formula. This is the R equivalent of the SAS `%HAZBOOT` macro: fit the
-#' hazard shape with no covariates (fixing it via `hzr_phase(..., fixed =
-#' "shapes")`), then bootstrap-screen candidate covariates for how often
-#' they enter the model. `summary$pct` then reports the selection
+#' [hzr_stepwise()] selection on the resampled data, starting from a refit
+#' of `object`'s own model there, instead of refitting `object`'s exact
+#' formula. The shapes are fixed in that refit only where `object` fixes
+#' them. This is the R equivalent of the SAS `%HAZBOOT` macro: fit the
+#' hazard shape with no covariates, fix it with `hzr_phase(..., fixed =
+#' "shapes")`, and pass that fit as `object`; the screen then counts how
+#' often each candidate covariate enters the model. `summary$pct` then reports the selection
 #' frequency across replicates, and `summary$mean`/`sd`/`ci_*` describe the
 #' coefficient distribution conditional on selection.
 #'
@@ -2114,7 +2115,9 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 #'   final-model standard errors are unaffected. For single-distribution
 #'   fits, `"score"` computes the observed information numerically via the
 #'   suggested \pkg{numDeriv} package and errors if it is not installed; a
-#'   multiphase fit uses the analytic Hessian instead and does not need it.
+#'   multiphase fit uses the analytic Hessian instead, and needs
+#'   \pkg{numDeriv} only when any row is left- or interval-censored, where
+#'   the analytic Hessian declines.
 #'   See [hzr_stepwise()].
 #' @param direction,slentry,slstay,max_steps,max_move,force_in,force_out
 #'   Passed through to [hzr_stepwise()] on each replicate when `scope` is
@@ -3073,7 +3076,8 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
     pfm_state$seen <- FALSE
     pfm_state$base_fit <- NULL
     if (select_mode) {
-      # Refit the (shape-fixed) base model on the resampled data first, so
+      # Refit the base model (its shapes fixed only where `object` fixes
+      # them) on the resampled data first, so
       # the stepwise search's entry/retention tests compare candidates
       # against a base likelihood computed on the SAME resampled data --
       # then run a fresh stepwise selection from that base.

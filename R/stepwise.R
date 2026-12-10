@@ -64,7 +64,9 @@
 #'   For single-distribution fits, the score criterion computes the observed
 #'   information numerically via the suggested \pkg{numDeriv} package and
 #'   errors with a clear message if it is not installed; a multiphase fit
-#'   uses the analytic Hessian instead and does not need it.
+#'   uses the analytic Hessian instead, and needs \pkg{numDeriv} only when
+#'   any row is left- or interval-censored, where the analytic Hessian
+#'   declines.
 #'
 #'   Following SAS, the variance used during *selection* is approximate:
 #'   shaping-parameter covariances are ignored.  This affects selection only;
