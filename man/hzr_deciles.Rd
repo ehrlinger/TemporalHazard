@@ -56,7 +56,9 @@ left-truncated or weighted fit it is not \code{expected / n}.}
 }
 
 An attribute \code{"overall"} is attached with the overall chi-square
-statistic, degrees of freedom, and p-value.
+statistic, degrees of freedom, and p-value. Its \code{total_events} is the
+weighted event total, a double even for an unweighted fit, where it is a
+whole number.
 }
 \description{
 Partition observations into groups (default 10) by predicted risk and
