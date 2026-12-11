@@ -227,7 +227,12 @@ test_that("a rescue that fails under a new reason is reported as untested (#570)
                         fixed = TRUE)))
   neither <- grep("NEITHER criterion", w, fixed = TRUE, value = TRUE)
   expect_length(neither, 1L)
-  expect_match(neither, "1 candidate(s)", fixed = TRUE)
+  expect_match(neither, "1 candidate test(s), counted once at each step",
+               fixed = TRUE)
+  # nuisance_singular is the current model's fault, not a sign that the
+  # candidate is strong (#582).
+  expect_match(neither, "the score failed at the current model, so it says ",
+               fixed = TRUE)
 
   # The bootstrap: each replicate completes its one step with mal untested.
   bw <- character()
@@ -243,10 +248,13 @@ test_that("a rescue that fails under a new reason is reported as untested (#570)
   expect_identical(bs$n_uncomputable_replicates, 0L)
   expect_identical(bs$uncomputable_reasons[["nuisance_singular"]], 3L)
   # The up-front screen on the data warns for itself; this is the replicates'.
-  b_neither <- grep("replicates were tested by NEITHER criterion", bw,
+  b_neither <- grep("replicates, counted once at each step that tried one",
+                    bw,
                     fixed = TRUE, value = TRUE)
   expect_length(b_neither, 1L)
-  expect_match(b_neither, "3 candidate score(s) across 3 replicates",
+  expect_match(b_neither, "3 candidate test(s) across 3 replicates",
+               fixed = TRUE)
+  expect_match(b_neither, "the score failed at the replicate's current model",
                fixed = TRUE)
 })
 

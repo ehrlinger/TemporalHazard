@@ -1310,7 +1310,8 @@ test_that("hzr_bootstrap reports replicates whose scores were uncomputable", {
                           slentry = 0.5, slstay = 0.5)
   )
 
-  expect_true(any(grepl("score statistic", w)))
+  expect_true(any(grepl("stopped because no remaining candidate could be tested", w,
+                        fixed = TRUE)))
   expect_equal(boot$n_uncomputable_replicates, boot$n_success)
   expect_gt(boot$n_uncomputable_replicates, 0L)
 })

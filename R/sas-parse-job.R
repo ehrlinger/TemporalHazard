@@ -1743,11 +1743,19 @@
     screen_check_call <- bquote({
       .reasons <- fit$criteria$uncomputable_reasons
       if (is.null(.reasons)) .reasons <- integer(0)
-      .reasons <- .reasons[names(.reasons) != "wald_no_variance"]
+      # hzr_stepwise() names these itself on a completed run, each with
+      # its own cause; a second warning here would give a less accurate one
+      # (#397, #550).
+      .reasons <- .reasons[!names(.reasons) %in% c(
+        "wald_no_variance", "rows_differ", "loglik_below_base",
+        "duplicate_column", "missing_values", "information_indefinite",
+        "coefficient_diverging", "nuisance_singular",
+        "information_nonpositive", "fallback_no_variance"
+      )]
       .n_unscored <- sum(.reasons)
       if (.n_unscored > 0L && !isTRUE(fit$criteria$stopped_uncomputable)) {
-        warning(.n_unscored, " candidate score(s) could not be computed in ",
-                "this screen (", paste0(names(.reasons), " = ", .reasons,
+        warning(.n_unscored, " candidate score(s), counted once at each ",
+                "step, could not be computed in this screen (", paste0(names(.reasons), " = ", .reasons,
                                   collapse = ", "),
                 "); see ", .(quote(fit_label)),
                 "$criteria$uncomputable_reasons. A candidate the screen ",

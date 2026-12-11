@@ -115,7 +115,7 @@ test_that("hzr_stepwise() under AIC counts and warns about it (#490)", {
   expect_equal(sw$criteria$n_uncomputable_scores, 1L)
   expect_equal(sw$criteria$uncomputable_reasons,
                c(loglik_below_base = 1L))
-  declined <- grep("declined 1 candidate entry without testing", out$msgs,
+  declined <- grep("declined 1 candidate entry, counted once at each step, without testing", out$msgs,
                    fixed = TRUE, value = TRUE)
   expect_length(declined, 1L)
   expect_match(declined, "below the current model's", fixed = TRUE)

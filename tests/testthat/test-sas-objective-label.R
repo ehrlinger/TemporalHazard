@@ -370,7 +370,7 @@ test_that("a declined AIC entry's reason names a SAS objective (#563)", {
   expect_false(grepl("log-likelihood", stop_msg, fixed = TRUE))
 
   # With a second candidate scored, the screen completes and says it declined.
-  declined <- grep("declined 1 candidate entry without testing",
+  declined <- grep("declined 1 candidate entry, counted once at each step, without testing",
                    screen(fs, list(early = ~ status, constant = ~ age)),
                    fixed = TRUE, value = TRUE)
   expect_length(declined, 1L)
