@@ -471,9 +471,9 @@
 #'   fits `EARLY AGE*SEX, LOG();` but stops `EARLY 1AGE, SEX, LOG();` and
 #'   `EARLY AGE=ABC, LOG();` before fitting.
 #' * `"none"`: no `(` clears the refusals, so the refusal stands.
-#' * `"macro"`: as `"none"`, but a statement this translation cannot judge
-#'   (a macro reference) sits at or after the last refusal, so a `(` it
-#'   expands to could clear them. The refusal stands, worded as uncertain.
+#' * `"macro"`: as `"none"`, but a macro reference sits at or after the last
+#'   refusal, with no dirty `(` after the refusals, so a `(` it expands to
+#'   could clear them. The refusal stands, worded as uncertain.
 #'
 #' The PROC line (statement 1) is never taken as the clearing statement: the
 #' parser meets a PROC-line error at a token after it, often the `;`, so a
@@ -484,13 +484,14 @@
 #' @param st The job's statements, split at `;`, the PROC line first.
 #' @param err Indices of statements carrying a syntax refusal.
 #' @param blind Indices of statements this translation cannot judge.
+#' @param macro Indices of statements holding a macro reference.
 #' @return `"cleared"`, `"same"`, `"none"` or `"macro"`.
 #' @noRd
-.hzr_sas_paren_reset <- function(st, err, blind) {
+.hzr_sas_paren_reset <- function(st, err, blind, macro = integer(0)) {
   if (!length(err)) return("none")
   has <- grepl("(", st, fixed = TRUE)
   has[[1L]] <- FALSE
-  if (!any(has)) return(if (any(blind >= max(err))) "macro" else "none")
+  if (!any(has)) return(if (any(macro >= max(err))) "macro" else "none")
   last <- max(which(has))
   s <- st[[last]]
   tail <- substring(s, max(gregexpr("(", s, fixed = TRUE)[[1L]]) + 1L)
@@ -501,14 +502,18 @@
   # A phase item that is only parentheses (`EARLY AGE, ();`) is its own
   # syntax error, raised at the `(` and not cleared by it: measured on avc,
   # the binary exits SYNTAX at initprz with no fit (#480).
-  paren_item <- grepl("(^|,)[[:space:]]*[(][()[:space:]]*(,|$)", s)
+  body <- sub("^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*", "", s)
+  paren_item <- grepl("(^|,)[[:space:]]*[(][()[:space:]]*(,|$)", body)
   verdict <- if (!clean || any(err > last) || any(blind >= last)) "none" else
     if (any(err == last) && paren_item) "none" else
       if (any(err == last)) "same" else "cleared"
   # A macro reference at or after the last refusal could expand into a `(`
   # that clears it. The refusal stands, but is not certain (#560).
-  if (identical(verdict, "none") && any(blind >= max(err))) "macro" else
-    verdict
+  # Not when a dirty `(` after the refusals sets the flag again whatever the
+  # macro expands to.
+  dirty_after <- !clean && last > max(err)
+  if (identical(verdict, "none") && !dirty_after &&
+        any(macro >= max(err))) "macro" else verdict
 }
 
 # The lead of a refusal: certain, or uncertain when a macro reference after
@@ -807,6 +812,8 @@
   err_stmt <- if (length(proc_rejected) || !is.null(proc_syntax_error)) 1L else
     integer(0)
   blind_stmt <- integer(0)
+  # Statements holding a macro reference: a subset of blind_stmt (#560).
+  macro_stmt <- integer(0)
   parms_stmt <- integer(0)
   phase_what <- character(0)
   semantic_seen <- FALSE
@@ -833,7 +840,10 @@
     seen <- seen + 1L
     # A macro expands before PROC HAZARD's lexer runs, into anything,
     # including a `(` or a syntax error.
-    if (.hzr_sas_is_macro(stmt_text)) blind_stmt <- c(blind_stmt, i)
+    if (.hzr_sas_is_macro(stmt_text)) {
+      blind_stmt <- c(blind_stmt, i)
+      macro_stmt <- c(macro_stmt, i)
+    }
     if (is.na(token)) {
       # Recorded, not refused, for the same reason as an unknown PROC option
       # above: the block text can carry another step's keywords. PROC
@@ -966,7 +976,7 @@
         # A count with no `= timevar` read after it (`C3 TL`, measured; `C3`
         # and `C3=`, reasoned the same) leaves PROC HAZARD an ICENSOR with no
         # time variable, and it stops with SEMANTIC, VARIABLE NOT FOUND
-        # (hazard.c:202), which no `(` clears (#552).
+        # (vfynvar.c:14, hazard.c:249-251), which no `(` clears (#552).
         no_ctime <- refused && !macro_call && length(kept) >= 1L &&
           kept_name[[1L]] && !(length(kept) >= 3L &&
                                  identical(kept[[2L]], "=") && kept_name[[3L]])
@@ -977,8 +987,9 @@
                         "hazard_l.l:174-179)",
                         if (no_ctime) {
                           paste0("; with no time variable read, it also ",
-                                 "stops with VARIABLE NOT FOUND (hazard.c:202),",
-                                 " which a later `(` does not clear")
+                                 "stops with VARIABLE NOT FOUND (vfynvar.c:14, ",
+                                 "hazard.c:249-251), which a later `(` does ",
+                                 "not clear")
                         })
           proc_rejected <- c(proc_rejected, paste0(
             stmt_text, ": ", why, ", so it rejects this job with a syntax ",
@@ -1120,7 +1131,7 @@
     err_stmt <- c(err_stmt, max(parms_stmt))
   }
   reset <- if (semantic_seen) "none" else
-    .hzr_sas_paren_reset(st, err_stmt, blind_stmt)
+    .hzr_sas_paren_reset(st, err_stmt, blind_stmt, macro_stmt)
   # The rows were written for a refusal; on a cleared job they would still
   # say the job does not run, against its warning (#480).
   if (identical(reset, "cleared") && NROW(untr)) {
@@ -1135,6 +1146,8 @@
       paste0("PROC HAZARD raises a syntax error here (a later `(` clears ",
              "it, hazard_l.l:56, so the job runs; see its warning):"),
       untr$reason, fixed = TRUE)
+    untr$reason <- gsub(", and initprz.c:75-77 exits \"SYNTAX\"", "",
+                        untr$reason, fixed = TRUE)
   }
   # The SELECTION rows say the job is refused only when no `(` clears it;
   # otherwise the verdict is the #461 warning's below.
@@ -1185,7 +1198,14 @@
   rejected <- c(proc_rejected, parms$rejected_parms, parms$rejected_name)
   if (!is.null(proc_syntax_error)) {
     rejected <- c(proc_syntax_error, rejected)
-    note("PROC HAZARD", proc_syntax_error)
+    note("PROC HAZARD", if (identical(reset, "cleared")) {
+      sub("and rejects this job with a syntax error",
+          paste0("raises a syntax error, which a later `(` clears ",
+                 "(hazard_l.l:56), so the job runs; see its warning"),
+          proc_syntax_error, fixed = TRUE)
+    } else {
+      proc_syntax_error
+    })
   }
   # The verdict is the job's, not the construct's: each construct named is a
   # syntax error, and whether PROC HAZARD runs the job depends on where the
