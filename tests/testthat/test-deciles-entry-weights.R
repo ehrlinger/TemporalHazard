@@ -81,6 +81,14 @@ test_that("hzr_deciles() weights events and expected events (#491)", {
   expect_equal(sum(dec$expected), ov$total_expected, tolerance = 1e-10)
   # n stays a head count.
   expect_equal(sum(dec$n), nrow(avc))
+  # The weighted total is a double, and prints rounded, not at full
+  # precision (#547).
+  expect_type(ov$total_events, "double")
+  out <- utils::capture.output(print(dec))
+  expect_true(any(grepl(paste0(" ", round(ov$total_events, 3),
+                               " observed events"), out, fixed = TRUE)))
+  expect_false(any(grepl(format(ov$total_events, digits = 15), out,
+                         fixed = TRUE)))
 })
 
 .dec_weibull <- function(avc, w) {
