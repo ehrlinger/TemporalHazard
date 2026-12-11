@@ -95,7 +95,9 @@ A data frame with one row per risk group and columns:
   left-truncated or weighted fit it is not `expected / n`.
 
 An attribute `"overall"` is attached with the overall chi-square
-statistic, degrees of freedom, and p-value.
+statistic, degrees of freedom, and p-value. Its `total_events` is the
+weighted event total, a double even for an unweighted fit, where it is a
+whole number.
 
 ## Details
 
