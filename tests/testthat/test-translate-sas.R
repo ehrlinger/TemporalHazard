@@ -474,6 +474,37 @@ test_that("paren-reset verdicts read as the binary measured them (#480)", {
   expect_no_match(j$untranslated$reason,
                   "stops the job|does not run|exits \"SYNTAX\"|rejects this job")
   expect_match(j$untranslated$reason, "a later `(` clears it", fixed = TRUE)
+  # The rows are rewritten from wording made elsewhere, so every refusal kind
+  # a `(` clears is held here, each followed by `CONSTANT LOG();`.
+  f2 <- withr::local_tempfile(fileext = ".sas")
+  kinds <- c(
+    stray = "PROC HAZARD DATA=D = MAXITER=50; EVENT DEAD; TIME TT;",
+    maxiter = "PROC HAZARD DATA=D MAXITER=ABC; EVENT DEAD; TIME TT;",
+    option = "PROC HAZARD DATA=D FOO=1; EVENT DEAD; TIME TT;",
+    sle = "PROC HAZARD DATA=D; EVENT DEAD; TIME TT; SELECTION SLE=ABC;",
+    name = "PROC HAZARD DATA=D; EVENT DEAD; TIME TT; EARLY 1AGE;",
+    value = "PROC HAZARD DATA=D; EVENT DEAD; TIME TT; EARLY AGE=ABC;",
+    icensor = "PROC HAZARD DATA=D; EVENT DEAD; TIME TT; ICENSOR C3=TL,AGE;")
+  n <- 0L
+  for (k in names(kinds)) {
+    writeLines(paste("%HAZARD(", kinds[[k]],
+                     "PARMS MUE=0.2 THALF=1 NU=1 MUC=0.01; CONSTANT LOG(); );"),
+               f2)
+    j <- suppressWarnings(hzr_translate_sas(f2))
+    expect_gte(NROW(j$untranslated), 1L)
+    expect_no_match(j$untranslated$reason,
+                    "stops the job|does not run|exits \"SYNTAX\"|rejects this job",
+                    info = k)
+    n <- n + 1L
+  }
+  expect_identical(n, length(kinds))
+  # The stray-`=` row is still a sentence.
+  writeLines(paste("%HAZARD(", kinds[["stray"]],
+                   "PARMS MUE=0.2 THALF=1; EARLY AGE; CONSTANT LOG(); );"), f2)
+  j <- suppressWarnings(hzr_translate_sas(f2))
+  expect_match(j$untranslated$reason[j$untranslated$construct == "PROC HAZARD"],
+               "and raises a syntax error, which a later `(` clears",
+               fixed = TRUE)
 })
 
 test_that("ICENSOR with no time variable is not cleared by a later `(` (#552)", {
