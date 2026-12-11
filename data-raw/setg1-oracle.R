@@ -193,7 +193,7 @@ writeLines(c(
   paste0("# Binary: ", sub(path.expand("~"), "~", bin, fixed = TRUE), " (",
          trimws(sub("^\\$Note:", "", version)), ")"),
   paste0("# Binary file date: ", format(file.mtime(bin), "%Y-%m-%d")),
-  paste0("# Source checkout when generated: ",
+  paste0("# Source checkout HEAD when generated (not the binary's build commit, which is not recorded): ",
          system2("git", c("-C", dirname(dirname(dirname(bin))), "rev-parse",
                           "HEAD"), stdout = TRUE)),
   paste0("# Datasets: ref = avc (complete cases); synth = ", SYNTH_LABEL,

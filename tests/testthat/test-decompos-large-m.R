@@ -173,6 +173,23 @@ test_that("Case 2 returns NA, not a plausible number, past the 2^m underflow", {
                4.99653546495226253e-01, tolerance = 1e-14)
 })
 
+test_that("Case 2 is NA where 2^m is subnormal, not a degraded number (#592)", {
+  # A subnormal 2^m carries 1074 + m significant bits. Against a 4000-bit
+  # reference G was off by 2e-4 relative at m = -1070, and at m = -1074 read
+  # G(0.75) = 0.5 against 0.49987: plausible numbers, and wrong.
+  t <- c(0.25, 0.5, 0.75, 1)
+  for (m in c(-1023, -1040, -1070, -1073, -1074)) {
+    expect_true(all(is.na(hzr_decompos(t, t_half = 1, nu = 2, m = m)$G)),
+                label = sprintf("m = %g", m))
+  }
+  # m = -1022, the smallest normal 2^m: still a number, and G(t_half) = 0.5.
+  d <- hzr_decompos(t, t_half = 1, nu = 2, m = -1022)
+  expect_false(anyNA(d$G))
+  expect_equal(d$G[[4L]], 0.5, tolerance = 1e-14)
+  # 0.5 * t^(1 / |m|) is the m -> -Inf limit, exact here to far below 1e-12.
+  expect_equal(d$G, 0.5 * t^(1 / 1022), tolerance = 1e-12)
+})
+
 # ---------------------------------------------------------------------------
 # (3) No regression at moderate m, where the old code was already correct
 # ---------------------------------------------------------------------------

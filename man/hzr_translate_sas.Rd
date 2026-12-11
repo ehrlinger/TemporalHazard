@@ -62,7 +62,16 @@ statement with more than one operand, which takes exactly one name
 (\code{hazard_y.y:106-127}), is fitted on the first. Both are warned about
 above the fit and recorded in \verb{$untranslated}. \code{TIME} or \code{EVENT} with no
 operand, and no other statement supplying the variable, leaves nothing to
-fit, so that job's fit chunk is a \code{stop()}.
+fit, so that job's fit is \code{NULL}.
+
+A job \verb{PROC HAZARD} itself does not run, and for which no fit can stand in,
+binds its fit to \code{NULL} under a \code{warning()} naming the reason, so the
+document renders the other jobs rather than halting at it: a syntax error
+that leaves no model, no phase selected, no \verb{DATA=}, and a \code{SETG3} entry
+refusal whose value \code{hzr_phase()} will not build either. A \verb{PROC HAZPRED}
+block \verb{PROC HAZPRED} rejects (a syntax error, an invalid \verb{CLIMITS=}, a
+missing \verb{DATA=}, \verb{INHAZ=}, \verb{OUT=} or \code{TIME}), or one that predicts from
+such a \code{NULL} fit, emits the same warning and no prediction.
 
 A job may contain more than one \verb{PROC HAZARD} and/or \verb{PROC HAZPRED} block.
 Every block is preserved: the first of a kind keeps the bare chunk name

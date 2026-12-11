@@ -602,7 +602,13 @@ test_that("a phase option PROC HAZARD rejects is refused, not screened (#160)", 
   # error. The refusal grepped for "/MOVE=" and missed it, and the job got a
   # running screen.
   job <- .sel_job("SELECTION; EARLY STRONG/MOVE, NOISE;")
-  expect_identical(job$calls$fit[[3L]][[1L]], as.name("stop"))
+  # PROC HAZARD does not run it, so no fit and no screen: NULL under a
+  # warning (#435).
+  expect_null(job$calls$fit[[3L]])
+  expect_false("fit_base" %in% names(job$calls))
+  expect_false("hzr_stepwise" %in% unlist(lapply(job$calls, all.names)))
+  expect_warning(eval(job$calls$refusal), "PROC HAZARD does not run this job",
+                 fixed = TRUE)
 })
 
 test_that("force_in names only variables a built phase carries (#160)", {
@@ -666,6 +672,12 @@ test_that("a missing candidate drops its rows rather than stopping (#160, #395)"
 # refusal was one: with SELECTION it went quiet and the screen then failed
 # on "`data` must be a data frame", naming neither DATA= nor the fix.
 
+# The refusal of a job PROC HAZARD does not run: its fit is NULL, and the
+# reason is the warning in the chunk above it (#435).
+.nodata_msg <- function(job) {
+  tryCatch(eval(job$calls$refusal), warning = conditionMessage)
+}
+
 .nodata_job <- function(stmts, parms = "PARMS MUE=0.2 THALF=0.15 NU=1 MUC=0.0005;",
                         data = "", env = parent.frame()) {
   f <- withr::local_tempfile(fileext = ".sas", .local_envir = env)
@@ -683,8 +695,8 @@ test_that("no DATA= is refused whatever SELECTION withholds from the base (#160,
                   "SELECTION BACKWARD; EARLY A, B;",  # candidates start IN the base
                   "SELECTION; EARLY A/E;")) {         # only an excluded variable
     job <- .nodata_job(stmts)
-    expect_identical(job$calls$fit[[3L]][[1L]], as.name("stop"), info = stmts)
-    expect_error(eval(job$calls$fit), "names no DATA= dataset", info = stmts)
+    expect_null(job$calls$fit[[3L]], info = stmts)
+    expect_match(.nodata_msg(job), "names no DATA= dataset", info = stmts)
     expect_true("DATA=" %in% job$untranslated$construct, info = stmts)
     expect_false("fit_base" %in% names(job$calls), info = stmts)
   }
@@ -700,8 +712,8 @@ test_that("no DATA= with only an /E variable is refused, SELECTION or not (#311)
   # environment rendered the document. That is the lookup #311 closed for
   # base covariates. Narrowing the guard to SELECTION candidates removes it.
   job <- .nodata_job("EARLY A/E;")
-  expect_identical(job$calls$fit[[3L]][[1L]], as.name("stop"))
-  expect_error(eval(job$calls$fit), "names no DATA= dataset")
+  expect_null(job$calls$fit[[3L]])
+  expect_match(.nodata_msg(job), "names no DATA= dataset")
   expect_true("DATA=" %in% job$untranslated$construct)
   expect_null(job$calls$status)
 })
@@ -717,8 +729,8 @@ test_that("no DATA= with only an unbuilt phase's covariates is refused, truthful
   for (i in seq_along(cases)) {
     info <- paste(names(cases)[i], cases[[i]])
     job <- .nodata_job(cases[[i]], parms = names(cases)[i])
-    expect_identical(job$calls$fit[[3L]][[1L]], as.name("stop"), info = info)
-    msg <- tryCatch(eval(job$calls$fit), error = conditionMessage)
+    expect_null(job$calls$fit[[3L]], info = info)
+    msg <- .nodata_msg(job)
     expect_match(msg, "names no DATA= dataset, but its phase statements name X,",
                  fixed = TRUE, info = info)
     expect_no_match(msg, "a phase has covariates", info = info)
@@ -727,7 +739,7 @@ test_that("no DATA= with only an unbuilt phase's covariates is refused, truthful
   }
   # And where an emitted phase DOES carry covariates, the message says so.
   job <- .nodata_job("EARLY A;")
-  expect_error(eval(job$calls$fit), "a phase has covariates")
+  expect_match(.nodata_msg(job), "a phase has covariates")
 })
 
 test_that("a no-DATA= job keeps its SELECTION refusal reason too (#160, #340 item 3)", {
@@ -738,7 +750,7 @@ test_that("a no-DATA= job keeps its SELECTION refusal reason too (#160, #340 ite
   expect_true("DATA=" %in% u$construct)
   expect_equal(sum(u$construct == "SELECTION"), 1L)
   expect_match(u$reason[u$construct == "SELECTION"], "FAST is a different search")
-  expect_error(eval(job$calls$fit), "names no DATA= dataset")
+  expect_match(.nodata_msg(job), "names no DATA= dataset")
   # And a SELECTION this translator can run records no SELECTION refusal.
   ok <- .nodata_job("SELECTION; EARLY A, B;")
   expect_false("SELECTION" %in% ok$untranslated$construct)
@@ -783,7 +795,8 @@ test_that("every other refusal still fires when the job carries SELECTION (#160)
     # This one CRASHED the translation under SELECTION: the scope names were
     # paste0("phase_", seq_along(built)), which is "phase_" when no phase is
     # built, so setNames() failed and the whole file failed to translate.
-    list(parms = "PARMS THALF=0.15 NU=1;", extra = "", msg = "selects no phase"),
+    list(parms = "PARMS THALF=0.15 NU=1;", extra = "", msg = "selects no phase",
+         sas_refused = TRUE),
     # Operands this parser cannot read build no phase and are not refused
     # (SAS expands the macro and runs the job). A MUE with no shape operand
     # used to stand here (it now builds on SAS's defaults, #345), then a
@@ -796,9 +809,15 @@ test_that("every other refusal still fires when the job carries SELECTION (#160)
       info <- paste(cs$parms, cs$extra, sel)
       job <- .nodata_job(paste(cs$extra, sel, "EARLY A, B;"), parms = cs$parms,
                          data = " DATA=D")
-      expect_identical(job$calls$fit[[3L]][[1L]] %||% job$calls$fit[[1L]],
-                       as.name("stop"), info = info)
-      expect_error(eval(job$calls$fit, new.env()), cs$msg, info = info)
+      if (isTRUE(cs$sas_refused)) {
+        # PROC HAZARD does not run it: the fit is NULL under a warning (#435).
+        expect_null(job$calls$fit[[3L]], info = info)
+        expect_match(.nodata_msg(job), cs$msg, info = info)
+      } else {
+        expect_identical(job$calls$fit[[3L]][[1L]] %||% job$calls$fit[[1L]],
+                         as.name("stop"), info = info)
+        expect_error(eval(job$calls$fit, new.env()), cs$msg, info = info)
+      }
     }
   }
   # The SETG3 entry refusals are $untranslated rows naming PROC HAZARD's
@@ -819,19 +838,18 @@ test_that("a SELECTION job with no DATA= is refused even with nothing to screen 
   # fired, and hzr_stepwise() then stopped on "`data` must be a data frame".
   # A screen always needs `data`, whatever it screens.
   job <- .nodata_job("SELECTION;")
-  expect_identical(job$calls$fit[[3L]][[1L]], as.name("stop"))
-  msg <- tryCatch(eval(job$calls$fit), error = conditionMessage)
+  expect_null(job$calls$fit[[3L]])
+  msg <- .nodata_msg(job)
   expect_match(msg, "names no DATA= dataset")
   expect_match(msg, "hzr_stepwise() needs `data`", fixed = TRUE)
   expect_false("fit_base" %in% names(job$calls))
 })
 
 test_that("a no-DATA= refusal mentions SELECTION only for a SELECTION job (#311)", {
-  plain <- tryCatch(eval(.nodata_job("EARLY A/E;")$calls$fit), error = conditionMessage)
+  plain <- .nodata_msg(.nodata_job("EARLY A/E;"))
   expect_no_match(plain, "SELECTION")
   expect_match(plain, "PROC HAZARD deletes rows where any is missing")
-  sel <- tryCatch(eval(.nodata_job("SELECTION; EARLY A, B;")$calls$fit),
-                  error = conditionMessage)
+  sel <- .nodata_msg(.nodata_job("SELECTION; EARLY A, B;"))
   expect_match(sel, "hzr_stepwise() needs `data`", fixed = TRUE)
 })
 

@@ -28,12 +28,14 @@ skip_on_cran()
   }, warning = conditionMessage)
 }
 
-# The text of every stop() the HAZPRED block emits, and whether it predicts.
+# The text of every stop() or warning() the HAZPRED block emits, whether it
+# predicts, and whether it halts. A block PROC HAZPRED rejects warns and makes
+# no prediction; one this translation cannot reproduce stops (#514, #435).
 .p480_hazpred <- function(job) {
   heads <- vapply(job$calls, function(x) as.character(x[[1L]])[[1L]], "")
-  stops <- job$calls[heads == "stop"]
+  stops <- job$calls[heads %in% c("stop", "warning")]
   list(msg = paste(vapply(stops, function(x) x[[2L]], ""), collapse = " | "),
-       predicts = "predict" %in% heads)
+       predicts = "predict" %in% heads, halts = "stop" %in% heads)
 }
 
 test_that("the #480 oracle covers every item and both verdicts", {
@@ -106,8 +108,10 @@ test_that("PROC HAZPRED verdicts match the binary for #480 item 7", {
       next
     }
     if (o$verdict == "refused") {
-      # Never a prediction, never the cleared verdict.
+      # Never a prediction, never the cleared verdict, and no halt: SAS
+      # rejects the block, so the document warns and goes on (#514).
       expect_false(out$predicts, info = o$job)
+      expect_false(out$halts, info = o$job)
       expect_no_match(out$msg, "does not stop this block", fixed = TRUE,
                       info = o$job)
       n[["refused"]] <- n[["refused"]] + 1L

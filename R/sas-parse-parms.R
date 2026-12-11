@@ -1278,6 +1278,9 @@
   }
   # THALF not fixed and not positive: SETG1 uses 1 (setg1.c:343-349).
   moved <- if (th <= 0) c(t_half = 1) else numeric(0)
+  # The setg1.c lines of each move made, so the row cites the branch that
+  # ran, not every branch (#607).
+  cite <- if (th <= 0) "343-349" else character(0)
   no_result <- NULL
   no_result_kind <- NULL
   # The early shapes SETG1 fixes that PARMS did not. A fix is part of the
@@ -1301,13 +1304,22 @@
       # for M > 0, where M's sign is flipped too (:763-770); with M = 0 (NU
       # fixed, to reach here) M is moved to 1 (:692-699).
       if (m != 0 && !fx("nu")) fix <- c(fix, "nu")
-      if (m > 0) moved <- c(moved, m = -m)
-      if (m == 0) moved <- c(moved, m = 1)
+      if (m > 0) {
+        moved <- c(moved, m = -m)
+        cite <- c(cite, "763-770")
+      }
+      if (m == 0) {
+        moved <- c(moved, m = 1)
+        cite <- c(cite, "692-699")
+      }
     } else if (m == 0 && !fx("m") && !fx("nu")) {
       moved <- c(moved, nu = 1, m = 1)       # setg1.c:686-691
+      cite <- c(cite, "686-691")
     } else if (fx("m") && !fx("nu")) {
       # setg1.c:627-630 (M < 0), :700-707 (M = 0), :759-762 (M > 0).
       moved <- c(moved, nu = 1)
+      cite <- c(cite, if (m < 0) "627-630" else if (m == 0) "700-707" else
+        "759-762")
     }
   }
   # M = 0 with NU nonzero: the limiting case at M = 0, which SETG1 fits with
@@ -1316,6 +1328,7 @@
   if (!mnu1 && m == 0 && nu != 0) {
     if (fx("nu") && !fx("m")) {
       moved <- c(moved, m = 1)
+      cite <- c(cite, if (nu < 0) "660-663" else "724-727")
     } else if (!fx("m")) {
       fix <- c(fix, "m")
     }
@@ -1327,14 +1340,17 @@
   if (!mnu1 && m < 0 && nu < 0) {
     if (fx("nu")) {
       moved <- c(moved, m = -m)
+      cite <- c(cite, "594-597")
     } else if (fx("m")) {
       moved <- c(moved, nu = -nu)
+      cite <- c(cite, "598-602")
     } else {
       moved <- c(moved, nu = -nu, m = -m)
+      cite <- c(cite, "603-611")
     }
   }
   list(code = NULL, moved = moved, no_result = no_result,
-       no_result_kind = no_result_kind, fix = fix)
+       no_result_kind = no_result_kind, fix = fix, cite = cite)
 }
 
 #' Map a SAS `PARMS` statement's operands to phases and a starting theta.
@@ -1414,6 +1430,9 @@
   # 1001 ("no phase selected"), and overloading it would lose that meaning.
   # The row is still recorded, so the document lists what was wrong.
   refusal_reason <- NA_character_
+  # TRUE when the refused shape is also one hzr_phase() will not build, so no
+  # fit can stand in for the job (#435).
+  refusal_unbuildable <- FALSE
   flag_refusal <- function(construct, reason) {
     flag_bad(construct, reason)
     # The warning chunk carries the reason and nothing else, and it tells the
@@ -1712,9 +1731,8 @@
                            was, setg1$moved), collapse = " "),
              paste0(
                "SETG1 replaces this starting value before fitting ",
-               "(setg1.c:343-349 for THALF, :594-611, :627-630, :660-663, ",
-               ":686-699, :700-707, :724-727, :759-762 and :763-770 for M ",
-               "and NU), ", setg1_as_sas, ", and reports it ",
+               "(setg1.c:", paste(setg1$cite, collapse = ", :"), "), ",
+               setg1_as_sas, ", and reports it ",
                "through hzr_parm_changed(). The emitted phase starts where ",
                "PROC HAZARD's fit starts, not at the operands written here"))
   }
@@ -2264,6 +2282,7 @@
       } else {
         builds <- .hzr_phase_builds(late_full[["tau"]], late_full[["gamma"]],
                                     late_full[["alpha"]], late_full[["eta"]])
+        if (!builds && is.na(refusal_reason)) refusal_unbuildable <- TRUE
         flag_refusal(construct, paste0(
           "PROC HAZARD refuses this job: SETG3 raises ",
           setg3$refusal, " -- ",
@@ -2274,8 +2293,7 @@
           } else {
             paste0(". hzr_phase() will not build this shape either, because ",
                    "the value SAS refuses is also outside the range it ",
-                   "accepts, so the document stops at that check rather ",
-                   "than fitting")
+                   "accepts, so the document emits no fit for this job")
           }
         ))
       }
@@ -2692,6 +2710,7 @@
     # The PARMS constructs alone, for a verdict that names them (#461).
     rejected_parms_what = parms_rejected_what,
     refusal_reason = refusal_reason,
+    refusal_unbuildable = refusal_unbuildable,
     # SETG1 selected a case the fit cannot evaluate: no estimates (#424).
     no_result_reason = no_result_reason,
     no_result_kind = no_result_kind,
