@@ -87,8 +87,11 @@ test_that("hzr_deciles() weights events and expected events (#491)", {
   out <- utils::capture.output(print(dec))
   expect_true(any(grepl(paste0(" ", round(ov$total_events, 3),
                                " observed events"), out, fixed = TRUE)))
-  expect_false(any(grepl(format(ov$total_events, digits = 15), out,
-                         fixed = TRUE)))
+  # The old print showed 7 significant digits, of the total and of each
+  # group's weighted `events`; none of those strings survives rounding.
+  old <- format(c(ov$total_events, dec$events), digits = 7)
+  expect_true(all(nchar(sub("^[^.]*", "", old)) > 4L))
+  for (v in old) expect_false(any(grepl(v, out, fixed = TRUE)), label = v)
 })
 
 .dec_weibull <- function(avc, w) {
