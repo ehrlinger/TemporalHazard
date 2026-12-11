@@ -1111,10 +1111,11 @@ NULL
 #'   twice, from the current fit's estimates (\code{"warm"}) and from the
 #'   model's default start (\code{"default"}), and keeps the higher
 #'   objective; when neither start gives a usable fit, the default start's
-#'   outcome is kept and both objectives are \code{NA}.
+#'   outcome is kept: its error is raised, or its non-converged fit is
+#'   returned with both objectives \code{NA}.
 #'   \code{refit_start} names the start kept,
 #'   \code{refit_objectives} holds both objectives (\code{NA} for a start
-#'   that failed), and \code{refit_refusal}, when present, is the other
+#'   that failed or did not converge), and \code{refit_refusal}, when present, is the other
 #'   start's refusal at a shape-parameter limit. A fit from [hazard()]
 #'   itself carries none of them.
 #' @export

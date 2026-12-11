@@ -86,9 +86,10 @@ render_sim <- function(job, data = list()) {
 #' Classify a translated job's chunks.
 #'
 #' `eligible` says whether synthetic data can make the whole document run:
-#' it needs at least one chunk that calls `hazard()`, and every `predict()`
-#' must name one of those chunks. `refusals` are the chunks the translator
-#' deliberately emits as `stop()` (SELECTION, LCENSOR + ICENSOR).
+#' it needs at least one fit chunk (`hazard()`, `hzr_stepwise()` for a
+#' SELECTION job, or `hzr_read_outhaz()`), and every `predict()` must name
+#' one of those chunks. `refusals` are the chunks the translator
+#' deliberately emits as `stop()`, such as a job PROC HAZARD refuses.
 sas_job_shape <- function(job) {
   nms <- names(job$calls)
   heads <- vapply(job$calls, .sas_head, character(1))

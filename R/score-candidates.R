@@ -36,22 +36,14 @@
 #' are `NA` and `reason` says why. Read `reason` before treating such a row
 #' as an uninteresting candidate:
 #'
-#' * `information_indefinite` and `coefficient_diverging` mean the
-#'   approximation at 0 broke down. That
+#' * `information_indefinite`, `information_nonpositive` and
+#'   `coefficient_diverging` mean the approximation at 0 broke down. That
 #'   is what a large effect looks like, so these rows are often the
 #'   strongest candidates on offer. SAS declines the same
 #'   candidates: its `****` flag is `coefficient_diverging`, and as there,
 #'   `estimate` is kept for it while the rest is `NA`. [hzr_stepwise()]
 #'   refits such candidates and tests them by Wald instead; to assess one
 #'   here, refit the model with it entered.
-#' * `information_nonpositive` means the candidate's own observed
-#'   information at 0 was not positive, before any adjustment for the model.
-#'   The usual cause is in the data: interval- or left-censored rows, whose
-#'   difference-of-survival terms can bend the curvature the wrong way, most
-#'   often on a multiphase fit. It says nothing about the candidate's
-#'   strength either way. [hzr_stepwise()] refits such candidates and tests
-#'   them by Wald instead; to assess one here, refit the model with it
-#'   entered.
 #' * `nuisance_singular` means the fitted model's own information could not
 #'   be inverted, so no candidate could be scored against it.
 #' * `collinear` (SAS's `**` flag), `constant`, `missing_values`,
@@ -127,11 +119,8 @@ hzr_score_candidates <- function(fit, scope = NULL, data) {
   rows <- .hzr_score_candidate_rows(fit, cands, data, nuisance,
                                     screen = TRUE)
 
-  # Not information_nonpositive: that is the candidate's own information,
-  # not positive before any adjustment, usually from interval- or
-  # left-censored rows (score-test.R), and no sign of a large effect
-  # (#814 review). It warns on its own below.
   strong <- rows$reason %in% c("information_indefinite",
+                               "information_nonpositive",
                                "coefficient_diverging")
   if (any(strong)) {
     warning(warningCondition(paste0(
@@ -144,19 +133,6 @@ hzr_score_candidates <- function(fit, scope = NULL, data) {
       ". They are often the strongest candidates, not the weakest. Refit ",
       "the model with one entered to test it, or see `reason`."
     ), class = "hzr_score_strong_unscored"))
-  }
-  nonpos <- rows$reason %in% "information_nonpositive"
-  if (any(nonpos)) {
-    warning(warningCondition(paste0(
-      sum(nonpos), " candidate(s) could not be scored because their own ",
-      "observed information at a coefficient of 0 was not positive: ",
-      paste(utils::head(.hzr_score_token(rows[nonpos, ]), 10L),
-            collapse = ", "),
-      if (sum(nonpos) > 10L) ", ..." else "",
-      ". The usual cause is interval- or left-censored rows, and it says ",
-      "nothing about the candidate's strength. Refit the model with one ",
-      "entered to test it, or see `reason`."
-    ), class = "hzr_score_information_nonpositive"))
   }
   if (any(rows$reason %in% "nuisance_singular")) {
     warning(warningCondition(paste0(

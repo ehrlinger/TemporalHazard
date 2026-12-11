@@ -68,22 +68,14 @@ A candidate that could not be scored keeps its row. Its statistics
 are \code{NA} and \code{reason} says why. Read \code{reason} before treating such a row
 as an uninteresting candidate:
 \itemize{
-\item \code{information_indefinite} and \code{coefficient_diverging} mean the
-approximation at 0 broke down. That
+\item \code{information_indefinite}, \code{information_nonpositive} and
+\code{coefficient_diverging} mean the approximation at 0 broke down. That
 is what a large effect looks like, so these rows are often the
 strongest candidates on offer. SAS declines the same
 candidates: its \verb{****} flag is \code{coefficient_diverging}, and as there,
 \code{estimate} is kept for it while the rest is \code{NA}. \code{\link[=hzr_stepwise]{hzr_stepwise()}}
 refits such candidates and tests them by Wald instead; to assess one
 here, refit the model with it entered.
-\item \code{information_nonpositive} means the candidate's own observed
-information at 0 was not positive, before any adjustment for the model.
-The usual cause is in the data: interval- or left-censored rows, whose
-difference-of-survival terms can bend the curvature the wrong way, most
-often on a multiphase fit. It says nothing about the candidate's
-strength either way. \code{\link[=hzr_stepwise]{hzr_stepwise()}} refits such candidates and tests
-them by Wald instead; to assess one here, refit the model with it
-entered.
 \item \code{nuisance_singular} means the fitted model's own information could not
 be inverted, so no candidate could be scored against it.
 \item \code{collinear} (SAS's \verb{**} flag), \code{constant}, \code{missing_values},
