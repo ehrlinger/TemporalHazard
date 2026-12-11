@@ -950,13 +950,18 @@ test_that("every reachable SETG3 refusal reaches the reader (#359)", {
   nm <- grep("^refusal", names(job$calls), value = TRUE)
   if (!length(nm)) NULL else job$calls[[nm[[1L]]]]
 }
-# The no-fit route. Before #435 such a job emitted `fit <- stop(...)`, which
-# halted the render; it now warns in the refusal chunk and binds the fit to
-# NULL, so the name is kept for the many callers that ask "is there no fit".
-.u1_stops <- function(job) {
+# The no-fit routes. A job SAS certainly does not run warns in the refusal
+# chunk and binds the fit to NULL (#435); one this translation cannot emit
+# although SAS may run it (a syntax error a later `(` clears, #461) still
+# stops in the fit chunk.
+.u1_halts <- function(job) {
+  identical(job$calls$fit[[3L]][[1L]], as.name("stop"))
+}
+.u1_null_fit <- function(job) {
   !is.null(.u1_refusal_chunk(job)) &&
     identical(job$calls$fit, quote(fit <- NULL))
 }
+.u1_stops <- function(job) .u1_halts(job) || .u1_null_fit(job)
 # The warn route: the fit IS emitted, a refusal chunk warns, and the
 # construct is listed. All three, because any one alone is a half-contract.
 .u1_warns_and_fits <- function(job) {
@@ -972,7 +977,13 @@ test_that("every reachable SETG3 refusal reaches the reader (#359)", {
 .u1_msg <- function(job) {
   ch <- .u1_refusal_chunk(job)
   if (is.null(ch)) {
-    return("no refusal")
+    if (!.u1_halts(job)) {
+      return("no refusal")
+    }
+    return(tryCatch({
+      eval(job$calls$fit, new.env())
+      "no error"
+    }, error = conditionMessage))
   }
   # Evaluate the emitted chunk rather than reading its text: what a reader of
   # the rendered document receives is the warning, not the source.
@@ -1737,10 +1748,10 @@ test_that("a libref with no member is refused, not left empty (#433 review 3)", 
   writeLines(paste0("%HAZARD( PROC HAZARD DATA=WORK. MAXITER=50; EVENT DEAD;",
                     " TIME TT; PARMS MUE=0.2 THALF=1 NU=1; );"), f)
   job <- suppressWarnings(hzr_translate_sas(f))
-  # With no dataset there is nothing to fit from, so the fit chunk stops
-  # rather than warn and fit from whatever TT and DEAD the session holds
-  # (#497; before, this took the warn route and fitted).
-  expect_true(.u1_stops(job))
+  # With no dataset there is nothing to fit from, so no fit is emitted rather
+  # than one from whatever TT and DEAD the session holds (#497); since #435
+  # the fit is NULL under the warning, not a stop().
+  expect_true(.u1_null_fit(job))
   expect_match(.u1_msg(job), "hazard_l.l:79-80, :176", fixed = TRUE)
   expect_true(any(grepl("DATA", job$untranslated$construct, fixed = TRUE)))
   # KNOWN NEGATIVE: a real WORK-qualified name still translates, stripped.
@@ -2211,7 +2222,7 @@ test_that("an item with no variable emits no fit (#440, #435)", {
   expect_length(p$rejected, 1L)
   expect_match(p$rejected, "hazard_y.y:210-213", fixed = TRUE)
   job <- .p440_job("AGE, =0.2")
-  expect_true(.u1_stops(job))
+  expect_true(.u1_null_fit(job))
   expect_match(.u1_msg(job), "hazard_y.y:210-213", fixed = TRUE)
 })
 
@@ -2408,7 +2419,7 @@ test_that("a one-name statement with other than one operand is refused (#431)", 
   )
   for (k in seq_along(stop_jobs)) {
     job <- .p431_job(stop_jobs[[k]])
-    expect_true(.u1_stops(job), info = stop_jobs[[k]])
+    expect_true(.u1_null_fit(job), info = stop_jobs[[k]])
     expect_identical(NROW(job$untranslated), 1L, info = stop_jobs[[k]])
     expect_match(.u1_msg(job), paste0(
       "does not run this job: ", names(stop_jobs)[[k]], ": no operand; ",
@@ -2520,6 +2531,7 @@ test_that("every oracle job's emitted document runs (#431)", {
     if (.u1_stops(job)) {
       # No variable to fit: the document warns with the reason and binds
       # the fit to NULL, rendering on past it (#435).
+      expect_true(.u1_null_fit(job), info = oracle$job[[k]])
       expect_warning(for (nm in names(job$calls)) {
         eval(job$calls[[nm]], env)
       }, "does not run this job", info = oracle$job[[k]])
@@ -2716,7 +2728,7 @@ test_that("every #461 oracle job's emitted document runs or stops (#461)", {
     job <- .p431_job(oracle$job[[k]])
     env <- new.env()
     env$D <- D
-    if (.u1_stops(job)) {
+    if (.u1_halts(job)) {
       # The phase-statement stop keeps its stop, with the cleared verdict.
       expect_error(for (nm in names(job$calls)) {
         suppressWarnings(eval(job$calls[[nm]], env))
@@ -2858,7 +2870,7 @@ test_that("the SETG1 verdict matches the HAZARD binary on a grid (#424)", {
     n_rows <- NROW(job$untranslated)
     # A refusal whose phase hzr_phase() will not build binds the fit to NULL
     # (#435); every other row emits the fit.
-    if (.u1_stops(job)) {
+    if (.u1_null_fit(job)) {
       expect_identical(o$class, "refused", info = o$id)
       n_null <- n_null + 1L
     } else {
