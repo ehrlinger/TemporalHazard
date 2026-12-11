@@ -503,3 +503,16 @@ test_that("sas_synth_data() stops on a status chunk it cannot read (#340)", {
   bare <- list(calls = list(status = quote(.hzr_status <- ifelse(DEAD > 0, 1, 0))))
   expect_silent(sas_synth_data(bare))
 })
+
+test_that("sas_job_shape() counts a SELECTION job's hzr_stepwise() chunk as a fit (#400)", {
+  # A prediction from it would otherwise be read as dangling.
+  job <- list(calls = list(
+    fit_base = quote(fit_base <- hazard(t, s)),
+    fit = quote(fit <- hzr_stepwise(fit_base)),
+    pred = quote(pred <- predict(fit))
+  ))
+  shape <- sas_job_shape(job)
+  expect_identical(shape$fit_chunks, c("fit_base", "fit"))
+  expect_identical(shape$hazard_chunks, "fit_base")
+  expect_true(shape$eligible)
+})

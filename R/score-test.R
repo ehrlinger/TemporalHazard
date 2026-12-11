@@ -1212,10 +1212,14 @@
   # together reports a candidate whose own curvature is wrong as though the
   # current model were responsible for it.
   #
-  # Reachable, and where this package's other censoring faults live: a
-  # multiphase fit with a large share of interval-censored rows drives i_bb
-  # slightly negative, because those rows contribute a difference of survival
-  # terms rather than a log density.
+  # Reachable on exact data too. For a candidate in phase k of a multiphase
+  # model, i_bb = sum x^2 (H_k - delta * p (1 - p)) with p = h_k / h: the
+  # log of the summed phase hazards subtracts curvature at each event, and
+  # i_bb goes negative when x loads on events where phase k carries much of
+  # the hazard and little of the cumulative hazard. On avc (right-censored
+  # only), `orifice` in the constant phase of an early + constant fit does
+  # this, and refits at z = 3 (#816 review). Interval-censored rows, whose
+  # terms are a difference of survivals, are another route.
   if (i_bb <= 0) {
     return(na_result("information_nonpositive"))
   }
@@ -1387,8 +1391,10 @@
     information_nonpositive = paste(
       "the candidate's own observed information was not positive, before any",
       "adjustment for the current model. This is a different fault from",
-      "collinearity: the candidate is a poor one in itself, or the fit it",
-      "would be added to is not at a maximum. `criterion = \"score\"` refits",
+      "collinearity, and it is no sign of a weak candidate: in a multiphase",
+      "model a candidate that loads on events where its phase carries much",
+      "of the hazard but little of the cumulative hazard reaches it, and such",
+      "candidates are often strong. `criterion = \"score\"` refits",
       "and Wald-tests such a candidate itself, so reaching this reason means",
       "that refit errored or did not converge -- see `refit_failures`"
     ),

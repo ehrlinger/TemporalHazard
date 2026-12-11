@@ -1,0 +1,3 @@
+* `hzr_evaluate()` refuses `times` on a model other than `"multiphase"` before computing the likelihood, so a not-finite warning no longer comes first (#535). The not-finite warning now also names a data-side cause, such as a hazard that underflows to 0 at an event time (#535).
+* `?hazard` documents `fit$fit$refit_start`, `refit_objectives` and `refit_refusal`, which a multiphase stepwise refit records (#558).
+* `hzr_stepwise()`'s explanation of `information_nonpositive` no longer calls the candidate a poor one: in a multiphase model it arises on exact data, and such candidates are often strong.
