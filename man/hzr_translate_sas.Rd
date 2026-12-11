@@ -67,8 +67,8 @@ fit, so that job's fit is \code{NULL}.
 A job \verb{PROC HAZARD} itself does not run, and for which no fit can stand in,
 binds its fit to \code{NULL} under a \code{warning()} naming the reason, so the
 document renders the other jobs rather than halting at it: a syntax error
-that leaves no model, no phase selected, no \verb{DATA=}, and a \code{SETG3} entry
-refusal whose value \code{hzr_phase()} will not build either. A \verb{PROC HAZPRED}
+that leaves no model, no phase selected, no \verb{DATA=}, and a \code{SETG1} or
+\code{SETG3} entry refusal whose phases \code{hzr_phase()} will not build. A \verb{PROC HAZPRED}
 block \verb{PROC HAZPRED} rejects (a syntax error, an invalid \verb{CLIMITS=}, a
 missing \verb{DATA=}, \verb{INHAZ=}, \verb{OUT=} or \code{TIME}), or one that predicts from
 such a \code{NULL} fit, emits the same warning and no prediction.
