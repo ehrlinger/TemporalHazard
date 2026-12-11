@@ -790,20 +790,72 @@
                     paste0(label, " `", nm, "`"))
   }
   xl <- current$fit$x_list
+  formula_fit <- .hzr_is_formula_fit(current, is.null(call$status))
+  # A formula fit's entry times come from a counting-process Surv(start,
+  # stop, event); the vector interface's from `time_lower =` (#680).
+  lower_col <- if (formula_fit) {
+    .hzr_surv_counting_columns(call)[["time_lower"]]
+  } else {
+    .hzr_call_column(call$time_lower)
+  }
+  upper <- input(d$time_upper, .hzr_call_column(call$time_upper))
+  # time_upper is read only on left- and interval-censored rows (status -1
+  # and 2). Two rows tied in time that differ only in an unused upper bound
+  # read the same, so those rows are not compared (#567), but only once the
+  # status itself is found in order in `data`: the mask is the fit's status,
+  # and unchecked it could hide a swap of a status-2 row with a 0/1 row.
+  if (!is.null(upper) && length(d$status) == length(upper$value)) {
+    upper$used <- d$status %in% c(-1, 2)
+  }
+  # A multiphase likelihood reads only the phase designs, never the global
+  # `x`, so `x` is kept as a key that can tell rows apart but is not needed
+  # for the order to be proven, and a moved column of it is not a refusal
+  # (#567).
+  global_x <- cols(d$x, "covariate")
+  if (identical(current$spec$dist, "multiphase")) {
+    global_x <- lapply(global_x, function(inp) {
+      inp$optional <- TRUE
+      inp
+    })
+  }
   inputs <- c(
-    list(status = input(d$status, .hzr_status_column(
-      call, .hzr_is_formula_fit(current, is.null(call$status))
-    )),
-         `time_lower` = input(d$time_lower, .hzr_call_column(call$time_lower)),
-         `time_upper` = input(d$time_upper, .hzr_call_column(call$time_upper)),
+    list(status = input(d$status, .hzr_status_column(call, formula_fit)),
+         `time_lower` = input(d$time_lower, lower_col),
+         `time_upper` = upper,
          weights = input(d$weights, .hzr_call_column(call$weights))),
-    cols(d$x, "covariate"),
+    global_x,
     unlist(lapply(names(xl), function(ph) {
       cols(xl[[ph]], paste0("phase `", ph, "` covariate"))
     }), recursive = FALSE)
   )
   inputs <- Filter(Negate(is.null), inputs)
   Filter(function(inp) length(unique(inp$value)) > 1L, inputs)
+}
+
+#' The columns of a counting-process `Surv(start, stop, event)` left-hand side
+#'
+#' Only that form stores two of its columns verbatim: `start` as `time_lower`
+#' and `event` as the status. A `"left"` or `"interval"` response is recoded
+#' on the way in (`.hzr_surv_response()`), so the stored status and bounds are
+#' not any one column of `data` and are left unnamed (#680).
+#'
+#' @param call The fit's stored call.
+#' @return A named character vector, `time_lower` and `status`, `NA` where no
+#'   column is named.
+#' @noRd
+.hzr_surv_counting_columns <- function(call) {
+  none <- c(time_lower = NA_character_, status = NA_character_)
+  f <- call$formula
+  if (!is.call(f) || !identical(f[[1L]], as.name("~")) || length(f) != 3L) {
+    return(none)
+  }
+  lhs <- f[[2L]]
+  counting <- is.call(lhs) &&
+    deparse(lhs[[1L]]) %in% c("Surv", "survival::Surv") &&
+    length(lhs) == 4L && is.null(names(lhs))
+  if (!counting) return(none)
+  c(time_lower = .hzr_call_column(lhs[[2L]]),
+    status = .hzr_call_column(lhs[[4L]]))
 }
 
 #' The column of `data` a stored call argument names
@@ -855,7 +907,8 @@
   surv <- is.call(lhs) &&
     deparse(lhs[[1L]]) %in% c("Surv", "survival::Surv") &&
     length(lhs) == 3L && is.null(names(lhs))
-  if (surv) .hzr_call_column(lhs[[3L]]) else NA_character_
+  if (surv) return(.hzr_call_column(lhs[[3L]]))
+  .hzr_surv_counting_columns(call)[["status"]]
 }
 
 #' Check row order within tied event times against the fit's other inputs
@@ -891,14 +944,23 @@
     col <- if (!is.na(own) && own %in% names(data)) data[[own]]
     if (length(v) != n || !(is.numeric(col) || is.logical(col)) ||
           length(col) != n) {
-      unmatched <- c(unmatched, label)
+      if (!isTRUE(inputs[[nm]]$optional)) unmatched <- c(unmatched, label)
       next
     }
     col <- as.numeric(col)
+    # Rows the likelihood does not read this input on compare as equal, once
+    # the status that says which rows those are has been found in order.
+    if (!is.null(inputs[[nm]]$used) && "status" %in% names(found)) {
+      v[!inputs[[nm]]$used] <- 0
+      col[!inputs[[nm]]$used] <- 0
+    }
+    optional <- isTRUE(inputs[[nm]]$optional)
     # Exact: rows that may be swapped must be identical in the input, not
     # merely within a tolerance relative to the whole column.
     if (identical(col, v)) {
       found[[nm]] <- v
+    } else if (optional) {
+      next
     } else if (identical(col[order(time, col)], v[order(time, v)])) {
       return(list(proven = FALSE, moved = c(own, nm), unmatched = unmatched))
     } else {
@@ -1212,10 +1274,14 @@
   # together reports a candidate whose own curvature is wrong as though the
   # current model were responsible for it.
   #
-  # Reachable, and where this package's other censoring faults live: a
-  # multiphase fit with a large share of interval-censored rows drives i_bb
-  # slightly negative, because those rows contribute a difference of survival
-  # terms rather than a log density.
+  # Reachable on exact data too. For a candidate in phase k of a multiphase
+  # model, i_bb = sum x^2 (H_k - delta * p (1 - p)) with p = h_k / h: the
+  # log of the summed phase hazards subtracts curvature at each event, and
+  # i_bb goes negative when x loads on events where phase k carries much of
+  # the hazard and little of the cumulative hazard. On avc (right-censored
+  # only), `orifice` in the constant phase of an early + constant fit does
+  # this, and refits at z = 3 (#816 review). Interval-censored rows, whose
+  # terms are a difference of survivals, are another route.
   if (i_bb <= 0) {
     return(na_result("information_nonpositive"))
   }
@@ -1387,8 +1453,10 @@
     information_nonpositive = paste(
       "the candidate's own observed information was not positive, before any",
       "adjustment for the current model. This is a different fault from",
-      "collinearity: the candidate is a poor one in itself, or the fit it",
-      "would be added to is not at a maximum. `criterion = \"score\"` refits",
+      "collinearity, and it is no sign of a weak candidate: in a multiphase",
+      "model a candidate that loads on events where its phase carries much",
+      "of the hazard but little of the cumulative hazard reaches it, and such",
+      "candidates are often strong. `criterion = \"score\"` refits",
       "and Wald-tests such a candidate itself, so reaching this reason means",
       "that refit errored or did not converge -- see `refit_failures`"
     ),

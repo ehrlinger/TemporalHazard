@@ -362,3 +362,24 @@ test_that("the Weibull score Hessian maps back from log scale exactly", {
   got <- .hzr_score_single_hessian(fit, x, th)
   expect_lt(max(abs(got - ref) / pmax(1, abs(ref))), 1e-4)
 })
+
+test_that("information_nonpositive is reached on exact data and warned as strong (#816 review)", {
+  # avc is right-censored only. In the constant phase of the early + constant
+  # base, `orifice`'s own information at 0 is negative, from the log of the
+  # summed phase hazards at each event, and a refit finds it strong (z
+  # about 3). So it belongs with the large-effect reasons.
+  o <- .sc_base()
+  expect_true(all(o$data$dead %in% c(0, 1)))
+  base <- hazard(
+    Surv(int_dead, dead) ~ 1, data = o$data, dist = "multiphase",
+    phases = list(
+      early    = hzr_phase("cdf", t_half = 0.5, nu = 1, m = 1,
+                           fixed = "shapes"),
+      constant = hzr_phase("constant")),
+    fit = TRUE, control = .sc_ctl)
+  expect_warning(
+    tab <- hzr_score_candidates(base, scope = list(constant = ~ orifice),
+                                data = o$data),
+    class = "hzr_score_strong_unscored")
+  expect_identical(tab$reason, "information_nonpositive")
+})

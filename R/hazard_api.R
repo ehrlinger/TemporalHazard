@@ -1105,6 +1105,19 @@ NULL
 #'   and \code{summary()} add a \code{Ridge:} line for each record. The
 #'   z-tests for that phase's \code{m} and \code{nu} do not apply to a
 #'   flat record.
+#' - \code{fit$fit$refit_start}, \code{fit$fit$refit_objectives} and
+#'   \code{fit$fit$refit_refusal}: set only on a multiphase fit that
+#'   [hzr_stepwise()] refitted to add or drop a term. Each such refit runs
+#'   twice, from the current fit's estimates (\code{"warm"}) and from the
+#'   model's default start (\code{"default"}), and keeps the higher
+#'   objective; when neither start gives a usable fit, the default start's
+#'   outcome is kept: its error is raised, or its non-converged fit is
+#'   returned with both objectives \code{NA}.
+#'   \code{refit_start} names the start kept,
+#'   \code{refit_objectives} holds both objectives (\code{NA} for a start
+#'   that failed or did not converge), and \code{refit_refusal}, when present, is the other
+#'   start's refusal at a shape-parameter limit. A fit from [hazard()]
+#'   itself carries none of them.
 #' @export
 hazard <- function(formula = NULL,
                    data = NULL,

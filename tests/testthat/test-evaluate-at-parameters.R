@@ -141,6 +141,16 @@ test_that("hzr_evaluate() returns the multiphase shape at supplied times (#144)"
   # the log-likelihood "is returned either way", over a stop().
   expect_match(msg, "without `times` for its log-likelihood", fixed = TRUE)
   expect_false(grepl("returned either way", msg, fixed = TRUE))
+  # Refused before the likelihood runs: at a theta it cannot evaluate, the
+  # refusal is the only condition, with no not-finite warning first (#535).
+  conds <- character(0)
+  tryCatch(withCallingHandlers(
+    hzr_evaluate(eval_spec(), theta = c(1e300, 50), times = c(1, 2)),
+    warning = function(w) {
+      conds <<- c(conds, class(w)[1L])
+      invokeRestart("muffleWarning")
+    }), error = function(e) conds <<- c(conds, "error"))
+  expect_identical(conds, "error")
 })
 
 test_that("hzr_evaluate() refuses what it cannot evaluate (#144)", {
