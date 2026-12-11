@@ -76,6 +76,42 @@
   }
 }
 
+# `x` split at its commas, except a comma inside a macro call's argument list,
+# so `%F(A,B)` and `%TRIM(%SCAN(X,1))` stay one item (#560, #552). The call's
+# extent is found by parenthesis depth, as above; a comma inside any other
+# parentheses splits as before, and so does one inside a quoting function,
+# whose argument SAS passes through as text (`%STR(A,B)` is two items).
+.hzr_sas_split_items <- function(x) {
+  quoting <- c("STR", "NRSTR", "QUOTE", "NRQUOTE", "BQUOTE", "NRBQUOTE")
+  chars <- strsplit(x, "", fixed = TRUE)[[1L]]
+  if (!length(chars)) return(character(0))
+  inside <- logical(length(chars))
+  from <- 1L
+  repeat {
+    rest <- substring(x, from)
+    m <- regexpr("%[A-Za-z_&][A-Za-z0-9_&.]*[[:space:]]*[(]", rest)
+    if (m < 0L) break
+    open <- from + m + attr(m, "match.length") - 2L
+    depth <- cumsum((chars[open:length(chars)] == "(") -
+                      (chars[open:length(chars)] == ")"))
+    close <- match(0L, depth)
+    if (is.na(close)) break
+    close <- open + close - 1L
+    name <- toupper(trimws(substring(x, from + m, open - 1L)))
+    if (name %in% quoting) {
+      from <- open + 1L
+      next
+    }
+    inside[open:close] <- TRUE
+    from <- close + 1L
+    if (from > length(chars)) break
+  }
+  cut <- which(chars == "," & !inside)
+  starts <- c(1L, cut + 1L)
+  ends <- c(cut - 1L, length(chars))
+  substring(x, starts, ends)
+}
+
 .hzr_parms_unresolved_why <- function(op) {
   if (.hzr_sas_is_macro(op)) .hzr_parms_unresolved_macro_reason else
     .hzr_parms_unresolved_reason
@@ -478,7 +514,8 @@
     # A macro call's own arguments are the macro processor's, except a
     # quoting function's, which PROC HAZARD reads as text.
     t_items <- .hzr_sas_macro_calls_set_aside(t)
-    if (!nzchar(t) || grepl("^,|,$|,[[:space:]]*,", t_items)) {
+    empty_row <- !nzchar(t) || grepl("^,|,$|,[[:space:]]*,", t_items)
+    if (empty_row) {
       shown <- if (nzchar(t)) t else "(no variable)"
       bad(shown, empty_item)
       not_a_name <- c(not_a_name, paste0(shown, ": ", empty_item))
@@ -486,9 +523,16 @@
     }
     # The lexer stays in the PROC-line state from a `(` to the next `;`.
     after_paren <- FALSE
-    for (p in strsplit(piece, ",", fixed = TRUE)[[1L]]) {
+    for (p in .hzr_sas_split_items(piece)) {
       p <- trimws(p)
       if (!nzchar(p)) next
+      # A parentheses-only item in a statement already refused for an empty
+      # item is the same refusal; a second row named it twice (#480).
+      # Its `(` still puts the lexer in the PROC-line state, as below.
+      if (empty_row && grepl("^[()[:space:]]+$", p)) {
+        if (grepl("(", p, fixed = TRUE)) after_paren <- TRUE
+        next
+      }
       opts <- character(0)
       slash <- .idx(p, "/")
       # hazard_l.l has no "/" rule in option state, and a "/" with no name

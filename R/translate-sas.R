@@ -199,6 +199,12 @@
 #' fits one parameter fewer than [hazard()] would) is recorded in
 #' `$untranslated` rather than left to be discovered in the comparison.
 #'
+#' A `MAXITER=` of 1 or more is emitted as `control = list(maxit = )`, but
+#' the two limits count different steps: `PROC HAZARD` counts its own
+#' Newton iterations, and `maxit` counts those of [hazard()]'s BFGS
+#' optimizer. The same limit can let one converge and stop the other short,
+#' in which case the fit reports `converged = FALSE`.
+#'
 #' `$coverage` counts tokens the parser recognised; it is not evidence that
 #' the emitted calls execute, and a job can report full coverage with an
 #' empty `$untranslated` while its document still errors on render. See the

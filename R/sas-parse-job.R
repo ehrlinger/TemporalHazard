@@ -625,7 +625,7 @@
   # "unknown option" row per leftover token (#433 review 2).
   stray <- which(toks == "=")
   if (length(stray)) {
-    drop <- .hzr_sas_stray_drop(toks, stray)
+    drop <- .hzr_sas_stray_drop(toks, stray, "HAZARD", "HZRP")
     leftover <- paste(toks[drop], collapse = " ")
     toks <- toks[-drop]
     proc_syntax_error <- paste0(
@@ -795,6 +795,10 @@
               "negative, so PROC HAZARD keeps its default iteration limit ",
               "(hazpprc.c:23-24); not emitted"))
           } else {
+            # Emitted as is, though the two limits count different steps
+            # (#542 item 1): ?hzr_translate_sas says so. Measured on avc,
+            # PROC HAZARD converges at MAXITER=3 where BFGS with maxit = 3
+            # stops short and reports converged = FALSE.
             ctl$maxit <- val_num
           }
         }
@@ -4056,7 +4060,7 @@
   pred_syntax_error <- NULL
   stray <- which(toks == "=")
   if (length(stray)) {
-    drop <- .hzr_sas_stray_drop(toks, stray)
+    drop <- .hzr_sas_stray_drop(toks, stray, "HAZPRED", "HZPP")
     leftover <- paste(toks[drop], collapse = " ")
     toks <- toks[-drop]
     pred_syntax_error <- paste0(
@@ -4642,12 +4646,27 @@
 #' its own option and is kept: dropping it lost `MAXITER=50` from
 #' `PROC HAZARD DATA=D = MAXITER=50;`, which emits it without the `=` (#474).
 #'
+#' A following option that takes no value (`DATA=D = CONSERVE`) is kept for
+#' the same reason, when `proc` and `ctx` name the lexer context that
+#' resolves it (#474).
+#'
 #' @param toks The joined PROC-line tokens.
 #' @param stray Indices of the bare `=` tokens.
+#' @param proc,ctx The procedure and lexer context of the PROC-line options.
 #' @return The indices to drop.
 #' @noRd
-.hzr_sas_stray_drop <- function(toks, stray) {
+.hzr_sas_stray_drop <- function(toks, stray, proc = NULL, ctx = NULL) {
+  # Keywords that take a value, or open the statement, are not flags: a
+  # value-taking one after the stray `=` stays one leftover, as before.
+  takes_value <- c("CONDITION", "DATA", "MAXITER", "OUTHAZ", "CLIMITS",
+                   "INHAZ", "OUT", "PROC", "HAZARD", "HAZPRED")
   nxt <- stray[stray < length(toks)] + 1L
-  nxt <- nxt[!grepl("^[A-Za-z_][A-Za-z0-9_]*=", toks[nxt]) & toks[nxt] != "="]
+  flag <- if (is.null(proc)) logical(length(nxt)) else
+    vapply(toks[nxt], function(t) {
+      tok <- .hzr_sas_token(t, proc, ctx)
+      !grepl("=", t, fixed = TRUE) && !is.na(tok) && !tok %in% takes_value
+    }, logical(1L), USE.NAMES = FALSE)
+  nxt <- nxt[!grepl("^[A-Za-z_][A-Za-z0-9_]*=", toks[nxt]) & toks[nxt] != "=" &
+               !flag]
   unique(c(stray, nxt))
 }
