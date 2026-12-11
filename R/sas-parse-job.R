@@ -896,8 +896,12 @@
     # is whitespace (hazard_l.l:32), and the binary fits the job as written
     # without it (measured, data-raw/paren-reset-oracle-480.R). The `(`
     # stays in `st`, where .hzr_sas_paren_reset() places it (#480).
+    # Only after a complete `KEY=VALUE`: a dangling `THALF=` or a bare key
+    # could otherwise pair with the next PARMS statement's operand once the
+    # group no longer stands between them, and fit a job the binary refuses.
     if (identical(token, "PARAMETERS") &&
-          grepl("[(][()[:space:]]*$", stmt_text)) {
+          grepl("=[[:space:]]*[^=()[:space:]]+[[:space:]]*[(][()[:space:]]*$",
+                stmt_text)) {
       stmt_text <- trimws(sub("[(][()[:space:]]*$", "", stmt_text))
       w <- strsplit(stmt_text, " ", fixed = TRUE)[[1L]]
       w <- w[nzchar(w)]
@@ -4174,9 +4178,13 @@
     integer(0)
   pred_blind <- integer(0)
   for (i in seq_along(st)[-1L]) {
-    # `)` is whitespace to PROC HAZPRED's lexer (hazpred_l.l:12), and a `(`
-    # only clears the flag, so neither is an operand: `TIME TT ();` names TT.
-    w <- strsplit(trimws(gsub("[()]", " ", st[[i]])), " ", fixed = TRUE)[[1L]]
+    # `)` is whitespace to PROC HAZPRED's lexer (hazpred_l.l:12), and a
+    # closing group of parentheses only clears the flag: `TIME TT ();` names
+    # TT. A word after a `(` is unexpected text in the HZPP state the `(`
+    # starts (hazpred_l.l:32, :56), so it is refused below, not read.
+    body <- sub("[(][()[:space:]]*$", "", st[[i]])
+    w <- strsplit(trimws(gsub(")", " ", body, fixed = TRUE)), " ",
+                  fixed = TRUE)[[1L]]
     w <- w[nzchar(w)]
     if (!length(w)) next
     kw <- w[[1L]]
@@ -4194,6 +4202,18 @@
       next
     }
     mapped <- mapped + 1L
+    if (grepl("(", body, fixed = TRUE) && !.hzr_sas_is_macro(body)) {
+      pred_err <- c(pred_err, i)
+      stmt_text <- trimws(st[[i]])
+      why <- paste0(
+        "text after a `(`, which PROC HAZPRED's lexer reads in its option ",
+        "state as unexpected text (hazpred_l.l:32, :56), a syntax error, and ",
+        "PROC HAZPRED stops (initprz.c:53-55)")
+      time_syntax_error <- c(time_syntax_error, paste0(stmt_text, ": ", why))
+      note(stmt_text, why)
+      mapped <- mapped - 1L
+      next
+    }
     # `TIME NAME` (hazpred_y.y:80): the grid variable predictions are made
     # at. The last one written is the one setvar(11, ...) keeps.
     if (identical(token, "TIME")) time_var <- if (length(w) >= 2L) w[[2L]] else NA_character_
@@ -4304,12 +4324,16 @@
   # what its parser's recovery left, so the predictions still stop.
   pred_reset <- .hzr_hazpred_paren_reset(st, pred_err, pred_blind)
   pred_syntax <- c(pred_syntax_error, time_syntax_error, bad_ds)
-  if (identical(pred_reset, "cleared")) {
-    untr$reason <- gsub(
+  cleared_text <- function(x) {
+    x <- gsub(
       "(,? and rejects this job|; PROC HAZPRED then stops|,? and PROC HAZPRED stops)",
       ", which a later `(` clears (hazpred_l.l:32), so PROC HAZPRED does not stop for it",
-      untr$reason)
-    untr$reason <- gsub(" \\(initprz.c:53-55\\)", "", untr$reason)
+      x)
+    gsub(" \\(initprz.c:53-55\\)", "", x)
+  }
+  if (identical(pred_reset, "cleared")) {
+    untr$reason <- cleared_text(untr$reason)
+    pred_syntax <- cleared_text(pred_syntax)
   }
   ds_refusal <- c(
     if (length(pred_syntax) && identical(pred_reset, "cleared")) paste0(

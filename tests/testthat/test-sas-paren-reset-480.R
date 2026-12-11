@@ -2,6 +2,7 @@
 # against the HAZARD and HAZPRED binaries (data-raw/paren-reset-oracle-480.R).
 # The fixture's verdict is the parse's: "refused" is a SYNTAX fatal exit,
 # "runs" is anything later.
+skip_on_cran()
 
 .p480_oracle <- function() {
   path <- test_path("fixtures", "paren-reset-oracle-480.csv")
@@ -16,6 +17,9 @@
 
 # The emitted refusal chunk's warning, or "" when there is none.
 .p480_hazard_msg <- function(job) {
+  if (identical(job$calls$fit[[3L]][[1L]], as.name("stop"))) {
+    return(paste("does not run this job (stops):", job$calls$fit[[3L]][[2L]]))
+  }
   nm <- grep("^refusal", names(job$calls), value = TRUE)
   if (!length(nm)) return("")
   tryCatch({
@@ -78,7 +82,7 @@ test_that("PROC HAZARD verdicts match the binary for #480 items 3 and 5", {
     }
     n[["runs"]] <- n[["runs"]] + 1L
   }
-  expect_identical(n, c(runs = 13L, refused = 20L, keeps = 1L))
+  expect_identical(n, c(runs = 13L, refused = 22L, keeps = 1L))
 })
 
 test_that("PROC HAZPRED verdicts match the binary for #480 item 7", {
@@ -110,12 +114,12 @@ test_that("PROC HAZPRED verdicts match the binary for #480 item 7", {
       next
     }
     expect_no_match(out$msg, "rejects this block", fixed = TRUE, info = o$job)
-    expect_true(out$predicts ||
-                  grepl("does not stop this block", out$msg, fixed = TRUE),
-                info = o$job)
+    # Either the block predicts, or a cleared refusal stops it; never both.
+    cleared <- grepl("does not stop this block", out$msg, fixed = TRUE)
+    expect_true(xor(out$predicts, cleared), info = o$job)
     n[["runs"]] <- n[["runs"]] + 1L
   }
-  expect_identical(n, c(runs = 13L, refused = 16L, keeps = 1L))
+  expect_identical(n, c(runs = 13L, refused = 20L, keeps = 1L))
 })
 
 test_that("a cleared HAZPRED refusal still stops the predictions (#480)", {

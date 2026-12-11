@@ -61,6 +61,10 @@ grid <- list(
   c("HAZARD", "3", h0("PARMS MUE=0.2 NU=ABC ( THALF=1 ); EARLY AGE;")),
   c("HAZARD", "3", h0(paste(P, "; PARMS (); EARLY AGE;"))),
   c("HAZARD", "3", h0(paste(P, "NU=ABC; PARMS (); EARLY AGE;"))),
+  # A `()` after an incomplete operand is not stripped: the operand would
+  # pair with the next PARMS statement's.
+  c("HAZARD", "3", h0("PARMS MUE=0.2 THALF= (); PARMS 1; EARLY AGE;")),
+  c("HAZARD", "3", h0("PARMS MUE=0.2 THALF (); PARMS =1; EARLY AGE;")),
   # Item 5: judged statements after the clearing `(`.
   c("HAZARD", "5", h1("SELECTION SLE=0.2;")),
   c("HAZARD", "5", h1("SELECTION SLE=0.2 SLS=0.1;")),
@@ -117,7 +121,12 @@ grid <- list(
   c("HAZPRED", "7", hp("", "TIME TT AGE; ID (); FOO;")),
   c("HAZPRED", "7", hp("", "TIME TT; ID ();")),
   c("HAZPRED", "7", hp("", "TIME ();")),
-  c("HAZPRED", "7", hp("", "TIME TT; TIME ();"))
+  c("HAZPRED", "7", hp("", "TIME TT; TIME ();")),
+  # A NAME after a `(` is unexpected text, with no other error in the block.
+  c("HAZPRED", "7", hp("", "TIME (TT);")),
+  c("HAZPRED", "7", hp("", "TIME ( ) TT;")),
+  c("HAZPRED", "7", hp("", "ID AGE; TIME (TT);")),
+  c("HAZPRED", "7", hp("", "TIME TT; ID (AGE);"))
 )
 
 run <- function(bin, stem, text, extra) {
