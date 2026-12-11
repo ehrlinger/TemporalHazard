@@ -250,7 +250,9 @@
 #' @noRd
 .hzr_sas_blocks <- function(txt) {
   out <- list()
-  procs <- gregexpr("PROC HAZ(ARD|PRED) |%REPEAT *[(]", txt)[[1L]]
+  # `PROC HAZARD;`, with nothing before the `;`, is a whole statement too:
+  # with no DATA= it reads the most recent dataset (#474).
+  procs <- gregexpr("PROC HAZ(ARD|PRED)[ ;]|%REPEAT *[(]", txt)[[1L]]
   if (procs[1L] == -1L) return(out)
   proc_lens <- attr(procs, "match.length")
 

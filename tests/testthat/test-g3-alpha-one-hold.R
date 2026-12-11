@@ -194,6 +194,10 @@ test_that("FIXGE2 moves a free alpha start at 1 or above to 2/3, and says so", {
     out <- .hzr_g3_fixge2_alpha(th(a), list(late = ph(a)))
     expect_equal(unname(out$theta[["late.alpha"]]), 2 / 3)
     expect_identical(out$records[[1]]$mechanism, "g3_fixge2_alpha_start")
+    # Not only a different start: the fit can land below PROC HAZARD's
+    # optimum, and the record says how to check (#499).
+    expect_match(out$records[[1]]$detail, "below PROC HAZARD's optimum",
+                 fixed = TRUE)
   }
   out <- .hzr_g3_fixge2_alpha(th(0.99), list(late = ph(0.99)))
   expect_equal(unname(out$theta[["late.alpha"]]), 0.99)

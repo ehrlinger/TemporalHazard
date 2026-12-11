@@ -39,7 +39,9 @@ test_that("an ICENSOR job's emitted call actually fits", {
   job <- suppressWarnings(hzr_translate_sas(f))
   expect_equal(names(job$calls), c("data", "status", "fit"))
   # job$calls$fit is now `fit <- hazard(...)`; index into the hazard() call.
-  expect_null(job$calls$fit[[3L]][["time_upper"]])
+  # time_upper names TIME, hazard()'s own default, so hazard() does not warn
+  # on every render that it used the default (#499).
+  expect_identical(job$calls$fit[[3L]][["time_upper"]], as.name("INT_DEAD"))
 
   # Evaluate every emitted call in order, in an env holding the data. The
   # "data" chunk is a guard that fails loudly when the DATA= dataset was
@@ -52,7 +54,14 @@ test_that("an ICENSOR job's emitted call actually fits", {
   # itself and needs no separate per-column binding.
   env <- new.env(parent = environment())
   env$AVCS <- AVCS
-  for (nm in names(job$calls)) suppressWarnings(eval(job$calls[[nm]], env))
+  w <- character()
+  for (nm in names(job$calls)) {
+    withCallingHandlers(eval(job$calls[[nm]], env), warning = function(cnd) {
+      w <<- c(w, conditionMessage(cnd))
+      invokeRestart("muffleWarning")
+    })
+  }
+  expect_false(any(grepl("'time_upper' not provided", w, fixed = TRUE)))
   fit <- env$fit
   expect_s3_class(fit, "hazard")
 
@@ -70,14 +79,12 @@ test_that("an ICENSOR job's emitted call actually fits", {
   # "actually fits" in this test still means: hazard()'s own
   # finite/non-negative validation on time_lower passes -- exactly the check
   # that errored before this fix -- and the bound is genuinely status-gated,
-  # not just populated. time_upper is never emitted (the ICENSOR interval's
-  # upper bound is TIME, which is exactly what hazard()'s time_upper already
-  # defaults to), so fit$data$time_upper is NULL, same as an untranslated
-  # job. Comparing replicates (interval vs. non-interval rows), not a
+  # not just populated. time_upper is TIME itself, the ICENSOR interval's
+  # upper bound. Comparing replicates (interval vs. non-interval rows), not a
   # summary statistic, per AGENTS.md's assertion-discipline rule.
   interval <- fit$data$status == 2
   expect_true(any(interval))
-  expect_null(fit$data$time_upper)
+  expect_equal(fit$data$time_upper, fit$data$time)
   expect_false(anyNA(fit$data$time_lower))
   expect_true(all(fit$data$time_lower[!interval] == 0))
   expect_true(all(fit$data$time_lower[interval] > 0))
@@ -3074,6 +3081,11 @@ test_that("MAXITER=0 warns that the chunk is an evaluation and records it (#496)
                "PARMS MUE=0.2 THALF=1 NU=1 MUC=0.01; EARLY AGE;")
   job <- .p496_job(sas)
   expect_identical(job$untranslated$construct, "MAXITER=0")
+  # Its call is local(), with no `data` argument, and it still gets the
+  # missing-data guard, first (#556).
+  expect_identical(names(job$calls)[[1L]], "data")
+  expect_error(eval(job$calls$data, new.env(parent = globalenv())),
+               "Assign D", fixed = TRUE)
   expect_match(.u1_msg(job), "MAXITER=0", fixed = TRUE)
   expect_match(.u1_msg(job), "hzr_evaluate()", fixed = TRUE)
   # No hazard() fit is left for a later chunk to read as one: there is no
@@ -3088,6 +3100,24 @@ test_that("MAXITER=0 warns that the chunk is an evaluation and records it (#496)
   expect_match(paste(deparse(job$calls$fit), collapse = " "), "maxit = 5",
                fixed = TRUE)
   expect_identical(NROW(job$untranslated), 0L)
+  # An ICENSOR job's value is PROC HAZARD's objective, not a log-likelihood,
+  # and the warning says which (#556).
+  expect_match(.u1_msg(.p496_job(sas)), "evaluates the log-likelihood",
+               fixed = TRUE)
+  ic <- .p496_job(sub("EVENT DEAD;", "EVENT DEAD; ICENSOR C3 = TL;", sas,
+                      fixed = TRUE))
+  expect_match(.u1_msg(ic), "evaluates the objective", fixed = TRUE)
+  expect_no_match(.u1_msg(ic), "log-likelihood", fixed = TRUE)
+  # A not-mirrored warning on the same job speaks of an evaluation, not a
+  # fit (#542); with MAXITER=5 it keeps the fit wording.
+  fx <- sub("NU=1 ", "NU=1 FIXMNU1 ", sas, fixed = TRUE)
+  expect_match(.u1_msg(.p496_job(fx)),
+               "the evaluation below is of a model PROC HAZARD does not",
+               fixed = TRUE)
+  expect_no_match(.u1_msg(.p496_job(fx)), "fit below", fixed = TRUE)
+  expect_match(.u1_msg(.p496_job(sub("MAXITER=0", "MAXITER=5", fx,
+                                     fixed = TRUE))),
+               "the fit below stands in", fixed = TRUE)
 })
 
 test_that("MAXITER=0 with SELECTION evaluates the start and runs no screen (#496)", {
