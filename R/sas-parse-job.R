@@ -1200,7 +1200,7 @@
     rejected <- c(proc_syntax_error, rejected)
     note("PROC HAZARD", if (identical(reset, "cleared")) {
       sub("and rejects this job with a syntax error",
-          paste0("raises a syntax error, which a later `(` clears ",
+          paste0("and raises a syntax error, which a later `(` clears ",
                  "(hazard_l.l:56), so the job runs; see its warning"),
           proc_syntax_error, fixed = TRUE)
     } else {
@@ -1616,7 +1616,8 @@
                 "does (readct.c): ", .n_event,
                 if (.n_event == 1) " row" else " rows",
                 " with CTIME equal to TIME fitted as exact events ",
-                "(readct.c:18-23), and ", .n_drop,
+                "(readct.c:18-23; an EVENT row's weight counts the ",
+                "ICENSOR count too), and ", .n_drop,
                 if (.n_drop == 1) " row" else " rows",
                 " with CTIME missing, negative or after TIME dropped from ",
                 "the fit (readct.c:9-17).", call. = FALSE)
