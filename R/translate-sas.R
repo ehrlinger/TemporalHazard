@@ -76,8 +76,8 @@
 #' A job `PROC HAZARD` itself does not run, and for which no fit can stand in,
 #' binds its fit to `NULL` under a `warning()` naming the reason, so the
 #' document renders the other jobs rather than halting at it: a syntax error
-#' that leaves no model, no phase selected, no `DATA=`, and a `SETG3` entry
-#' refusal whose value `hzr_phase()` will not build either. A `PROC HAZPRED`
+#' that leaves no model, no phase selected, no `DATA=`, and a `SETG1` or
+#' `SETG3` entry refusal whose phases `hzr_phase()` will not build. A `PROC HAZPRED`
 #' block `PROC HAZPRED` rejects (a syntax error, an invalid `CLIMITS=`, a
 #' missing `DATA=`, `INHAZ=`, `OUT=` or `TIME`), or one that predicts from
 #' such a `NULL` fit, emits the same warning and no prediction.
@@ -406,7 +406,9 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
       # "object 'AVCS' not found", insert a chunk that fails loudly and
       # explains what the reader still has to supply, right before this
       # fit -- once per distinct dataset name, however many fits reference it.
-      if (!is.null(dname)) {
+      # A job SAS does not run fits nothing, so it needs neither its data nor
+      # its status chunk: either could still halt the render (#435 review).
+      if (!is.null(dname) && !isTRUE(r$sas_refused)) {
         if (!(dname %in% guarded_data)) {
           guard_slot <- .hzr_next_call_name(calls, "data")
           calls[[guard_slot]] <- bquote(
@@ -422,7 +424,7 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
         }
       }
 
-      if (!is.null(r$status_call)) {
+      if (!is.null(r$status_call) && !isTRUE(r$sas_refused)) {
         status_slot <- .hzr_next_call_name(calls, "status")
         calls[[status_slot]] <- r$status_call
       }
@@ -520,7 +522,9 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
         match_slot <- NULL
         if (length(fits)) {
           for (fi in rev(seq_along(fits))) {
-            if (!is.null(fits[[fi]]$outhaz) &&
+            # A job PROC HAZARD did not run wrote no OUTHAZ=, so an
+            # earlier job's dataset of that name is the one read (#435).
+            if (!isTRUE(fits[[fi]]$refused) && !is.null(fits[[fi]]$outhaz) &&
                   identical(.hzr_sas_ds(fits[[fi]]$outhaz),
                             .hzr_sas_ds(this_inhaz))) {
               match_slot <- fits[[fi]]$slot

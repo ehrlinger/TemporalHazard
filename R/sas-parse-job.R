@@ -596,6 +596,18 @@
     "leaves, which this translation does not reproduce: ")
 }
 
+# TRUE when PARMS was refused by PROC HAZARD (a SETG1 or SETG3 code) and the
+# emitted phases do not build: hzr_phase() refuses the same out-of-range
+# value, so the fit chunk would halt the render (#435).
+.hzr_sas_phases_unbuildable <- function(parms) {
+  reason <- parms$refusal_reason
+  if (is.null(reason) || is.na(reason) || is.null(parms$phases)) return(FALSE)
+  !tryCatch({
+    eval(parms$phases, environment(.hzr_sas_phases_unbuildable))
+    TRUE
+  }, error = function(e) FALSE)
+}
+
 #' Parse a PROC HAZARD block into a hazard() call, or a stop() call when the
 #' block requests something this translator refuses (see .hzr_censor_spec()'s
 #' LCENSOR + ICENSOR refusal and the SELECTION stepwise refusal below).
@@ -1273,10 +1285,10 @@
       status_call = NULL, outhaz = outhaz, untranslated = untr,
       tokens_seen = seen, tokens_mapped = mapped,
       # PROC HAZARD does not run the job, so the document emits no fit for it
-      # rather than halting (#435). Not when a macro may clear the error, or
-      # when a `(` cleared it and this translation cannot place what is left.
-      sas_refused = !identical(reset, "macro") &&
-        !(identical(reset, "cleared") && !length(stmt_fatal))
+      # rather than halting (#435). Only where nothing can clear the error:
+      # a macro may expand to a clearing `(`, and a cleared error leaves a
+      # job no oracle row has measured.
+      sas_refused = identical(reset, "none")
     ))
   }
   refusal_warnings <- character(0)
@@ -1587,7 +1599,8 @@
     # Claim the macro's refusal only where neither applies (#497 review).
     proc_macros <- toks[vapply(toks, .hzr_sas_is_macro, logical(1))]
     # TRUE for the branches below that say SAS does not run the job (#435).
-    data_refused <- startsWith(trimws(st[[1L]]), "PROC HAZARD") &&
+    data_refused <- identical(reset, "none") &&
+      startsWith(trimws(st[[1L]]), "PROC HAZARD") &&
       !length(proc_macros) &&
       (identical(data_raw, "WORK.") || data_given ||
          !grepl("DATA", st[[1L]], fixed = TRUE))
@@ -2156,10 +2169,10 @@
        # than raised here: the point is that the RENDERED document warns, so
        # translate-sas.R emits them as a chunk immediately above the fit.
        refusal_warnings = refusal_warnings,
-       # A SETG3 entry refusal whose value hzr_phase() will not build either:
-       # PROC HAZARD fits nothing and no fit can stand in, so the document
-       # emits none (#435).
-       sas_refused = isTRUE(parms$refusal_unbuildable))
+       # A SETG1 or SETG3 refusal whose phases hzr_phase() will not build
+       # either: PROC HAZARD fits nothing and no fit can stand in, so the
+       # document emits none (#435).
+       sas_refused = .hzr_sas_phases_unbuildable(parms))
 }
 
 #' The SELECTION operands PROC HAZARD rejects with a syntax error.
@@ -4382,7 +4395,7 @@
   time_absent <- grid_refused &&
     (is.null(time_var) || is.na(time_var) || !nzchar(time_var))
   certain <- c(
-    if (!identical(pred_reset, "cleared")) {
+    if (identical(pred_reset, "none")) {
       c(pred_syntax_error, time_syntax_error, bad_ds)
     },
     if (length(refused) && !length(pred_macros)) refused,

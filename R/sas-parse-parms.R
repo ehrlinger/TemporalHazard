@@ -1430,9 +1430,6 @@
   # 1001 ("no phase selected"), and overloading it would lose that meaning.
   # The row is still recorded, so the document lists what was wrong.
   refusal_reason <- NA_character_
-  # TRUE when the refused shape is also one hzr_phase() will not build, so no
-  # fit can stand in for the job (#435).
-  refusal_unbuildable <- FALSE
   flag_refusal <- function(construct, reason) {
     flag_bad(construct, reason)
     # The warning chunk carries the reason and nothing else, and it tells the
@@ -2282,7 +2279,6 @@
       } else {
         builds <- .hzr_phase_builds(late_full[["tau"]], late_full[["gamma"]],
                                     late_full[["alpha"]], late_full[["eta"]])
-        if (!builds && is.na(refusal_reason)) refusal_unbuildable <- TRUE
         flag_refusal(construct, paste0(
           "PROC HAZARD refuses this job: SETG3 raises ",
           setg3$refusal, " -- ",
@@ -2710,7 +2706,6 @@
     # The PARMS constructs alone, for a verdict that names them (#461).
     rejected_parms_what = parms_rejected_what,
     refusal_reason = refusal_reason,
-    refusal_unbuildable = refusal_unbuildable,
     # SETG1 selected a case the fit cannot evaluate: no estimates (#424).
     no_result_reason = no_result_reason,
     no_result_kind = no_result_kind,
