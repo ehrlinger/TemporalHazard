@@ -11,5 +11,5 @@
 * `hzr_decompos()` returns `NA` for an early phase with `m < -1022`, where
   `2^m` is subnormal. G there was a plausible but wrong number, off by up to
   3e-4 relative (#592).
-* The SETG1 "replaces this starting value" row now cites the `setg1.c`
+* The `SETG1` "replaces this starting value" row now cites the `setg1.c`
   lines of the branch that ran, not of every branch (#607).
