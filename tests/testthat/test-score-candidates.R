@@ -362,3 +362,26 @@ test_that("the Weibull score Hessian maps back from log scale exactly", {
   got <- .hzr_score_single_hessian(fit, x, th)
   expect_lt(max(abs(got - ref) / pmax(1, abs(ref))), 1e-4)
 })
+
+test_that("information_nonpositive is not reported as a large effect (#814 review)", {
+  o <- .sc_base()
+  orig <- .hzr_score_candidate_rows
+  local_mocked_bindings(.hzr_score_candidate_rows = function(...) {
+    rows <- orig(...)
+    rows$reason[rows$variable == "mal"] <- "information_nonpositive"
+    rows
+  })
+  cls <- character(0)
+  msgs <- character(0)
+  tab <- withCallingHandlers(
+    hzr_score_candidates(o$fit, scope = list(early = ~ mal), data = o$data),
+    warning = function(w) {
+      cls <<- c(cls, class(w)[1L])
+      msgs <<- c(msgs, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    })
+  expect_identical(tab$reason, "information_nonpositive")
+  expect_identical(cls, "hzr_score_information_nonpositive")
+  expect_no_match(msgs, "large effect", fixed = TRUE)
+  expect_match(msgs, ": mal@early. The usual cause", fixed = TRUE)
+})

@@ -102,6 +102,9 @@ hzr_evaluate <- function(object, theta, times = NULL) {
          "NULL. Every phase's cumulative hazard at time 0 is 0.",
          call. = FALSE)
   }
+  # Refused before the likelihood is computed, so a not-finite warning does
+  # not come first and then an error about something else (#535).
+  if (!is.null(times)) .hzr_evaluate_times_supported(object$spec$dist)
 
   prepared <- .hzr_evaluate_prepare(object)
   dist <- object$spec$dist
@@ -319,9 +322,11 @@ hzr_evaluate <- function(object, theta, times = NULL) {
       class = c("hzr_evaluate_not_finite", "warning", "condition"),
       list(message = paste0(
         "hzr_evaluate(): the ", object$spec$dist, " likelihood could not ",
-        "be evaluated at this 'theta' (it returned ", format(logl), "): the ",
-        "parameters are outside the range it computes, which is not always ",
-        "where the log-likelihood itself stops being finite. Reported as -Inf",
+        "be evaluated at this 'theta' (it returned ", format(logl), "). ",
+        "Either the parameters are outside the range it computes, which is ",
+        "not always where the log-likelihood itself stops being finite, or ",
+        "at these parameters the data make a term non-finite, such as a ",
+        "hazard that underflows to 0 at an event time (#535). Reported as -Inf",
         if (with_curve) ", and the curve at `times` as NA." else "."
       ), call = NULL)
     ))
@@ -379,19 +384,7 @@ hzr_evaluate <- function(object, theta, times = NULL) {
 #' @noRd
 .hzr_evaluate_curve <- function(object, theta, times, prepared,
                                 feasible = TRUE) {
-  dist <- object$spec$dist
-  if (!identical(dist, "multiphase")) {
-    # Only the multiphase model has internal shape functions that take
-    # parameters directly. Writing the other families' hazards out here
-    # would duplicate what predict() computes inline, and two copies of the
-    # same formula drift (#303 is that defect). So this is refused rather
-    # than mirrored.
-    stop("'times' is supported for dist = \"multiphase\" only; this model ",
-         "is \"", dist, "\". Call hzr_evaluate() without `times` for its ",
-         "log-likelihood at the supplied parameters. For a curve, fit the ",
-         "model and use predict(), or evaluate the distribution directly.",
-         call. = FALSE)
-  }
+  .hzr_evaluate_times_supported(object$spec$dist)
   if (!feasible) {
     return(data.frame(time = times, hazard = NA_real_,
                       cumulative_hazard = NA_real_))
@@ -440,4 +433,19 @@ print.hzr_evaluation <- function(x, ...) {
     }
   }
   invisible(x)
+}
+
+
+# Only the multiphase model has internal shape functions that take
+# parameters directly. Writing the other families' hazards out here would
+# duplicate what predict() computes inline, and two copies of the same
+# formula drift (#303 is that defect). So `times` is refused rather than
+# mirrored.
+.hzr_evaluate_times_supported <- function(dist) {
+  if (identical(dist, "multiphase")) return(invisible(TRUE))
+  stop("'times' is supported for dist = \"multiphase\" only; this model ",
+       "is \"", dist, "\". Call hzr_evaluate() without `times` for its ",
+       "log-likelihood at the supplied parameters. For a curve, fit the ",
+       "model and use predict(), or evaluate the distribution directly.",
+       call. = FALSE)
 }

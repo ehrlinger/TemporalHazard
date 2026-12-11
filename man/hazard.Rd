@@ -416,6 +416,18 @@ reports: no fit is restarted or changed on it, and \code{print()}
 and \code{summary()} add a \code{Ridge:} line for each record. The
 z-tests for that phase's \code{m} and \code{nu} do not apply to a
 flat record.
+\item \code{fit$fit$refit_start}, \code{fit$fit$refit_objectives} and
+\code{fit$fit$refit_refusal}: set only on a multiphase fit that
+\code{\link[=hzr_stepwise]{hzr_stepwise()}} refitted to add or drop a term. Each such refit runs
+twice, from the current fit's estimates (\code{"warm"}) and from the
+model's default start (\code{"default"}), and keeps the higher
+objective; when neither start gives a usable fit, the default start's
+outcome is kept and both objectives are \code{NA}.
+\code{refit_start} names the start kept,
+\code{refit_objectives} holds both objectives (\code{NA} for a start
+that failed), and \code{refit_refusal}, when present, is the other
+start's refusal at a shape-parameter limit. A fit from \code{\link[=hazard]{hazard()}}
+itself carries none of them.
 }
 }
 \description{

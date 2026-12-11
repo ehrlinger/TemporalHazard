@@ -16,19 +16,20 @@ NULL
 #
 # THETA LAYOUT
 # ------------
-#   theta[1] = mu   (must be > 0; enforced by L-BFGS-B lower bound)
-#   theta[2] = nu   (must be > 0; enforced by L-BFGS-B lower bound)
+#   theta[1] = mu   (must be > 0)
+#   theta[2] = nu   (must be > 0)
 #   theta[3:p] = beta (covariate coefficients; unrestricted)
 #
-# Note: unlike the other distributions, Weibull optimises on the natural scale
-# and uses L-BFGS-B with lower = 1e-6 instead of log-reparameterisation.
-# This preserves direct interpretability of the mu/nu estimates.
+# The optimizer works on an unconstrained internal scale, alpha = nu * log(mu)
+# and psi = log(nu), so mu and nu stay positive with no bounds; the fit calls
+# .hzr_optim_generic() with use_bounds = FALSE and reports theta on the natural
+# scale above (#400).
 #
 # FUNCTIONS
 # ---------
 #   .hzr_logl_weibull()     -- log-likelihood (optionally returning gradient)
 #   .hzr_gradient_weibull() -- analytical score vector
-#   .hzr_optim_weibull()    -- L-BFGS-B wrapper with post-fit Hessian SE
+#   .hzr_optim_weibull()    -- unconstrained fit with post-fit Hessian SE
 
 # Weibull Parametric Hazard Likelihood
 #

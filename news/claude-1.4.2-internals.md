@@ -1,0 +1,3 @@
+* `hzr_score_candidates()` no longer counts an `information_nonpositive` row as a likely large effect. It warns about it separately (class `hzr_score_information_nonpositive`): the usual cause is interval- or left-censored rows, and it says nothing about the candidate's strength.
+* `hzr_evaluate()` refuses `times` on a model other than `"multiphase"` before computing the likelihood, so a not-finite warning no longer comes first (#535). The not-finite warning now also names a data-side cause, such as a hazard that underflows to 0 at an event time (#535).
+* `?hazard` documents `fit$fit$refit_start`, `refit_objectives` and `refit_refusal`, which a multiphase stepwise refit records (#558).
