@@ -551,6 +551,10 @@ test_that("sweep: macro calls stay one phase item, rows are not doubled (#560, #
   }
   # A `()` item alone keeps its own row.
   expect_identical(NROW(job_of("EARLY AGE, ();")$untranslated), 1L)
+  # A skipped item's `(` still refuses every later item of the statement.
+  j <- job_of("EARLY AGE,,(,SEX;")
+  expect_true("SEX" %in% j$untranslated$construct)
+  expect_false("SEX" %in% all.vars(eval(j$calls$fit[[3L]]$phases[[2L]]$formula)))
 })
 
 test_that("sweep: a stray `=` keeps a following flag (#474)", {
@@ -567,6 +571,8 @@ test_that("sweep: a stray `=` keeps a following flag (#474)", {
                    without$calls$fit[[3L]]$control)
   expect_false(is.null(without$calls$fit[[3L]]$control))
   expect_identical(with_eq$untranslated$construct, "PROC HAZARD")
+  # A keyword that takes a value is no flag: one row, as before.
+  expect_identical(NROW(job_of("DATA=D = MAXITER")$untranslated), 1L)
   # An orphan value is still dropped.
   j <- job_of("DATA = MAXITER = 50")
   expect_null(j$calls$fit[[3L]]$control$maxit)

@@ -4656,10 +4656,15 @@
 #' @return The indices to drop.
 #' @noRd
 .hzr_sas_stray_drop <- function(toks, stray, proc = NULL, ctx = NULL) {
+  # Keywords that take a value, or open the statement, are not flags: a
+  # value-taking one after the stray `=` stays one leftover, as before.
+  takes_value <- c("CONDITION", "DATA", "MAXITER", "OUTHAZ", "CLIMITS",
+                   "INHAZ", "OUT", "PROC", "HAZARD", "HAZPRED")
   nxt <- stray[stray < length(toks)] + 1L
   flag <- if (is.null(proc)) logical(length(nxt)) else
     vapply(toks[nxt], function(t) {
-      !grepl("=", t, fixed = TRUE) && !is.na(.hzr_sas_token(t, proc, ctx))
+      tok <- .hzr_sas_token(t, proc, ctx)
+      !grepl("=", t, fixed = TRUE) && !is.na(tok) && !tok %in% takes_value
     }, logical(1L), USE.NAMES = FALSE)
   nxt <- nxt[!grepl("^[A-Za-z_][A-Za-z0-9_]*=", toks[nxt]) & toks[nxt] != "=" &
                !flag]

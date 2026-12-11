@@ -79,8 +79,10 @@
 # `x` split at its commas, except a comma inside a macro call's argument list,
 # so `%F(A,B)` and `%TRIM(%SCAN(X,1))` stay one item (#560, #552). The call's
 # extent is found by parenthesis depth, as above; a comma inside any other
-# parentheses splits as before.
+# parentheses splits as before, and so does one inside a quoting function,
+# whose argument SAS passes through as text (`%STR(A,B)` is two items).
 .hzr_sas_split_items <- function(x) {
+  quoting <- c("STR", "NRSTR", "QUOTE", "NRQUOTE", "BQUOTE", "NRBQUOTE")
   chars <- strsplit(x, "", fixed = TRUE)[[1L]]
   if (!length(chars)) return(character(0))
   inside <- logical(length(chars))
@@ -95,6 +97,11 @@
     close <- match(0L, depth)
     if (is.na(close)) break
     close <- open + close - 1L
+    name <- toupper(trimws(substring(x, from + m, open - 1L)))
+    if (name %in% quoting) {
+      from <- open + 1L
+      next
+    }
     inside[open:close] <- TRUE
     from <- close + 1L
     if (from > length(chars)) break
@@ -521,7 +528,11 @@
       if (!nzchar(p)) next
       # A parentheses-only item in a statement already refused for an empty
       # item is the same refusal; a second row named it twice (#480).
-      if (empty_row && grepl("^[()[:space:]]+$", p)) next
+      # Its `(` still puts the lexer in the PROC-line state, as below.
+      if (empty_row && grepl("^[()[:space:]]+$", p)) {
+        if (grepl("(", p, fixed = TRUE)) after_paren <- TRUE
+        next
+      }
       opts <- character(0)
       slash <- .idx(p, "/")
       # hazard_l.l has no "/" rule in option state, and a "/" with no name
