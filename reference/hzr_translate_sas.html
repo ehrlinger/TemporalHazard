@@ -247,6 +247,11 @@ practice: <code>GAMMA = 1 FIXGAMMA</code> is the usual companion to <code>ALPHA 
 <code>GAMMA</code> and <code>ETA</code> <em>both</em> estimated, where <code>PROC HAZARD</code> fixes <code>ETA</code> and
 fits one parameter fewer than <code><a href="hazard.html">hazard()</a></code> would) is recorded in
 <code>$untranslated</code> rather than left to be discovered in the comparison.</p>
+<p>A <code>MAXITER=</code> of 1 or more is emitted as <code>control = list(maxit = )</code>, but
+the two limits count different steps: <code>PROC HAZARD</code> counts its own
+Newton iterations, and <code>maxit</code> counts those of <code><a href="hazard.html">hazard()</a></code>'s BFGS
+optimizer. The same limit can let one converge and stop the other short,
+in which case the fit reports <code>converged = FALSE</code>.</p>
 <p><code>$coverage</code> counts tokens the parser recognised; it is not evidence that
 the emitted calls execute, and a job can report full coverage with an
 empty <code>$untranslated</code> while its document still errors on render. See the
