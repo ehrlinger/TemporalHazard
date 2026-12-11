@@ -187,7 +187,10 @@
         "free alpha started at ", format(alpha, digits = 6), ". With ",
         "gamma * eta = 2 the form needs alpha < 1, and at alpha = 1 gamma is ",
         "not identified, so the start was moved to 2/3, as PROC HAZARD ",
-        "does. The fitted alpha is estimated from there."
+        "does. The fitted alpha is estimated from there, but the ",
+        "likelihood is multimodal along this ridge and the fit can converge ",
+        "below PROC HAZARD's optimum (#499): compare its objective value ",
+        "with hzr_evaluate() at PROC HAZARD's estimates."
       )
     )
   }

@@ -332,12 +332,18 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
         untr <- rbind(untr, rs$untranslated)
         repeat_scan[[r$in_name]] <- b$end
       }
+      # Each guard looks for a data object (mode "list", so not stats::D or
+      # T) in the chunk's own environment or the global one, and not along
+      # the search path, where `datasets` would answer DATA=CO2 or BOD
+      # (#499).
       # The macro's input is built by the job's own DATA steps, which this
       # translator does not translate: the same loud guard a PROC HAZARD
       # DATA= gets, once per name.
       if (!is.null(r$in_name) && !(r$in_name %in% guarded_data)) {
         calls[[.hzr_next_call_name(calls, "data")]] <- bquote(
-          if (!exists(.(r$in_name), mode = "list")) {
+          if (!exists(.(r$in_name), mode = "list", inherits = FALSE) &&
+              !exists(.(r$in_name), envir = globalenv(), mode = "list",
+                      inherits = FALSE)) {
             stop("This job built ", .(r$in_name), " in SAS DATA steps, which ",
                  "hzr_translate_sas() does not translate. Assign ", .(r$in_name),
                  " as it stood at the job's %repeat call, with its columns named ",
@@ -371,7 +377,7 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
       # with phase variables the rows of it PROC HAZARD keeps
       # (`D[D$.hzr_keep, , drop = FALSE]`, #543, #395).
       dvars <- all.vars(r$call[["data"]])
-      dname <- if (length(dvars)) dvars[[1L]] else NULL
+      dname <- r$data_name %||% if (length(dvars)) dvars[[1L]] else NULL
       if (!is.null(dname) && !is.null(repeat_scan[[dname]])) {
         rs <- .hzr_rewrite_stops(substring(scan_txt, repeat_scan[[dname]] + 1L, b$start - 1L), dname)
         for (cl in rs$calls) calls[[.hzr_next_call_name(calls, "rewrite")]] <- cl
@@ -389,7 +395,9 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
         if (!(dname %in% guarded_data)) {
           guard_slot <- .hzr_next_call_name(calls, "data")
           calls[[guard_slot]] <- bquote(
-            if (!exists(.(dname), mode = "list")) {
+            if (!exists(.(dname), mode = "list", inherits = FALSE) &&
+              !exists(.(dname), envir = globalenv(), mode = "list",
+                      inherits = FALSE)) {
               stop("This job read ", .(dname), " from a SAS DATA step, which ",
                    "hzr_translate_sas() does not translate. Assign ", .(dname),
                    " before rendering.")

@@ -75,7 +75,7 @@ test_that("a hazard() call with data= gets a loud missing-data guard chunk, firs
   job <- hzr_translate_sas(f, out_dir = out)
 
   expect_identical(names(job$calls)[[1L]], "data")
-  expect_true(any(grepl("exists(\"AVCS\", mode = \"list\")",
+  expect_true(any(grepl("exists(\"AVCS\", mode = \"list\", inherits = FALSE)",
                          deparse(job$calls$data, width.cutoff = 500L),
                          fixed = TRUE)))
 
@@ -103,6 +103,39 @@ test_that("the missing-data guard is not satisfied by a base function's name (#4
   e <- new.env(parent = globalenv())
   e$D <- data.frame(DEAD = 1, T = 1)
   expect_no_error(eval(guard, e))
+  # Nor by a `datasets` frame of the name: DATA=CO2 is the job's own data.
+  writeLines(
+    "%HAZARD( PROC HAZARD DATA=CO2; EVENT DEAD; TIME T; PARMS MUE=1 THALF=1; );",
+    f
+  )
+  job <- hzr_translate_sas(f, out_dir = withr::local_tempdir())
+  expect_true(exists("CO2", mode = "list"))
+  expect_error(eval(job$calls$data, new.env(parent = globalenv())),
+               "This job read CO2 from a SAS DATA step", fixed = TRUE)
+  e <- new.env(parent = globalenv())
+  e$CO2 <- data.frame(DEAD = 1, T = 1)
+  expect_no_error(eval(job$calls$data, e))
+  # A frame in the global environment satisfies it from a child environment,
+  # as a document rendered into a fresh env under globalenv() would see it.
+  withr::defer(rm("CO2", envir = globalenv()))
+  assign("CO2", data.frame(DEAD = 1, T = 1), envir = globalenv())
+  expect_no_error(eval(job$calls$data, new.env(parent = globalenv())))
+})
+
+test_that("a bare `PROC HAZARD;` is found as a block (#474)", {
+  # With a space before the `;` it was already found, and without one the
+  # job stopped with "no HAZARD or HAZPRED block found". Found, it meets the
+  # same no-DATA= refusal as the spaced form, which is the %HAZARD macro's.
+  f <- withr::local_tempfile(fileext = ".sas")
+  for (proc in c("PROC HAZARD;", "PROC HAZARD ;")) {
+    writeLines(paste("%HAZARD(", proc,
+                     "EVENT DEAD; TIME T; PARMS MUE=1 THALF=1; );"), f)
+    job <- suppressWarnings(hzr_translate_sas(f))
+    expect_identical(names(job$calls), "fit")
+    expect_identical(job$calls$fit[[3L]][[1L]], as.name("stop"))
+    expect_match(job$calls$fit[[3L]][[2L]], "names no DATA= dataset",
+                 fixed = TRUE)
+  }
 })
 
 test_that("hzr_translate_sas parses the packaged example without writing when out_dir is NULL", {

@@ -145,9 +145,10 @@
 #' interval's lower bound (`CTIME`), but for status 0/1 it is the
 #' counting-process *entry time* (default `0`), not a censoring bound. `TIME`
 #' is always the interval's upper bound, and that is exactly what
-#' `hazard()`'s `time_upper` already defaults to when left `NULL`, so
-#' `time_upper` is never emitted by this translator; passing it would be
-#' redundant, and omitting it cannot drift out of sync with `TIME`.
+#' `hazard()`'s `time_upper` already defaults to when left `NULL`. That
+#' spec carries no `time_upper`; the fit call names `TIME` for it on an
+#' `ICENSOR` job only so that `hazard()` does not warn, on every render,
+#' that it is using its default (#499).
 #' `time_lower` is therefore built as one of, depending on which statements
 #' are present:
 #' * `ICENSOR` only: `ifelse(status == 2, CTIME, 0)` (`0` is `hazard()`'s
@@ -1450,9 +1451,9 @@
   # the job named more than one. ICENSOR jobs additionally need the name so
   # time_lower can gate on it. See .hzr_censor_spec() roxygen. The refused
   # path returned above, so status_name is non-NULL from here on.
-  # time_upper is never emitted: the ICENSOR interval's upper bound is TIME,
-  # and hazard()'s time_upper already defaults to TIME when left NULL (see
-  # .hzr_censor_spec() roxygen).
+  # time_upper is TIME, the ICENSOR interval's upper bound, and hazard()'s
+  # default; it is named on the fit call below only to keep hazard() from
+  # warning that it used the default (#499).
   args <- list()
   if (!is.null(data_name)) args$data <- as.name(data_name)
   args$time <- as.name(statements$TIME)
@@ -1602,6 +1603,11 @@
   }
   args$status <- cens$status_name
   if (!is.null(cens$time_lower)) args$time_lower <- cens$time_lower
+  # The interval's upper bound is TIME, which is hazard()'s default for
+  # time_upper too, but left to the default hazard() warns that it is using
+  # it, on every render of every ICENSOR job (#499). Naming the same column
+  # says it once, in the code, and cannot drift from `time`.
+  if (!is.null(statements$ICENSOR)) args$time_upper <- args$time
   # An ICENSOR job is fitted on the interval term PROC HAZARD accumulates,
   # C3 * log([CF(T) - CF(CT)] / (T - CT)) (setlik.c; see the roxygen above),
   # not on hazard()'s default interval probability. Measured on the binary
@@ -1789,13 +1795,25 @@
   code_body <- as.call(c(head, args))
   if (isTRUE(ctl$maxit < 1)) {
     maxit_label <- paste0("MAXITER=", format(ctl$maxit))
+    # An ICENSOR job's value is PROC HAZARD's objective, not a
+    # log-likelihood (#543), as the callout above the chunk says (#556).
+    evaluated <- if (is.null(statements$ICENSOR)) "log-likelihood" else
+      "objective"
+    # The warnings above were worded for a fit. Under MAXITER=0 the chunk is
+    # an evaluation, so say so (#542 item 5).
+    refusal_warnings <- sub(
+      "the fit below stands in for a model PROC HAZARD does not fit",
+      "the evaluation below is of a model PROC HAZARD does not evaluate",
+      refusal_warnings, fixed = TRUE)
+    refusal_warnings <- gsub("([Tt]he) fit below", "\\1 evaluation below",
+                             refusal_warnings)
     note(maxit_label, paste0(
-      "PROC HAZARD evaluates the log-likelihood at the starting values ",
+      "PROC HAZARD evaluates the ", evaluated, " at the starting values ",
       "without optimising (hazpprc.c:20-27, hazrd2.c:71-74); emitted as ",
       "hzr_evaluate(), which is not a fit"))
     refusal_warnings <- c(refusal_warnings, paste0(
       maxit_label, ": PROC HAZARD does not fit this job. It evaluates the ",
-      "log-likelihood at the starting values (hazpprc.c:20-27, ",
+      evaluated, " at the starting values (hazpprc.c:20-27, ",
       "hazrd2.c:71-74, :133-145)",
       if (!isFALSE(ctl$conserve)) {
         paste0(", after Conservation of Events has scaled every MU by one ",
@@ -1925,6 +1943,9 @@
   # three; it was replaced by this.
 
   list(call = code_body, status_call = status_call,
+       # The DATA= name, for the missing-data guard: a MAXITER=0 job's call
+       # is local(), which carries no `data` argument to read it from (#556).
+       data_name = data_name,
        stepwise_call = stepwise_call, screen_check_call = screen_check_call,
        outhaz = outhaz, untranslated = untr, tokens_seen = seen,
        tokens_mapped = mapped,
