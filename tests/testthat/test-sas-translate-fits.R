@@ -381,8 +381,20 @@ hazpred_493 <- local({
       predict(fit, newdata = env$P, type = type, se.fit = TRUE, level = level,
               conf.type = if (type == "survival") "logit" else "log-log")
     }
-    list(surv = eval(parsed$call, env), haz = eval(parsed$call_haz, env),
-         ref = ref, untranslated = parsed$untranslated)
+    # A block PROC HAZPRED rejects emits a warning and no prediction (#514),
+    # so the warnings are collected rather than left to the test's reporter.
+    warns <- character(0)
+    run <- function(call) {
+      if (is.null(call)) return(NULL)
+      withCallingHandlers(eval(call, env), warning = function(w) {
+        warns <<- c(warns, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      })
+    }
+    surv <- run(parsed$call)
+    haz <- run(parsed$call_haz)
+    list(surv = surv, haz = haz, ref = ref, warnings = warns,
+         untranslated = parsed$untranslated)
   }
 })
 one_se_493 <- 2 * stats::pnorm(1) - 1
@@ -427,6 +439,18 @@ test_that("CLIMITS=1, the upper boundary, is SAS's one-SE band (#493)", {
   expect_equal(got$surv, got$ref("survival", one_se_493))
 })
 
+# PROC HAZPRED rejects the block, so the document warns and predicts nothing
+# rather than drawing a band SAS never draws (#514).
+expect_no_prediction_493 <- function(got, opt) {
+  expect_null(got$haz)
+  expect_false(is.data.frame(got$surv))
+  expect_length(got$warnings, 1L)
+  expect_match(got$warnings, "This document makes no prediction for this block.",
+               fixed = TRUE, info = opt)
+  expect_match(got$warnings, paste0("not `", sub("^CLIMITS=", "", opt), "`"),
+               fixed = TRUE, info = opt)
+}
+
 test_that("CLIMITS=1. and CLIMITS=9E-1 are rejected, as SAS rejects them (#493)", {
   skip_on_cran()
   # The SAS lexer's NUMBER needs digits after a point and a point before an
@@ -436,7 +460,7 @@ test_that("CLIMITS=1. and CLIMITS=9E-1 are rejected, as SAS rejects them (#493)"
     expect_equal(got$untranslated$construct, "CLIMITS", info = opt)
     expect_match(got$untranslated$reason, "syntax error", fixed = TRUE,
                  info = opt)
-    expect_equal(got$surv, got$ref("survival", one_se_493), info = opt)
+    expect_no_prediction_493(got, opt)
   }
 })
 
@@ -459,7 +483,7 @@ test_that("a CLIMITS= value SAS cannot lex is recorded, not read (#493)", {
   got <- hazpred_493("CLIMITS=-0.9")
   expect_equal(got$untranslated$construct, "CLIMITS")
   expect_match(got$untranslated$reason, "syntax error", fixed = TRUE)
-  expect_equal(got$surv, got$ref("survival", one_se_493))
+  expect_no_prediction_493(got, "CLIMITS=-0.9")
 })
 
 test_that("an orphan MUE and MUL translate to the fit of their written defaults (#345)", {
@@ -592,7 +616,24 @@ test_that("a phase variable outside the model still deletes its missing rows (#3
                     names(stats::coef(res$env$fit))))
 })
 
-test_that("a job with no DATA= and phase covariates emits a stop(), not a fit (#311)", {
+# A job PROC HAZARD itself does not run binds its fit to NULL under a warning
+# that carries the reason (#435); before, the fit chunk was a stop(), which
+# halted the render at the first such job. Returns that warning's text, and
+# asserts the binding and that no hazard() call was emitted.
+.null_fit_msg <- function(job, slot = "fit", info = NULL) {
+  expect_identical(job$calls[[slot]], call("<-", as.name(slot), NULL),
+                   info = info)
+  expect_false("hazard" %in% unlist(lapply(job$calls, all.names)), info = info)
+  ch <- grep("^refusal", names(job$calls), value = TRUE)
+  expect_length(ch, 1L)
+  if (!length(ch)) return("no refusal chunk")
+  tryCatch({
+    eval(job$calls[[ch]], new.env())
+    "no warning"
+  }, warning = conditionMessage)
+}
+
+test_that("a job with no DATA= and phase covariates emits no fit (#311, #435)", {
   # With no DATA= the fit chunk has no `data`, and hazard() refuses a phase
   # formula with nothing to evaluate it in (#299): the chunk stopped with
   # advice to pass `data =`, an argument the SAS job never had.
@@ -611,14 +652,13 @@ test_that("a job with no DATA= and phase covariates emits a stop(), not a fit (#
   for (cov in c("EARLY MAL=0;", "CONSTANT MAL=0;")) {
     job <- translate(paste("%HAZARD( PROC HAZARD CONDITION=14;",
                            "EVENT DEAD; TIME TT;", parms, cov, ");"))
-    expect_identical(job$calls$fit[[3L]][[1L]], as.name("stop"), info = cov)
+    expect_match(.null_fit_msg(job, info = cov), "no DATA=", info = cov)
     expect_true(any(job$untranslated$construct == "DATA="), info = cov)
     # Executed where the variables exist as vectors, the way a reader who
-    # binds them would render it: the chunk must fail with the translator's
-    # reason, not hazard()'s advice to pass `data =`.
-    res <- render_sim(job, as.list(D))
-    expect_false(res$ok, info = cov)
-    expect_match(res$results[["fit"]], "no DATA=", info = cov)
+    # binds them would render it: no fit is drawn from them.
+    res <- suppressWarnings(render_sim(job, as.list(D)))
+    expect_true(res$ok, info = cov)
+    expect_null(res$env$fit)
   }
 
   # No covariates: still refused, because %HAZARD refuses any job with no
@@ -626,9 +666,8 @@ test_that("a job with no DATA= and phase covariates emits a stop(), not a fit (#
   # The reason no longer claims a phase has covariates.
   job <- translate(paste("%HAZARD( PROC HAZARD CONDITION=14;",
                          "EVENT DEAD; TIME TT;", parms, ");"))
-  expect_identical(job$calls$fit[[3L]][[1L]], as.name("stop"))
+  expect_match(.null_fit_msg(job), "names no DATA= dataset. SAS", fixed = TRUE)
   expect_true(any(job$untranslated$construct == "DATA="))
-  expect_error(eval(job$calls$fit), "names no DATA= dataset. SAS", fixed = TRUE)
 
   # Paired control. DATA= with the same covariate: a fit, and the phase carries MAL.
   skip_on_cran()
@@ -656,16 +695,14 @@ test_that("a job with no DATA= and no phase variable is refused, as %HAZARD refu
                   DEAD = rep(c(1, 0), length.out = n))
 
   job <- translate(paste("%HAZARD( PROC HAZARD", body))
-  expect_identical(job$calls$fit[[3L]][[1L]], as.name("stop"))
-  called <- unlist(lapply(job$calls, all.names))
-  expect_false("hazard" %in% called)
+  expect_match(.null_fit_msg(job), "HAZARD not attempted", fixed = TRUE)
   row <- job$untranslated[job$untranslated$construct == "DATA=", ]
   expect_equal(nrow(row), 1L)
   expect_match(row$reason, "hazard.sas:11-15", fixed = TRUE)
-  # Rendered where the variables exist, the chunk refuses rather than fits.
-  res <- render_sim(job, as.list(D))
-  expect_false(res$ok)
-  expect_match(res$results[["fit"]], "HAZARD not attempted", fixed = TRUE)
+  # Rendered where the variables exist, the document fits nothing from them.
+  res <- suppressWarnings(render_sim(job, as.list(D)))
+  expect_true(res$ok)
+  expect_null(res$env$fit)
 
   # Known positive: the same job with DATA= fits from that dataset.
   job <- translate(paste("%HAZARD( PROC HAZARD DATA=D", body))
@@ -682,8 +719,13 @@ test_that("the no-DATA= refusal claims a SAS refusal only where SAS makes one (#
     writeLines(paste("%HAZARD(", proc, "EVENT DEAD; TIME INT_DEAD;",
                      "PARMS MUE=0.2 THALF=0.15 NU=1 MUC=0.0005; );"), f)
     job <- suppressWarnings(hzr_translate_sas(f))
-    expect_identical(job$calls$fit[[3L]][[1L]], as.name("stop"), info = proc)
-    tryCatch(eval(job$calls$fit), error = conditionMessage)
+    # Only a certain SAS refusal binds a NULL fit (#435); an uncertain one
+    # (a macro that may carry DATA=, a substring DATA) still stops, since
+    # SAS may run it and there is nothing here to fit it from.
+    if (identical(job$calls$fit[[3L]][[1L]], as.name("stop"))) {
+      return(tryCatch(eval(job$calls$fit), error = conditionMessage))
+    }
+    .null_fit_msg(job, info = proc)
   }
   # SAS expands &OPTS before %HAZARD reads the statement, so it may carry DATA=.
   m <- msg_for("PROC HAZARD &OPTS CONDITION=14;")
@@ -701,7 +743,7 @@ test_that("the no-DATA= refusal claims a SAS refusal only where SAS makes one (#
   expect_match(msg_for("PROC HAZARD CONDITION=14;"), "HAZARD not attempted", fixed = TRUE)
 })
 
-test_that("a job PROC HAZARD rejects at parse emits a stop(), not a fit (#340)", {
+test_that("a job PROC HAZARD rejects at parse emits no fit (#340, #435)", {
   job_for <- function(stmt) {
     f <- withr::local_tempfile(fileext = ".sas", .local_envir = parent.frame())
     writeLines(paste("%HAZARD( PROC HAZARD DATA=D CONDITION=14; EVENT DEAD; TIME TT;",
@@ -714,10 +756,10 @@ test_that("a job PROC HAZARD rejects at parse emits a stop(), not a fit (#340)",
              "SELECTION; EARLY AGE/EI, Y;" = "hazard_l.l:176")
   for (stmt in names(cases)) {
     job <- job_for(stmt)
-    expect_identical(job$calls$fit[[3L]][[1L]], as.name("stop"), info = stmt)
-    expect_error(eval(job$calls$fit), cases[[stmt]], fixed = TRUE, info = stmt)
-    expect_error(eval(job$calls$fit), "PROC HAZARD does not run this job",
-                 fixed = TRUE, info = stmt)
+    m <- .null_fit_msg(job, info = stmt)
+    expect_match(m, cases[[stmt]], fixed = TRUE, info = stmt)
+    expect_match(m, "PROC HAZARD does not run this job", fixed = TRUE,
+                 info = stmt)
     expect_false("fit_base" %in% names(job$calls), info = stmt)
   }
   # SAS stops at parse before any semantic check, so the parse refusal must
@@ -726,7 +768,7 @@ test_that("a job PROC HAZARD rejects at parse emits a stop(), not a fit (#340)",
   f <- withr::local_tempfile(fileext = ".sas")
   writeLines("%HAZARD( PROC HAZARD DATA=D; TIME TT; PARMS MUE=0.2 THALF=0.15 NU=1; EARLY AGE/EI; );", f)
   job <- suppressWarnings(hzr_translate_sas(f))
-  expect_error(eval(job$calls$fit), "hazard_l.l:176", fixed = TRUE)
+  expect_match(.null_fit_msg(job), "hazard_l.l:176", fixed = TRUE)
   # Control: the same options written the way SAS accepts them still fit.
   job <- job_for("EARLY AGE/E I, Y;")
   expect_identical(job$calls$fit[[3L]][[1L]], as.name("hazard"))
@@ -815,18 +857,14 @@ test_that("every reachable SETG3 refusal reaches the reader (#359)", {
   n <- 80
   D <- data.frame(TT = stats::rexp(n, 0.2), DEAD = rep(c(1, 0), length.out = n))
 
-  # Since 2026-09-22 EVERY such job emits the fit and warns: a rendered
-  # document completes and carries the reason instead of halting on it.
+  # Since 2026-09-22 every such job warns, so a rendered document completes
+  # and carries the reason instead of halting on it. Most still emit the fit.
   #
-  # Three of these (SETG3910/3920/3930) still halt further down, at
-  # hzr_phase(), because SAS refuses them for a shape value that is out of
-  # range and hzr_phase() will not build a phase from that same value. The
-  # warning is emitted in its own chunk ABOVE the fit so that the SETG3 code
-  # and the operand are stated before that happens. Measured caveat, recorded
-  # here because it is easy to assume otherwise: when the fit chunk errors,
-  # Quarto writes no document, and knitr captures warnings INTO the document,
-  # so that warning does not reach the render console either -- it is in the
-  # emitted .qmd source above the failing chunk, and in $untranslated.
+  # These five refuse a shape value that is out of range, and hzr_phase()
+  # will not build a phase from that same value, so a fit chunk would halt
+  # the render there. Since #435 they bind the fit to NULL instead, under the
+  # same warning, which now also says no fit is emitted.
+  no_fit <- c("SETG3910", "SETG3920", "SETG3930", "SETG3960", "SETG3970")
   for (label in names(refusals)) {
     code <- sub("_gae2$", "", label)
     job <- translate(refusals[[label]])
@@ -839,10 +877,21 @@ test_that("every reachable SETG3 refusal reaches the reader (#359)", {
                           invokeRestart("muffleWarning")
                         })
     # The code reaches the reader, the construct is listed, and the fit is
-    # emitted rather than replaced. All three, for every class.
+    # emitted, or NULL exactly where no phase can be built. All three, for
+    # every class.
     expect_match(paste(msgs, collapse = " "), code, fixed = TRUE, info = label)
     expect_gt(NROW(job$untranslated), 0L)
-    expect_identical(job$calls$fit[[3L]][[1L]], as.name("hazard"), info = label)
+    if (label %in% no_fit) {
+      expect_identical(job$calls$fit, quote(fit <- NULL), info = label)
+      expect_match(paste(msgs, collapse = " "), "emits no fit for this job",
+                   fixed = TRUE, info = label)
+      res <- suppressWarnings(render_sim(job, list(D = D)))
+      expect_true(res$ok, info = label)
+      expect_null(res$env$fit)
+    } else {
+      expect_identical(job$calls$fit[[3L]][[1L]], as.name("hazard"),
+                       info = label)
+    }
   }
 
   # The paired control: a job PROC HAZARD runs still renders a fit. Without
@@ -901,8 +950,12 @@ test_that("every reachable SETG3 refusal reaches the reader (#359)", {
   nm <- grep("^refusal", names(job$calls), value = TRUE)
   if (!length(nm)) NULL else job$calls[[nm[[1L]]]]
 }
+# The no-fit route. Before #435 such a job emitted `fit <- stop(...)`, which
+# halted the render; it now warns in the refusal chunk and binds the fit to
+# NULL, so the name is kept for the many callers that ask "is there no fit".
 .u1_stops <- function(job) {
-  identical(job$calls$fit[[3L]][[1L]], as.name("stop"))
+  !is.null(.u1_refusal_chunk(job)) &&
+    identical(job$calls$fit, quote(fit <- NULL))
 }
 # The warn route: the fit IS emitted, a refusal chunk warns, and the
 # construct is listed. All three, because any one alone is a half-contract.
@@ -919,13 +972,7 @@ test_that("every reachable SETG3 refusal reaches the reader (#359)", {
 .u1_msg <- function(job) {
   ch <- .u1_refusal_chunk(job)
   if (is.null(ch)) {
-    if (!.u1_stops(job)) {
-      return("no refusal")
-    }
-    return(tryCatch({
-      eval(job$calls$fit, new.env())
-      "no error"
-    }, error = conditionMessage))
+    return("no refusal")
   }
   # Evaluate the emitted chunk rather than reading its text: what a reader of
   # the rendered document receives is the warning, not the source.
@@ -1350,9 +1397,11 @@ test_that("the refusal message's claim about hzr_phase() matches what happens (#
     claims_accepts <- grepl("accepts this shape", msg, fixed = TRUE)
     env <- new.env(parent = environment())
     env$D <- D
+    # Since #435 a class hzr_phase() will not build renders too, with the
+    # fit bound to NULL, so "completes" is whether a fit came out of it.
     completes <- tryCatch({
       for (k in names(job$calls)) suppressWarnings(eval(job$calls[[k]], env))
-      TRUE
+      inherits(env$fit, "hazard")
     }, error = function(e) FALSE)
     expect_identical(claims_accepts, completes, info = nm)
     agreed <- agreed + 1L
@@ -2151,17 +2200,19 @@ test_that("names PROC HAZARD accepts do not warn (#440 known negatives)", {
   expect_identical(job$calls$fit[[3L]][[1L]], as.name("hzr_stepwise"))
 })
 
-test_that("an item with no variable stops, as it did on main (#440)", {
+test_that("an item with no variable emits no fit (#440, #435)", {
   # `EARLY AGE, =0.2;` errored inside R on main ("attempt to use
-  # zero-length variable name"). It is a parse error to PROC HAZARD too,
-  # and it stays a stop -- now the #340 one, which names the source.
+  # zero-length variable name"). It is a parse error to PROC HAZARD too: it
+  # was the #340 stop, which names the source, and since #435 that reason is
+  # a warning over a NULL fit.
   p <- .hzr_parse_phase_covars("AGE, =0.2")
   expect_identical(p$names, "AGE")
   expect_length(p$not_a_name, 0L)
   expect_length(p$rejected, 1L)
   expect_match(p$rejected, "hazard_y.y:210-213", fixed = TRUE)
   job <- .p440_job("AGE, =0.2")
-  expect_identical(job$calls$fit[[3L]][[1L]], as.name("stop"))
+  expect_true(.u1_stops(job))
+  expect_match(.u1_msg(job), "hazard_y.y:210-213", fixed = TRUE)
 })
 
 test_that("a macro reference in a phase statement is not judged (#440)", {
@@ -2349,8 +2400,8 @@ test_that("a one-name statement with other than one operand is refused (#431)", 
       "does not run this job: .*PROC HAZARD's ", names(warn)[[k]],
       " takes exactly one variable name .*syntax error"), info = warn[[k]])
   }
-  # With no operand, TIME and EVENT leave no variable to fit: the fit chunk
-  # is the stop() route, still with exactly one row.
+  # With no operand, TIME and EVENT leave no variable to fit: the fit is
+  # NULL under the warning (#435), still with exactly one row.
   stop_jobs <- c(
     EVENT = paste("PROC HAZARD DATA=D; EVENT; TIME TT;", .p431_parms),
     TIME = paste("PROC HAZARD DATA=D; EVENT DEAD; TIME;", .p431_parms)
@@ -2467,10 +2518,12 @@ test_that("every oracle job's emitted document runs (#431)", {
     env <- new.env()
     env$D <- D
     if (.u1_stops(job)) {
-      # No variable to fit: the document stops at the fit, with the reason.
-      expect_error(for (nm in names(job$calls)) {
-        suppressWarnings(eval(job$calls[[nm]], env))
+      # No variable to fit: the document warns with the reason and binds
+      # the fit to NULL, rendering on past it (#435).
+      expect_warning(for (nm in names(job$calls)) {
+        eval(job$calls[[nm]], env)
       }, "does not run this job", info = oracle$job[[k]])
+      expect_null(env$fit)
       next
     }
     for (nm in names(job$calls)) suppressWarnings(eval(job$calls[[nm]], env))
@@ -2796,14 +2849,22 @@ test_that("the SETG1 verdict matches the HAZARD binary on a grid (#424)", {
                     "Fixed parameter violates model constraints." &
                     oracle$error_text_synth[ref] ==
                     "Fixed parameter violates model constraints."))
+  n_null <- 0L
   for (k in seq_len(nrow(oracle))) {
     o <- oracle[k, ]
     job <- .u1_job(parms = o$parms)
     expect_identical(.p424_class(job), o$class, info = o$id)
     w <- .p424_warnings(job)
     n_rows <- NROW(job$untranslated)
-    expect_identical(as.character(job$calls$fit[[3L]][[1L]]), "hazard",
-                     info = o$id)
+    # A refusal whose phase hzr_phase() will not build binds the fit to NULL
+    # (#435); every other row emits the fit.
+    if (.u1_stops(job)) {
+      expect_identical(o$class, "refused", info = o$id)
+      n_null <- n_null + 1L
+    } else {
+      expect_identical(as.character(job$calls$fit[[3L]][[1L]]), "hazard",
+                       info = o$id)
+    }
     if (o$class == "runs") {
       expect_length(w, 0L)
       expect_identical(n_rows, if (o$id %in% .p424_moved) 1L else 0L,
@@ -2831,6 +2892,8 @@ test_that("the SETG1 verdict matches the HAZARD binary on a grid (#424)", {
                    info = o$id)
     }
   }
+  # Known positive for the NULL route: some refused rows take it.
+  expect_gt(n_null, 0L)
 })
 
 test_that("a free non-positive THALF starts at 1, as SETG1 does (#421 item 3)", {
@@ -2918,13 +2981,18 @@ test_that("the SETG1 documents render past the warning (#424)", {
   # FIXNU at M = 1 with NU fixed at 0, where every start stops on
   # "Decomposition undefined for nu = 0 with m = 1" -- the case PROC HAZARD
   # cannot evaluate either (DG1RHO970 on both datasets).
-  halts <- c("SETG1910_neg", "SETG1910_zero", "SETG1940", "SETG1950",
-             "SETG1960", "SETG1920", "SETG1930", "g1flag4_mzero_fixnu")
-  for (id in c(halts, "SETG1900", "SETG1901", .p424_moved, "g1flag4_mpos",
-               "g1flag4_mneg", "g1flag4_mpos_fixnu")) {
+  #
+  # Since #435 the refusals hzr_phase() will not build bind the fit to NULL
+  # and render on; the ones it builds still halt, in the fit itself.
+  no_fit <- c("SETG1910_neg", "SETG1910_zero", "SETG1940", "SETG1920")
+  halts <- c("SETG1950", "SETG1960", "SETG1930", "g1flag4_mzero_fixnu")
+  for (id in c(no_fit, halts, "SETG1900", "SETG1901", .p424_moved,
+               "g1flag4_mpos", "g1flag4_mneg", "g1flag4_mpos_fixnu")) {
     job <- .u1_job(parms = oracle$parms[oracle$id == id])
     res <- suppressWarnings(render_sim(job, list(D = D)))
     expect_identical(res$ok, !(id %in% halts), info = id)
+    expect_identical(identical(job$calls$fit, quote(fit <- NULL)),
+                     id %in% no_fit, info = id)
     # The warning chunk itself always ran.
     rn <- grep("^refusal", names(res$results), value = TRUE)
     if (length(rn)) expect_identical(unname(res$results[[rn]]), "ok", info = id)

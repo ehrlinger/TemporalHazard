@@ -234,7 +234,16 @@ test_that("a HAZPRED with no TIME statement refuses its grid (#494b)", {
     "DATA PREDICT; DO MONTHS=1,2; OUTPUT; END;",
     "%HAZPRED( PROC HAZPRED DATA=PREDICT INHAZ=E.H OUT=P; );"
   ))
-  expect_match(refused_494(job), "no TIME statement", fixed = TRUE)
+  # PROC HAZPRED itself rejects a block with no TIME, so the document warns
+  # and makes no prediction rather than halting (#514).
+  heads <- vapply(job$calls, function(x) as.character(x[[1L]])[[1L]], "")
+  expect_false("predict" %in% heads)
+  expect_false("stop" %in% heads)
+  expect_true("warning" %in% heads)
+  expect_match(
+    job$untranslated$reason[grepl("^DATA=", job$untranslated$construct)],
+    "no TIME statement", fixed = TRUE
+  )
 })
 
 test_that("a grid another procedure rewrote is refused, not read from before it (#494c)", {
