@@ -258,9 +258,12 @@
   # keeps. hazard() itself refuses both shapes under objective = "sas".
   interval_code <- 2
   keep_expr <- NULL
+  degen <- NULL
   if (has_icensor) {
     ctime <- as.name(statements$ICENSOR[[2L]])
     tt <- as.name(statements$TIME)
+    degen <- bquote(.(c3) > 0 & !is.na(.(ctime)) & !is.na(.(tt)) &
+                      .(ctime) == .(tt))
     # NA-safe on TIME: a missing TIME leaves the row as it was (interval,
     # kept), for hazard() to reject with its own message, as before #543.
     interval_code <- bquote(ifelse(!is.na(.(ctime)) & !is.na(.(tt)) &
@@ -283,7 +286,19 @@
   # DERIVES C2 = 1 -- on precisely the rows where neither other count fires
   # -- when that name is blank (#162). So the censored branch is the literal
   # 1 for a job with no RCENSOR and the C2 variable for a job with one.
-  ev_w <- if (is.null(wt)) ev else bquote(.(ev) * .(wt))
+  # A degenerate interval on an event row joins the event count, C1 = C1 +
+  # C3 (readct.c:18-23), so that row's weight is (EVENT + C3) * WEIGHT
+  # (#556).
+  c1 <- if (has_event && has_icensor) {
+    bquote(.(ev) + ifelse(.(degen), .(c3), 0))
+  } else {
+    ev
+  }
+  ev_w <- if (is.null(wt)) c1 else if (is.name(c1)) {
+    bquote(.(c1) * .(wt))
+  } else {
+    bquote((.(c1)) * .(wt))
+  }
   c3_w <- if (is.null(wt)) c3 else bquote(.(c3) * .(wt))
   c2_w <- if (has_rcensor) c2 else 1
   weights_expr <- if (has_event && has_icensor) {
@@ -300,7 +315,10 @@
   # so it cannot collide with one. A named C2 can, and does (#162).
   counts <- list()
   if (has_event) {
-    counts$EVENT <- list(v = ev, w = ev_w, code = 1L, readc = 1L,
+    # The guard's rows are never degenerate, so their event weight is the
+    # plain EVENT * WEIGHT.
+    counts$EVENT <- list(v = ev, w = if (is.null(wt)) ev else
+                           bquote(.(ev) * .(wt)), code = 1L, readc = 1L,
                          what = "an event")
   }
   if (has_rcensor) {
@@ -324,8 +342,19 @@
     for (j in seq_len(i - 1L)) {
       a <- counts[[nms[[j]]]]
       b <- counts[[nms[[i]]]]
+      # readct.c resolves an ICENSOR row before any of this: it deletes a row
+      # with a bad CTIME, and on EVENT it folds a degenerate interval into
+      # the event count. Neither is a collision, so the guard reads only the
+      # rows it leaves as both (#556).
+      both <- bquote(.(a$v) > 0 & .(b$v) > 0)
+      if ("ICENSOR" %in% c(nms[[i]], nms[[j]])) {
+        both <- bquote(.(both) & .(keep_expr))
+        if ("EVENT" %in% c(nms[[i]], nms[[j]])) {
+          both <- bquote(.(both) & !(.(degen)))
+        }
+      }
       expr <- bquote({
-        if (any(.(a$v) > 0 & .(b$v) > 0, na.rm = TRUE)) {
+        if (any(.(both), na.rm = TRUE)) {
           stop(.(sprintf(paste(
             "This job has rows where the %s count (%s) and the %s count",
             "(%s) are both non-zero. SAS sums the two contributions",
@@ -408,9 +437,7 @@
     time_lower = time_lower,
     weights_expr = weights_expr,
     keep_expr = keep_expr,
-    degenerate_expr = if (has_icensor) {
-      bquote(.(c3) > 0 & !is.na(.(ctime)) & !is.na(.(tt)) & .(ctime) == .(tt))
-    },
+    degenerate_expr = degen,
     untranslated = .hzr_untranslated_frame(),
     refused = FALSE
   )

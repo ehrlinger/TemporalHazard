@@ -93,13 +93,14 @@ test_that("a row that is both an event and interval-censored stops, rather than 
   got <- .hzr_censor_spec(st)
   expect_error(
     eval(got$status_expr,
-         list(DEAD = c(1, 0), C3 = c(1, 1), CTIME = c(2, 2))),
+         list(DEAD = c(1, 0), C3 = c(1, 1), CTIME = c(2, 2), T = c(5, 5))),
     "both non-zero"
   )
   # Non-mixed rows are unaffected: the guard is not a blanket refusal of
   # EVENT + ICENSOR jobs.
   expect_equal(
-    eval(got$status_expr, list(DEAD = c(1, 0), C3 = c(0, 1), CTIME = c(2, 2))),
+    eval(got$status_expr,
+         list(DEAD = c(1, 0), C3 = c(0, 1), CTIME = c(2, 2), T = c(5, 5))),
     c(1, 2)
   )
 })
@@ -109,7 +110,7 @@ test_that("the both-fire guard names the two weights the split-out rows need", {
              WEIGHT = "WT")
   got <- .hzr_censor_spec(st)
   err <- tryCatch(
-    eval(got$status_expr, list(DEAD = 1, C3 = 1, WT = 2)),
+    eval(got$status_expr, list(DEAD = 1, C3 = 1, WT = 2, CTIME = 2, T = 5)),
     error = function(e) conditionMessage(e)
   )
   expect_match(err, "DEAD \\* WT", fixed = FALSE)
@@ -205,7 +206,8 @@ test_that("the weight is each row's own count, and 1 on right-censored rows", {
   # deleting it from the likelihood without a word.
   st <- list(EVENT = "DEAD", TIME = "T", ICENSOR = c("C3", "CTIME"))
   got <- .hzr_censor_spec(st)
-  env <- list(DEAD = c(2, 0, 0), C3 = c(0, 3, 0))
+  env <- list(DEAD = c(2, 0, 0), C3 = c(0, 3, 0), CTIME = c(1, 1, 1),
+              T = c(5, 5, 5))
   expect_equal(eval(got$weights_expr, env), c(2, 3, 1))
   expect_false(any(eval(got$weights_expr, env) == 0))
 })
@@ -314,7 +316,8 @@ test_that("a plain 0/1 EVENT job's emitted weights are unit weights, as before",
     "PARMS MUE=0.2 THALF=0.15 NU=1 MUC=0.0005; );"
   ))
   got2 <- .hzr_parse_hazard(.hzr_sas_blocks(txt2)[[1L]])
-  env <- list(DEAD = c(1, 0, 0), C3 = c(0, 3, 0))
+  env <- list(DEAD = c(1, 0, 0), C3 = c(0, 3, 0), CT = c(1, 1, 1),
+              T = c(5, 5, 5))
   expect_equal(eval(got2$call[["weights"]], env), c(1, 3, 1))
 })
 
@@ -417,14 +420,40 @@ test_that("a row that is both interval- and right-censored stops", {
   got <- .hzr_censor_spec(list(TIME = "T", ICENSOR = c("C3", "CTIME"),
                                RCENSOR = "NCENS"))
   expect_error(
-    eval(got$status_expr, list(C3 = 1, NCENS = 2, CTIME = 4)),
+    eval(got$status_expr, list(C3 = 1, NCENS = 2, CTIME = 4, T = 5)),
     "both non-zero"
   )
   expect_equal(
     eval(got$status_expr,
-         list(C3 = c(1, 0), NCENS = c(0, 2), CTIME = c(4, 4))),
+         list(C3 = c(1, 0), NCENS = c(0, 2), CTIME = c(4, 4), T = c(5, 5))),
     c(2, 0)
   )
+  # A row readct.c deletes (CTIME after TIME) is no collision (#556).
+  expect_no_error(
+    eval(got$status_expr, list(C3 = 1, NCENS = 2, CTIME = 6, T = 5)))
+})
+
+test_that("the EVENT/ICENSOR guard reads the rows readct.c leaves (#556)", {
+  # On the binary, a row with DEAD > 0 and C3 > 0 is fitted as one event of
+  # count DEAD + C3 when CTIME == TIME (readct.c:18-23), and deleted when
+  # CTIME is after TIME, missing or negative (readct.c:9-17). Only a row
+  # with a genuine interval is both at once.
+  got <- .hzr_censor_spec(list(EVENT = "DEAD", TIME = "T",
+                               ICENSOR = c("C3", "CT"), WEIGHT = "WT"))
+  d <- list(DEAD = c(1, 2, 1), C3 = c(2, 1, 1), CT = c(5, 7, NA),
+            T = c(5, 5, 5), WT = c(1, 3, 1))
+  expect_equal(eval(got$status_expr, d), c(1, 1, 1))
+  # The degenerate row's weight is (DEAD + C3) * WT.
+  expect_equal(eval(got$weights_expr, d)[[1L]], 3)
+  expect_false(eval(got$keep_expr, d)[[2L]])
+  expect_false(eval(got$keep_expr, d)[[3L]])
+  # Known negative: CTIME before TIME is a real interval on an event row.
+  expect_error(eval(got$status_expr,
+                    list(DEAD = 1, C3 = 1, CT = 2, T = 5, WT = 1)),
+               "both non-zero")
+  # Without the degenerate interval, an event row's weight is unchanged.
+  expect_equal(eval(got$weights_expr,
+                    list(DEAD = 2, C3 = 0, CT = 0, T = 5, WT = 3)), 6)
 })
 
 test_that("the guard is hoisted into its own chunk even with no ICENSOR", {
