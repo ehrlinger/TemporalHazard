@@ -528,3 +528,46 @@ test_that("ICENSOR with no time variable is not cleared by a later `(` (#552)", 
   expect_match(msg_of("ICENSOR C3=TL,AGE;"), "does not stop this job",
                fixed = TRUE)
 })
+
+test_that("sweep: macro calls stay one phase item, rows are not doubled (#560, #552, #480)", {
+  f <- withr::local_tempfile(fileext = ".sas")
+  job_of <- function(s) {
+    writeLines(paste("%HAZARD( PROC HAZARD DATA=D; EVENT DEAD; TIME TT;",
+                     "PARMS MUE=0.2 THALF=1;", s, ");"), f)
+    suppressWarnings(hzr_translate_sas(f))
+  }
+  # A comma inside a macro call's arguments does not split the item.
+  for (s in c("%F(A,B)", "%TRIM(%SCAN(X,1))")) {
+    j <- job_of(paste0("EARLY ", s, ", AGE;"))
+    terms <- attr(stats::terms(eval(j$calls$fit[[3L]]$phases[[2L]]$formula)),
+                  "term.labels")
+    expect_identical(terms, c(paste0("`", s, "`"), "AGE"), info = s)
+    expect_identical(NROW(j$untranslated), 0L, info = s)
+  }
+  # An empty item next to a `()` item is one refusal, one row.
+  for (s in c("LATE ,();", "EARLY AGE,,();")) {
+    j <- job_of(s)
+    expect_identical(NROW(j$untranslated), 1L, info = s)
+  }
+  # A `()` item alone keeps its own row.
+  expect_identical(NROW(job_of("EARLY AGE, ();")$untranslated), 1L)
+})
+
+test_that("sweep: a stray `=` keeps a following flag (#474)", {
+  f <- withr::local_tempfile(fileext = ".sas")
+  job_of <- function(proc) {
+    writeLines(paste("%HAZARD( PROC HAZARD", proc, "; EVENT DEAD; TIME TT;",
+                     "PARMS MUE=0.2 THALF=1; EARLY AGE; );"), f)
+    suppressWarnings(hzr_translate_sas(f))
+  }
+  # CONSERVE after the stray `=` reaches the fit as it does without it.
+  with_eq <- job_of("DATA=D = CONSERVE")
+  without <- job_of("DATA=D CONSERVE")
+  expect_identical(with_eq$calls$fit[[3L]]$control,
+                   without$calls$fit[[3L]]$control)
+  expect_false(is.null(without$calls$fit[[3L]]$control))
+  expect_identical(with_eq$untranslated$construct, "PROC HAZARD")
+  # An orphan value is still dropped.
+  j <- job_of("DATA = MAXITER = 50")
+  expect_null(j$calls$fit[[3L]]$control$maxit)
+})
