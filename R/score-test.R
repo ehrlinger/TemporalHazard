@@ -801,7 +801,9 @@
   upper <- input(d$time_upper, .hzr_call_column(call$time_upper))
   # time_upper is read only on left- and interval-censored rows (status -1
   # and 2). Two rows tied in time that differ only in an unused upper bound
-  # read the same, so those rows are not compared (#567).
+  # read the same, so those rows are not compared (#567), but only once the
+  # status itself is found in order in `data`: the mask is the fit's status,
+  # and unchecked it could hide a swap of a status-2 row with a 0/1 row.
   if (!is.null(upper) && length(d$status) == length(upper$value)) {
     upper$used <- d$status %in% c(-1, 2)
   }
@@ -827,10 +829,7 @@
     }), recursive = FALSE)
   )
   inputs <- Filter(Negate(is.null), inputs)
-  Filter(function(inp) {
-    v <- if (is.null(inp$used)) inp$value else inp$value[inp$used]
-    length(unique(v)) > 1L
-  }, inputs)
+  Filter(function(inp) length(unique(inp$value)) > 1L, inputs)
 }
 
 #' The columns of a counting-process `Surv(start, stop, event)` left-hand side
@@ -949,8 +948,9 @@
       next
     }
     col <- as.numeric(col)
-    # Rows the likelihood does not read this input on compare as equal.
-    if (!is.null(inputs[[nm]]$used)) {
+    # Rows the likelihood does not read this input on compare as equal, once
+    # the status that says which rows those are has been found in order.
+    if (!is.null(inputs[[nm]]$used) && "status" %in% names(found)) {
       v[!inputs[[nm]]$used] <- 0
       col[!inputs[[nm]]$used] <- 0
     }

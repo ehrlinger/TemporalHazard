@@ -416,25 +416,66 @@ test_that("a multiphase fit's global x is a key, not a requirement (#567)", {
 })
 
 test_that("an upper bound on rows that do not read it is not compared (#567)", {
-  d <- rt_avc()
-  d$tt <- ceiling(d$int_dead / 12)
-  d$z <- d$age + seq_len(nrow(d)) / 1000
-  # Right-censored and event rows carry an arbitrary upper bound, unused.
-  d$up <- d$tt + seq_len(nrow(d))
-  fit <- suppressWarnings(hazard(time = d$tt, status = d$dead,
-                                 time_upper = d$up,
-                                 x = as.matrix(d["z"]), dist = "weibull",
-                                 theta = c(0.5, 1, 0), fit = FALSE))
-  d <- d[, setdiff(names(d), "int_dead")]
-  perm <- rt_shuffle_within(d[c("tt", "dead", "z")], seed = 1)
-  inputs <- .hzr_fit_row_inputs(fit)
-  # No row reads it, so it is constant where used and not an input at all.
-  expect_null(inputs$time_upper)
-  # Swapping the unused bounds of tied rows is not a refusal.
-  d2 <- d
-  tied <- which(duplicated(d$tt) | duplicated(d$tt, fromLast = TRUE))
-  sw <- tied[d$tt[tied] == d$tt[tied[1L]]][1:2]
-  d2$up[sw] <- d2$up[rev(sw)]
-  expect_no_error(suppressWarnings(
-    .hzr_check_data_row_order(fit, d2, score = TRUE)))
+  # Ties of three rows: one interval-censored, two right-censored that differ
+  # only in an upper bound the likelihood never reads on them.
+  k <- 20L
+  d <- data.frame(tt = rep(seq_len(k), each = 3L),
+                  s = rep(c(2, 0, 0), k))
+  d$lo <- ifelse(d$s == 2, d$tt / 2, 0)
+  d$up <- d$tt + ifelse(d$s == 2, 0, rep(c(0, 0.3, 0.6), k))
+  fit <- suppressWarnings(hazard(time = d$tt, status = d$s,
+                                 time_lower = d$lo, time_upper = d$up,
+                                 dist = "weibull", theta = c(0.1, 1),
+                                 fit = FALSE))
+  chk <- function(data) .hzr_check_data_row_order(fit, data, score = TRUE)
+  expect_no_condition(chk(d))
+  # Swap the two right-censored rows of every tie: only `up` moves, on rows
+  # that do not read it, and the status is found in order.
+  perm <- seq_len(nrow(d))
+  r <- which(d$s == 0)
+  perm[r] <- r[c(rbind(seq(2L, length(r), 2L), seq(1L, length(r), 2L)))]
+  expect_identical(d$s[perm], d$s)
+  expect_false(identical(d$up[perm], d$up))
+  expect_no_condition(chk(d[perm, ]))
+})
+
+test_that("the upper-bound mask needs the status found in order (#567 review)", {
+  # Each tie pairs an interval-censored row with a right-censored one, both
+  # with time_upper = time, as the translator writes for ICENSOR. With the
+  # status computed in the call, nothing checks which row is which, so the
+  # masked bound must not vouch for the order.
+  k <- 20L
+  d <- data.frame(tt = rep(seq_len(k), each = 2L), ic = rep(c(1, 0), k))
+  d$lo <- ifelse(d$ic == 1, d$tt / 2, 0)
+  d$up <- d$tt
+  fit <- suppressWarnings(hazard(time = d$tt, status = ifelse(d$ic == 1, 2, 0),
+                                 time_lower = d$lo * 1, time_upper = d$up,
+                                 dist = "weibull", theta = c(0.1, 1),
+                                 fit = FALSE))
+  perm <- c(rbind(seq(2L, 2L * k, 2L), seq(1L, 2L * k, 2L)))
+  expect_warning(.hzr_check_data_row_order(fit, d[perm, ], score = TRUE),
+                 class = "hzr_score_rows_unverified")
+})
+
+test_that("a missing global x does not block proof on a multiphase fit (#567 review)", {
+  # Here the inputs found do NOT tell every row apart, so the order is
+  # proven only because every required input is found.
+  k <- 20L
+  d <- data.frame(tt = rep(seq_len(k), each = 2L),
+                  s = rep(c(1, 0), each = 2L, length.out = 2L * k),
+                  z = rep(c(1, 2), each = 4L, length.out = 2L * k),
+                  w = seq_len(2L * k))
+  fit <- suppressWarnings(hazard(time = d$tt, status = d$s,
+                                 x = as.matrix(d["w"]), dist = "weibull",
+                                 theta = c(0.1, 1, 0), fit = FALSE))
+  mp <- fit
+  mp$spec$dist <- "multiphase"
+  mp$fit$x_list <- list(constant = as.matrix(d["z"]))
+  expect_gt(anyDuplicated(d[c("tt", "s", "z")]), 0L)
+  expect_no_condition(.hzr_check_data_row_order(mp, d[names(d) != "w"],
+                                                score = TRUE))
+  # Single-distribution: the same missing column is unmatched, and warns.
+  expect_warning(.hzr_check_data_row_order(fit, d[names(d) != "w"],
+                                           score = TRUE),
+                 class = "hzr_score_rows_unverified")
 })
