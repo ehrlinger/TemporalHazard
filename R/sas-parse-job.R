@@ -258,9 +258,12 @@
   # keeps. hazard() itself refuses both shapes under objective = "sas".
   interval_code <- 2
   keep_expr <- NULL
+  degen <- NULL
   if (has_icensor) {
     ctime <- as.name(statements$ICENSOR[[2L]])
     tt <- as.name(statements$TIME)
+    degen <- bquote(.(c3) > 0 & !is.na(.(ctime)) & !is.na(.(tt)) &
+                      .(ctime) == .(tt))
     # NA-safe on TIME: a missing TIME leaves the row as it was (interval,
     # kept), for hazard() to reject with its own message, as before #543.
     interval_code <- bquote(ifelse(!is.na(.(ctime)) & !is.na(.(tt)) &
@@ -283,7 +286,19 @@
   # DERIVES C2 = 1 -- on precisely the rows where neither other count fires
   # -- when that name is blank (#162). So the censored branch is the literal
   # 1 for a job with no RCENSOR and the C2 variable for a job with one.
-  ev_w <- if (is.null(wt)) ev else bquote(.(ev) * .(wt))
+  # A degenerate interval on an event row joins the event count, C1 = C1 +
+  # C3 (readct.c:18-23), so that row's weight is (EVENT + C3) * WEIGHT
+  # (#556).
+  c1 <- if (has_event && has_icensor) {
+    bquote(.(ev) + ifelse(.(degen), .(c3), 0))
+  } else {
+    ev
+  }
+  ev_w <- if (is.null(wt)) c1 else if (is.name(c1)) {
+    bquote(.(c1) * .(wt))
+  } else {
+    bquote((.(c1)) * .(wt))
+  }
   c3_w <- if (is.null(wt)) c3 else bquote(.(c3) * .(wt))
   c2_w <- if (has_rcensor) c2 else 1
   weights_expr <- if (has_event && has_icensor) {
@@ -300,7 +315,10 @@
   # so it cannot collide with one. A named C2 can, and does (#162).
   counts <- list()
   if (has_event) {
-    counts$EVENT <- list(v = ev, w = ev_w, code = 1L, readc = 1L,
+    # The guard's rows are never degenerate, so their event weight is the
+    # plain EVENT * WEIGHT.
+    counts$EVENT <- list(v = ev, w = if (is.null(wt)) ev else
+                           bquote(.(ev) * .(wt)), code = 1L, readc = 1L,
                          what = "an event")
   }
   if (has_rcensor) {
@@ -324,8 +342,19 @@
     for (j in seq_len(i - 1L)) {
       a <- counts[[nms[[j]]]]
       b <- counts[[nms[[i]]]]
+      # readct.c resolves an ICENSOR row before any of this: it deletes a row
+      # with a bad CTIME, and on EVENT it folds a degenerate interval into
+      # the event count. Neither is a collision, so the guard reads only the
+      # rows it leaves as both (#556).
+      both <- bquote(.(a$v) > 0 & .(b$v) > 0)
+      if ("ICENSOR" %in% c(nms[[i]], nms[[j]])) {
+        both <- bquote(.(both) & .(keep_expr))
+        if ("EVENT" %in% c(nms[[i]], nms[[j]])) {
+          both <- bquote(.(both) & !(.(degen)))
+        }
+      }
       expr <- bquote({
-        if (any(.(a$v) > 0 & .(b$v) > 0, na.rm = TRUE)) {
+        if (any(.(both), na.rm = TRUE)) {
           stop(.(sprintf(paste(
             "This job has rows where the %s count (%s) and the %s count",
             "(%s) are both non-zero. SAS sums the two contributions",
@@ -408,9 +437,7 @@
     time_lower = time_lower,
     weights_expr = weights_expr,
     keep_expr = keep_expr,
-    degenerate_expr = if (has_icensor) {
-      bquote(.(c3) > 0 & !is.na(.(ctime)) & !is.na(.(tt)) & .(ctime) == .(tt))
-    },
+    degenerate_expr = degen,
     untranslated = .hzr_untranslated_frame(),
     refused = FALSE
   )
@@ -444,6 +471,9 @@
 #'   fits `EARLY AGE*SEX, LOG();` but stops `EARLY 1AGE, SEX, LOG();` and
 #'   `EARLY AGE=ABC, LOG();` before fitting.
 #' * `"none"`: no `(` clears the refusals, so the refusal stands.
+#' * `"macro"`: as `"none"`, but a macro reference sits at or after the last
+#'   refusal, with no dirty `(` after the refusals, so a `(` it expands to
+#'   could clear them. The refusal stands, worded as uncertain.
 #'
 #' The PROC line (statement 1) is never taken as the clearing statement: the
 #' parser meets a PROC-line error at a token after it, often the `;`, so a
@@ -454,13 +484,14 @@
 #' @param st The job's statements, split at `;`, the PROC line first.
 #' @param err Indices of statements carrying a syntax refusal.
 #' @param blind Indices of statements this translation cannot judge.
-#' @return `"cleared"`, `"same"` or `"none"`.
+#' @param macro Indices of statements holding a macro reference.
+#' @return `"cleared"`, `"same"`, `"none"` or `"macro"`.
 #' @noRd
-.hzr_sas_paren_reset <- function(st, err, blind) {
+.hzr_sas_paren_reset <- function(st, err, blind, macro = integer(0)) {
   if (!length(err)) return("none")
   has <- grepl("(", st, fixed = TRUE)
   has[[1L]] <- FALSE
-  if (!any(has)) return("none")
+  if (!any(has)) return(if (any(macro >= max(err))) "macro" else "none")
   last <- max(which(has))
   s <- st[[last]]
   tail <- substring(s, max(gregexpr("(", s, fixed = TRUE)[[1L]]) + 1L)
@@ -468,8 +499,34 @@
   clean <- !nzchar(tail) ||
     (startsWith(tail, "=") &&
        .hzr_sas_lexer_number(trimws(substring(tail, 2L))))
-  if (!clean || any(err > last) || any(blind >= last)) return("none")
-  if (any(err == last)) "same" else "cleared"
+  # A phase item that is only parentheses (`EARLY AGE, ();`) is its own
+  # syntax error, raised at the `(` and not cleared by it: measured on avc,
+  # the binary exits SYNTAX at initprz with no fit (#480).
+  body <- sub("^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*", "", s)
+  paren_item <- grepl("(^|,)[[:space:]]*[(][()[:space:]]*(,|$)", body)
+  verdict <- if (!clean || any(err > last) || any(blind >= last)) "none" else
+    if (any(err == last) && paren_item) "none" else
+      if (any(err == last)) "same" else "cleared"
+  # A macro reference at or after the last refusal could expand into a `(`
+  # that clears it. The refusal stands, but is not certain (#560).
+  # Not when a dirty `(` after the refusals sets the flag again whatever the
+  # macro expands to.
+  dirty_after <- !clean && last > max(err)
+  if (identical(verdict, "none") && !dirty_after &&
+        any(macro >= max(err))) "macro" else verdict
+}
+
+# The lead of a refusal: certain, or uncertain when a macro reference after
+# the refusal could expand into a clearing `(` (#560).
+.hzr_sas_not_run_lead <- function(reset) {
+  if (identical(reset, "macro")) {
+    paste0("PROC HAZARD does not run this job unless a macro reference in ",
+           "or after the statement(s) named expands to a `(`, which clears ",
+           "the syntax-error flag (hazard_l.l:56); this translation does not ",
+           "expand macros: ")
+  } else {
+    "PROC HAZARD does not run this job: "
+  }
 }
 
 # The verdict for a job whose syntax refusals a later `(` cleared (#461).
@@ -515,7 +572,7 @@
   # "unknown option" row per leftover token (#433 review 2).
   stray <- which(toks == "=")
   if (length(stray)) {
-    drop <- unique(c(stray, stray[stray < length(toks)] + 1L))
+    drop <- .hzr_sas_stray_drop(toks, stray)
     leftover <- paste(toks[drop], collapse = " ")
     toks <- toks[-drop]
     proc_syntax_error <- paste0(
@@ -755,6 +812,8 @@
   err_stmt <- if (length(proc_rejected) || !is.null(proc_syntax_error)) 1L else
     integer(0)
   blind_stmt <- integer(0)
+  # Statements holding a macro reference: a subset of blind_stmt (#560).
+  macro_stmt <- integer(0)
   parms_stmt <- integer(0)
   phase_what <- character(0)
   semantic_seen <- FALSE
@@ -781,7 +840,10 @@
     seen <- seen + 1L
     # A macro expands before PROC HAZARD's lexer runs, into anything,
     # including a `(` or a syntax error.
-    if (.hzr_sas_is_macro(stmt_text)) blind_stmt <- c(blind_stmt, i)
+    if (.hzr_sas_is_macro(stmt_text)) {
+      blind_stmt <- c(blind_stmt, i)
+      macro_stmt <- c(macro_stmt, i)
+    }
     if (is.na(token)) {
       # Recorded, not refused, for the same reason as an unknown PROC option
       # above: the block text can carry another step's keywords. PROC
@@ -911,10 +973,24 @@
         # expands to (r-reviewer on #546).
         refused <- !well_formed &&
           (tail_bad || any(err_tok) || !any(is_macro_tok))
+        # A count with no `= timevar` read after it (`C3 TL`, measured; `C3`
+        # and `C3=`, reasoned the same) leaves PROC HAZARD an ICENSOR with no
+        # time variable, and it stops with SEMANTIC, VARIABLE NOT FOUND
+        # (vfynvar.c:14, hazard.c:249-251), which no `(` clears (#552).
+        no_ctime <- refused && !macro_call && length(kept) >= 1L &&
+          kept_name[[1L]] && !(length(kept) >= 3L &&
+                                 identical(kept[[2L]], "=") && kept_name[[3L]])
+        if (no_ctime) semantic_seen <- TRUE
         if (refused) {
           why <- paste0("PROC HAZARD's ICENSOR is `ICENSOR count = timevar`, ",
                         "two names and nothing else (hazard_y.y:115-122; ",
-                        "hazard_l.l:174-179)")
+                        "hazard_l.l:174-179)",
+                        if (no_ctime) {
+                          paste0("; with no time variable read, it also ",
+                                 "stops with VARIABLE NOT FOUND (vfynvar.c:14, ",
+                                 "hazard.c:249-251), which a later `(` does ",
+                                 "not clear")
+                        })
           proc_rejected <- c(proc_rejected, paste0(
             stmt_text, ": ", why, ", so it rejects this job with a syntax ",
             "error"))
@@ -980,6 +1056,9 @@
         chk <- .hzr_selection_syntax(new_ops)
         sel_ops <- c(sel_ops, chk$keep)
         if (length(chk$bad)) {
+          # A rejected operand is a recorded gap, not a mapped token, as on
+          # the MAXITER path (#506).
+          mapped <- mapped - 1L
           proc_rejected <- c(proc_rejected, paste0(
             names(chk$bad), ": ", chk$bad, ", so PROC HAZARD rejects this ",
             "job with a syntax error"))
@@ -1052,7 +1131,24 @@
     err_stmt <- c(err_stmt, max(parms_stmt))
   }
   reset <- if (semantic_seen) "none" else
-    .hzr_sas_paren_reset(st, err_stmt, blind_stmt)
+    .hzr_sas_paren_reset(st, err_stmt, blind_stmt, macro_stmt)
+  # The rows were written for a refusal; on a cleared job they would still
+  # say the job does not run, against its warning (#480).
+  if (identical(reset, "cleared") && NROW(untr)) {
+    untr$reason <- gsub(paste0(
+      "rejects this job with a syntax error,? (and|so) it does not run",
+      "(; whatever is emitted here translates a job that does not run)?"),
+      paste0("raises a syntax error here, which a later `(` clears ",
+             "(hazard_l.l:56), so the job runs; see the job's warning"),
+      untr$reason)
+    untr$reason <- gsub(
+      "PROC HAZARD stops the job with a syntax error:",
+      paste0("PROC HAZARD raises a syntax error here (a later `(` clears ",
+             "it, hazard_l.l:56, so the job runs; see its warning):"),
+      untr$reason, fixed = TRUE)
+    untr$reason <- gsub(", and initprz.c:75-77 exits \"SYNTAX\"", "",
+                        untr$reason, fixed = TRUE)
+  }
   # The SELECTION rows say the job is refused only when no `(` clears it;
   # otherwise the verdict is the #461 warning's below.
   for (k in seq_along(sel_bad)) {
@@ -1060,6 +1156,9 @@
       sel_bad[[k]],
       if (identical(reset, "none")) {
         ", so PROC HAZARD rejects this job with a syntax error"
+      } else if (identical(reset, "macro")) {
+        paste0(", so PROC HAZARD rejects this job with a syntax error ",
+               "unless a later macro expands to a `(`")
       }))
   }
   what <- c(proc_syntax_what, proc_what, parms$rejected_parms_what, phase_what)
@@ -1075,7 +1174,7 @@
              "here and translate the job again.")
     } else {
       paste0(
-        "PROC HAZARD does not run this job: ",
+        .hzr_sas_not_run_lead(reset),
         paste(c(parms$rejected_phase, stmt_fatal), collapse = "; "),
         ". Correct the ",
         "statement(s) named here and translate the job again.")
@@ -1099,7 +1198,14 @@
   rejected <- c(proc_rejected, parms$rejected_parms, parms$rejected_name)
   if (!is.null(proc_syntax_error)) {
     rejected <- c(proc_syntax_error, rejected)
-    note("PROC HAZARD", proc_syntax_error)
+    note("PROC HAZARD", if (identical(reset, "cleared")) {
+      sub("and rejects this job with a syntax error",
+          paste0("and raises a syntax error, which a later `(` clears ",
+                 "(hazard_l.l:56), so the job runs; see its warning"),
+          proc_syntax_error, fixed = TRUE)
+    } else {
+      proc_syntax_error
+    })
   }
   # The verdict is the job's, not the construct's: each construct named is a
   # syntax error, and whether PROC HAZARD runs the job depends on where the
@@ -1115,9 +1221,9 @@
       "statement(s) named here and translate the job again."))
   } else if (length(rejected) && identical(reset, "same")) {
     refusal_warnings <- c(refusal_warnings, paste0(
-      .hzr_sas_not_mirrored_lead, "the syntax error in ",
-      paste(what, collapse = "; "), " is followed by a `(` in the same ",
-      "statement, and PROC HAZARD's lexer clears its syntax-error flag at ",
+      .hzr_sas_not_mirrored_lead, "of the syntax error(s) in ",
+      paste(what, collapse = "; "), ", the last is followed by a `(` in its ",
+      "own statement, and PROC HAZARD's lexer clears its syntax-error flag at ",
       "every `(` (hazard_l.l:56). Whether PROC HAZARD then fits the job ",
       "depends on its parser's error recovery, which this translation does ",
       "not reproduce, so it cannot tell whether PROC HAZARD refuses this job ",
@@ -1126,7 +1232,7 @@
       "statement(s) named here and translate the job again."))
   } else if (length(rejected)) {
     refusal_warnings <- c(refusal_warnings, paste0(
-      "PROC HAZARD does not run this job: ",
+      .hzr_sas_not_run_lead(reset),
       paste(rejected, collapse = "; "), ". The fit below is this ",
       "translation's, not one PROC HAZARD would produce. Correct the ",
       "statement(s) named here and translate the job again."))
@@ -1510,7 +1616,8 @@
                 "does (readct.c): ", .n_event,
                 if (.n_event == 1) " row" else " rows",
                 " with CTIME equal to TIME fitted as exact events ",
-                "(readct.c:18-23), and ", .n_drop,
+                "(readct.c:18-23; an EVENT row's weight counts the ",
+                "ICENSOR count too), and ", .n_drop,
                 if (.n_drop == 1) " row" else " rows",
                 " with CTIME missing, negative or after TIME dropped from ",
                 "the fit (readct.c:9-17).", call. = FALSE)
@@ -3864,7 +3971,7 @@
   pred_syntax_error <- NULL
   stray <- which(toks == "=")
   if (length(stray)) {
-    drop <- unique(c(stray, stray[stray < length(toks)] + 1L))
+    drop <- .hzr_sas_stray_drop(toks, stray)
     leftover <- paste(toks[drop], collapse = " ")
     toks <- toks[-drop]
     pred_syntax_error <- paste0(
@@ -4370,4 +4477,22 @@
       rep(NA_integer_, length(steps)), rep(paste0(out, " changed after %repeat"), length(steps)), steps
     )
   )
+}
+
+
+#' The tokens a stray `=` on a PROC line takes with it
+#'
+#' The stray `=` itself, and the token after it when that is an orphan value
+#' (`DATA = MAXITER = 50` leaves `50`). A following `KEY=VALUE` option is
+#' its own option and is kept: dropping it lost `MAXITER=50` from
+#' `PROC HAZARD DATA=D = MAXITER=50;`, which emits it without the `=` (#474).
+#'
+#' @param toks The joined PROC-line tokens.
+#' @param stray Indices of the bare `=` tokens.
+#' @return The indices to drop.
+#' @noRd
+.hzr_sas_stray_drop <- function(toks, stray) {
+  nxt <- stray[stray < length(toks)] + 1L
+  nxt <- nxt[!grepl("^[A-Za-z_][A-Za-z0-9_]*=", toks[nxt]) & toks[nxt] != "="]
+  unique(c(stray, nxt))
 }

@@ -362,3 +362,169 @@ test_that("a second PARMS statement adds to the first rather than replacing it",
   expect_length(fit, 1L)
   expect_equal(fit[[1L]][[3L]]$dist, "multiphase")
 })
+
+test_that("a stray `=` on the PROC line keeps the option after it (#474)", {
+  # `DATA=D = MAXITER=50` lost MAXITER=50 with the stray `=`; an orphan
+  # value (`DATA = MAXITER = 50` leaves `50`) is still dropped.
+  f <- withr::local_tempfile(fileext = ".sas")
+  emit <- function(proc) {
+    writeLines(paste("%HAZARD(", proc,
+                     "EVENT DEAD; TIME T; PARMS MUE=1 THALF=1; );"), f)
+    job <- suppressWarnings(hzr_translate_sas(f))
+    list(maxit = grepl("maxit = 50", paste(deparse(job$calls$fit),
+                                          collapse = " "), fixed = TRUE),
+         rows = NROW(job$untranslated))
+  }
+  expect_identical(emit("PROC HAZARD DATA=D MAXITER=50 ;"),
+                   list(maxit = TRUE, rows = 0L))
+  expect_identical(emit("PROC HAZARD DATA=D = MAXITER=50 ;"),
+                   list(maxit = TRUE, rows = 1L))
+  expect_identical(emit("PROC HAZARD DATA = MAXITER = 50 ;"),
+                   list(maxit = FALSE, rows = 1L))
+})
+
+test_that("a rejected SELECTION operand is not counted as mapped (#506)", {
+  f <- withr::local_tempfile(fileext = ".sas")
+  cov_of <- function(sel) {
+    writeLines(paste0("%HAZARD( PROC HAZARD DATA=D; EVENT DEAD; TIME T; ",
+                      "PARMS MUE=1 THALF=1; SELECTION ", sel,
+                      "; EARLY AGE; );"), f)
+    suppressWarnings(hzr_translate_sas(f))$coverage
+  }
+  ok <- cov_of("SLE=0.2")
+  expect_identical(ok$tokens_mapped, ok$tokens_seen)
+  bad <- cov_of("SLE=ABC")
+  expect_identical(bad$tokens_seen, ok$tokens_seen)
+  expect_identical(bad$tokens_mapped, ok$tokens_mapped - 1L)
+})
+
+test_that("a refusal a later macro could clear is worded as uncertain (#560)", {
+  st <- c("PROC HAZARD DATA=D", " EARLY AGE*SEX", " CONSTANT %F")
+  expect_identical(.hzr_sas_paren_reset(st, 2L, 3L, 3L), "macro")
+  # A blind statement that is not a macro (TIME, EVENT) carries no doubt.
+  expect_identical(.hzr_sas_paren_reset(st, 2L, 3L), "none")
+  # Known negative: no macro after the refusal, so it stands as certain.
+  expect_identical(.hzr_sas_paren_reset(st[1:2], 2L, integer(0)), "none")
+  # A macro BEFORE the refusal cannot clear it.
+  st2 <- c("PROC HAZARD DATA=D", " CONSTANT %F", " EARLY AGE*SEX")
+  expect_identical(.hzr_sas_paren_reset(st2, 3L, 2L, 2L), "none")
+  # A literal clearing `(` still wins.
+  st3 <- c("PROC HAZARD DATA=D", " EARLY AGE*SEX", " CONSTANT LOG()")
+  expect_identical(.hzr_sas_paren_reset(st3, 2L, integer(0)), "cleared")
+  expect_match(.hzr_sas_not_run_lead("macro"), "unless a macro reference",
+               fixed = TRUE)
+  expect_identical(.hzr_sas_not_run_lead("none"),
+                   "PROC HAZARD does not run this job: ")
+  # A dirty `(` after the refusal raises the flag again whatever the macro
+  # expands to, so the refusal stays certain.
+  st4 <- c("PROC HAZARD DATA=D", " EARLY AGE*SEX", " CONSTANT %F",
+           " LATE LOG(X)")
+  expect_identical(.hzr_sas_paren_reset(st4, 2L, 3:4, 3L), "none")
+  expect_identical(.hzr_sas_paren_reset(st, 2L, 3L, 3L), "macro")
+  # End to end: ordinary statements after a refusal (TIME, EVENT) are not
+  # macros, so the lead stays certain (r-reviewer on #560).
+  f <- withr::local_tempfile(fileext = ".sas")
+  writeLines(paste("%HAZARD( PROC HAZARD DATA=D NOCOV=1; EVENT DEAD;",
+                   "TIME TT; PARMS MUE=0.2 THALF=1; );"), f)
+  job <- suppressWarnings(hzr_translate_sas(f))
+  m <- tryCatch({
+    eval(job$calls$refusal, new.env())
+    "no warning"
+  }, warning = conditionMessage)
+  expect_match(m, "^PROC HAZARD does not run this job: ")
+  writeLines(paste("%HAZARD( PROC HAZARD DATA=D NOCOV=1; EVENT DEAD;",
+                   "TIME TT; PARMS MUE=0.2 THALF=1; CONSTANT %F; );"), f)
+  job <- suppressWarnings(hzr_translate_sas(f))
+  m <- tryCatch({
+    eval(job$calls$refusal, new.env())
+    "no warning"
+  }, warning = conditionMessage)
+  expect_match(m, "unless a macro reference", fixed = TRUE)
+})
+
+test_that("paren-reset verdicts read as the binary measured them (#480)", {
+  f <- withr::local_tempfile(fileext = ".sas")
+  job_of <- function(s) {
+    writeLines(paste("%HAZARD( PROC HAZARD DATA=D; EVENT DEAD; TIME TT;",
+                     "PARMS MUE=0.2 THALF=1 NU=1 MUC=0.01;", s, ");"), f)
+    suppressWarnings(hzr_translate_sas(f))
+  }
+  msg_of <- function(job) {
+    tryCatch({
+      eval(job$calls$refusal, new.env())
+      "no warning"
+    }, warning = conditionMessage)
+  }
+  # A `(`-only phase item is refused by the binary (SYNTAX at initprz), so
+  # the verdict is certain, not "cannot tell".
+  for (s in c("EARLY AGE, ();", "EARLY ();", "EARLY AGE; EARLY ( );")) {
+    m <- msg_of(job_of(s))
+    expect_match(m, "^PROC HAZARD does not run this job: ", info = s)
+    expect_no_match(m, "cannot tell", fixed = TRUE)
+  }
+  # Known negative: `EARLY AGE*SEX, LOG();` keeps "cannot tell", and its
+  # wording does not put earlier errors in the `(`'s own statement.
+  m <- msg_of(job_of("EARLY AGE*SEX, LOG();"))
+  expect_match(m, "cannot tell", fixed = TRUE)
+  expect_match(m, "the last is followed by a `(` in its own statement",
+               fixed = TRUE)
+  # On a cleared job the rows no longer say the job does not run.
+  j <- job_of("EARLY AGE*SEX; CONSTANT LOG();")
+  expect_match(msg_of(j), "does not stop this job", fixed = TRUE)
+  expect_no_match(j$untranslated$reason,
+                  "stops the job|does not run|exits \"SYNTAX\"|rejects this job")
+  expect_match(j$untranslated$reason, "a later `(` clears it", fixed = TRUE)
+  # The rows are rewritten from wording made elsewhere, so every refusal kind
+  # a `(` clears is held here, each followed by `CONSTANT LOG();`.
+  f2 <- withr::local_tempfile(fileext = ".sas")
+  kinds <- c(
+    stray = "PROC HAZARD DATA=D = MAXITER=50; EVENT DEAD; TIME TT;",
+    maxiter = "PROC HAZARD DATA=D MAXITER=ABC; EVENT DEAD; TIME TT;",
+    option = "PROC HAZARD DATA=D FOO=1; EVENT DEAD; TIME TT;",
+    sle = "PROC HAZARD DATA=D; EVENT DEAD; TIME TT; SELECTION SLE=ABC;",
+    name = "PROC HAZARD DATA=D; EVENT DEAD; TIME TT; EARLY 1AGE;",
+    value = "PROC HAZARD DATA=D; EVENT DEAD; TIME TT; EARLY AGE=ABC;",
+    icensor = "PROC HAZARD DATA=D; EVENT DEAD; TIME TT; ICENSOR C3=TL,AGE;")
+  n <- 0L
+  for (k in names(kinds)) {
+    writeLines(paste("%HAZARD(", kinds[[k]],
+                     "PARMS MUE=0.2 THALF=1 NU=1 MUC=0.01; CONSTANT LOG(); );"),
+               f2)
+    j <- suppressWarnings(hzr_translate_sas(f2))
+    expect_gte(NROW(j$untranslated), 1L)
+    expect_no_match(j$untranslated$reason,
+                    "stops the job|does not run|exits \"SYNTAX\"|rejects this job",
+                    info = k)
+    n <- n + 1L
+  }
+  expect_identical(n, length(kinds))
+  # The stray-`=` row is still a sentence.
+  writeLines(paste("%HAZARD(", kinds[["stray"]],
+                   "PARMS MUE=0.2 THALF=1; EARLY AGE; CONSTANT LOG(); );"), f2)
+  j <- suppressWarnings(hzr_translate_sas(f2))
+  expect_match(j$untranslated$reason[j$untranslated$construct == "PROC HAZARD"],
+               "and raises a syntax error, which a later `(` clears",
+               fixed = TRUE)
+})
+
+test_that("ICENSOR with no time variable is not cleared by a later `(` (#552)", {
+  # The binary stops `ICENSOR C3 TL; ... CONSTANT LOG();` with SEMANTIC,
+  # VARIABLE NOT FOUND (vfynvar.c:14, hazard.c:249-251), which no `(` clears.
+  f <- withr::local_tempfile(fileext = ".sas")
+  msg_of <- function(s) {
+    writeLines(paste("%HAZARD( PROC HAZARD DATA=D; EVENT DEAD; TIME TT;", s,
+                     "PARMS MUE=0.2 THALF=1 NU=1 MUC=0.01; CONSTANT LOG(); );"),
+               f)
+    job <- suppressWarnings(hzr_translate_sas(f))
+    tryCatch({
+      eval(job$calls$refusal, new.env())
+      "no warning"
+    }, warning = conditionMessage)
+  }
+  m <- msg_of("ICENSOR C3 TL;")
+  expect_match(m, "^PROC HAZARD does not run this job: ")
+  expect_match(m, "VARIABLE NOT FOUND", fixed = TRUE)
+  # Known negative, measured: `C3=TL,AGE` uses C3 and TL once cleared.
+  expect_match(msg_of("ICENSOR C3=TL,AGE;"), "does not stop this job",
+               fixed = TRUE)
+})
