@@ -498,8 +498,13 @@
   clean <- !nzchar(tail) ||
     (startsWith(tail, "=") &&
        .hzr_sas_lexer_number(trimws(substring(tail, 2L))))
+  # A phase item that is only parentheses (`EARLY AGE, ();`) is its own
+  # syntax error, raised at the `(` and not cleared by it: measured on avc,
+  # the binary exits SYNTAX at initprz with no fit (#480).
+  paren_item <- grepl("(^|,)[[:space:]]*[(][()[:space:]]*(,|$)", s)
   verdict <- if (!clean || any(err > last) || any(blind >= last)) "none" else
-    if (any(err == last)) "same" else "cleared"
+    if (any(err == last) && paren_item) "none" else
+      if (any(err == last)) "same" else "cleared"
   # A macro reference at or after the last refusal could expand into a `(`
   # that clears it. The refusal stands, but is not certain (#560).
   if (identical(verdict, "none") && any(blind >= max(err))) "macro" else
@@ -958,10 +963,23 @@
         # expands to (r-reviewer on #546).
         refused <- !well_formed &&
           (tail_bad || any(err_tok) || !any(is_macro_tok))
+        # A count with no `= timevar` read after it (`C3 TL`, measured; `C3`
+        # and `C3=`, reasoned the same) leaves PROC HAZARD an ICENSOR with no
+        # time variable, and it stops with SEMANTIC, VARIABLE NOT FOUND
+        # (hazard.c:202), which no `(` clears (#552).
+        no_ctime <- refused && !macro_call && length(kept) >= 1L &&
+          kept_name[[1L]] && !(length(kept) >= 3L &&
+                                 identical(kept[[2L]], "=") && kept_name[[3L]])
+        if (no_ctime) semantic_seen <- TRUE
         if (refused) {
           why <- paste0("PROC HAZARD's ICENSOR is `ICENSOR count = timevar`, ",
                         "two names and nothing else (hazard_y.y:115-122; ",
-                        "hazard_l.l:174-179)")
+                        "hazard_l.l:174-179)",
+                        if (no_ctime) {
+                          paste0("; with no time variable read, it also ",
+                                 "stops with VARIABLE NOT FOUND (hazard.c:202),",
+                                 " which a later `(` does not clear")
+                        })
           proc_rejected <- c(proc_rejected, paste0(
             stmt_text, ": ", why, ", so it rejects this job with a syntax ",
             "error"))
@@ -1103,6 +1121,21 @@
   }
   reset <- if (semantic_seen) "none" else
     .hzr_sas_paren_reset(st, err_stmt, blind_stmt)
+  # The rows were written for a refusal; on a cleared job they would still
+  # say the job does not run, against its warning (#480).
+  if (identical(reset, "cleared") && NROW(untr)) {
+    untr$reason <- gsub(paste0(
+      "rejects this job with a syntax error,? (and|so) it does not run",
+      "(; whatever is emitted here translates a job that does not run)?"),
+      paste0("raises a syntax error here, which a later `(` clears ",
+             "(hazard_l.l:56), so the job runs; see the job's warning"),
+      untr$reason)
+    untr$reason <- gsub(
+      "PROC HAZARD stops the job with a syntax error:",
+      paste0("PROC HAZARD raises a syntax error here (a later `(` clears ",
+             "it, hazard_l.l:56, so the job runs; see its warning):"),
+      untr$reason, fixed = TRUE)
+  }
   # The SELECTION rows say the job is refused only when no `(` clears it;
   # otherwise the verdict is the #461 warning's below.
   for (k in seq_along(sel_bad)) {
@@ -1168,9 +1201,9 @@
       "statement(s) named here and translate the job again."))
   } else if (length(rejected) && identical(reset, "same")) {
     refusal_warnings <- c(refusal_warnings, paste0(
-      .hzr_sas_not_mirrored_lead, "the syntax error in ",
-      paste(what, collapse = "; "), " is followed by a `(` in the same ",
-      "statement, and PROC HAZARD's lexer clears its syntax-error flag at ",
+      .hzr_sas_not_mirrored_lead, "of the syntax error(s) in ",
+      paste(what, collapse = "; "), ", the last is followed by a `(` in its ",
+      "own statement, and PROC HAZARD's lexer clears its syntax-error flag at ",
       "every `(` (hazard_l.l:56). Whether PROC HAZARD then fits the job ",
       "depends on its parser's error recovery, which this translation does ",
       "not reproduce, so it cannot tell whether PROC HAZARD refuses this job ",

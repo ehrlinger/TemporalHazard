@@ -414,3 +414,56 @@ test_that("a refusal a later macro could clear is worded as uncertain (#560)", {
   expect_identical(.hzr_sas_not_run_lead("none"),
                    "PROC HAZARD does not run this job: ")
 })
+
+test_that("paren-reset verdicts read as the binary measured them (#480)", {
+  f <- withr::local_tempfile(fileext = ".sas")
+  job_of <- function(s) {
+    writeLines(paste("%HAZARD( PROC HAZARD DATA=D; EVENT DEAD; TIME TT;",
+                     "PARMS MUE=0.2 THALF=1 NU=1 MUC=0.01;", s, ");"), f)
+    suppressWarnings(hzr_translate_sas(f))
+  }
+  msg_of <- function(job) {
+    tryCatch({
+      eval(job$calls$refusal, new.env())
+      "no warning"
+    }, warning = conditionMessage)
+  }
+  # A `(`-only phase item is refused by the binary (SYNTAX at initprz), so
+  # the verdict is certain, not "cannot tell".
+  m <- msg_of(job_of("EARLY AGE, ();"))
+  expect_match(m, "^PROC HAZARD does not run this job: ")
+  expect_no_match(m, "cannot tell", fixed = TRUE)
+  # Known negative: `EARLY AGE*SEX, LOG();` keeps "cannot tell", and its
+  # wording does not put earlier errors in the `(`'s own statement.
+  m <- msg_of(job_of("EARLY AGE*SEX, LOG();"))
+  expect_match(m, "cannot tell", fixed = TRUE)
+  expect_match(m, "the last is followed by a `(` in its own statement",
+               fixed = TRUE)
+  # On a cleared job the rows no longer say the job does not run.
+  j <- job_of("EARLY AGE*SEX; CONSTANT LOG();")
+  expect_match(msg_of(j), "does not stop this job", fixed = TRUE)
+  expect_no_match(j$untranslated$reason, "stops the job|does not run")
+  expect_match(j$untranslated$reason, "a later `(` clears it", fixed = TRUE)
+})
+
+test_that("ICENSOR with no time variable is not cleared by a later `(` (#552)", {
+  # The binary stops `ICENSOR C3 TL; ... CONSTANT LOG();` with SEMANTIC,
+  # VARIABLE NOT FOUND (hazard.c:202), which no `(` clears.
+  f <- withr::local_tempfile(fileext = ".sas")
+  msg_of <- function(s) {
+    writeLines(paste("%HAZARD( PROC HAZARD DATA=D; EVENT DEAD; TIME TT;", s,
+                     "PARMS MUE=0.2 THALF=1 NU=1 MUC=0.01; CONSTANT LOG(); );"),
+               f)
+    job <- suppressWarnings(hzr_translate_sas(f))
+    tryCatch({
+      eval(job$calls$refusal, new.env())
+      "no warning"
+    }, warning = conditionMessage)
+  }
+  m <- msg_of("ICENSOR C3 TL;")
+  expect_match(m, "^PROC HAZARD does not run this job: ")
+  expect_match(m, "VARIABLE NOT FOUND", fixed = TRUE)
+  # Known negative, measured: `C3=TL,AGE` uses C3 and TL once cleared.
+  expect_match(msg_of("ICENSOR C3=TL,AGE;"), "does not stop this job",
+               fixed = TRUE)
+})
