@@ -980,6 +980,9 @@
         chk <- .hzr_selection_syntax(new_ops)
         sel_ops <- c(sel_ops, chk$keep)
         if (length(chk$bad)) {
+          # A rejected operand is a recorded gap, not a mapped token, as on
+          # the MAXITER path (#506).
+          mapped <- mapped - 1L
           proc_rejected <- c(proc_rejected, paste0(
             names(chk$bad), ": ", chk$bad, ", so PROC HAZARD rejects this ",
             "job with a syntax error"))

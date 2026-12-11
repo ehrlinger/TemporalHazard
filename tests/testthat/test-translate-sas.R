@@ -382,3 +382,18 @@ test_that("a stray `=` on the PROC line keeps the option after it (#474)", {
   expect_identical(emit("PROC HAZARD DATA = MAXITER = 50 ;"),
                    list(maxit = FALSE, rows = 1L))
 })
+
+test_that("a rejected SELECTION operand is not counted as mapped (#506)", {
+  f <- withr::local_tempfile(fileext = ".sas")
+  cov_of <- function(sel) {
+    writeLines(paste0("%HAZARD( PROC HAZARD DATA=D; EVENT DEAD; TIME T; ",
+                      "PARMS MUE=1 THALF=1; SELECTION ", sel,
+                      "; EARLY AGE; );"), f)
+    suppressWarnings(hzr_translate_sas(f))$coverage
+  }
+  ok <- cov_of("SLE=0.2")
+  expect_identical(ok$tokens_mapped, ok$tokens_seen)
+  bad <- cov_of("SLE=ABC")
+  expect_identical(bad$tokens_seen, ok$tokens_seen)
+  expect_identical(bad$tokens_mapped, ok$tokens_mapped - 1L)
+})
