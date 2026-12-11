@@ -356,3 +356,85 @@ test_that("rows identical in every fit input may swap, and change nothing (#515)
     expect_equal(b$sw$steps$p_value, a$sw$steps$p_value, tolerance = 1e-6)
   }
 })
+
+test_that("a counting-process Surv() names its entry and status columns (#680)", {
+  d <- rt_avc()
+  d$start <- ifelse(seq_len(nrow(d)) %% 2 == 0, d$int_dead / 2, 0)
+  f <- suppressWarnings(hazard(survival::Surv(start, int_dead, dead) ~ age,
+                               data = d, dist = "weibull",
+                               theta = c(0.5, 1, 0), fit = FALSE))
+  cols <- lapply(.hzr_fit_row_inputs(f), `[[`, "column")
+  expect_identical(cols$time_lower, "start")
+  expect_identical(cols$status, "dead")
+  # A recoded response is not one column of `data`, so none is claimed.
+  d$lo <- ifelse(d$dead == 1, d$int_dead * 0.8, d$int_dead)
+  d$hi <- ifelse(d$dead == 1, d$int_dead, Inf)
+  g <- suppressWarnings(hazard(survival::Surv(lo, hi, type = "interval2") ~ age,
+                               data = d, dist = "weibull",
+                               theta = c(0.5, 1, 0), fit = FALSE))
+  cols <- lapply(.hzr_fit_row_inputs(g), `[[`, "column")
+  expect_true(is.na(cols$status))
+  expect_true(is.na(cols$time_lower))
+})
+
+test_that("a multiphase fit's global x is a key, not a requirement (#567)", {
+  d <- rt_avc()
+  d$tt <- ceiling(d$int_dead / 12)
+  d$z <- d$age + seq_len(nrow(d)) / 1000
+  d$w <- seq_len(nrow(d))
+  fit <- suppressWarnings(hazard(time = d$tt, status = d$dead,
+                                 x = as.matrix(d["z"]), dist = "weibull",
+                                 theta = c(0.5, 1, 0), fit = TRUE))
+  d <- d[, setdiff(names(d), "int_dead")]
+  perm <- rt_shuffle_within(d[c("tt", "dead")], seed = 567)
+  mp <- fit
+  mp$spec$dist <- "multiphase"
+  # The phase design is z; the global x is w, which the likelihood never
+  # reads. Rows reordered within ties move w and z.
+  mp$data$x <- as.matrix(d["w"])
+  mp$fit$x_list <- list(constant = as.matrix(d["z"]))
+  dz <- d
+  dz$z <- d$z[perm]
+  dz$w <- d$w
+  # Only the global x moved: the phase design, which the likelihood reads,
+  # is in order, so the screen is not refused.
+  dw <- d
+  dw$w <- d$w[perm]
+  expect_no_condition(.hzr_check_data_row_order(mp, dw, score = TRUE))
+  # The phase design moving is still refused.
+  expect_error(.hzr_check_data_row_order(mp, dz, score = TRUE),
+               "phase `constant` covariate `z`")
+  # A missing global x column does not block the order being proven.
+  expect_no_condition(.hzr_check_data_row_order(mp, d[names(d) != "w"],
+                                                score = TRUE))
+  # On a single-distribution fit the global x is still required.
+  sd <- mp
+  sd$spec$dist <- "weibull"
+  sd$fit$x_list <- NULL
+  expect_error(.hzr_check_data_row_order(sd, dw, score = TRUE),
+               "covariate `w`")
+})
+
+test_that("an upper bound on rows that do not read it is not compared (#567)", {
+  d <- rt_avc()
+  d$tt <- ceiling(d$int_dead / 12)
+  d$z <- d$age + seq_len(nrow(d)) / 1000
+  # Right-censored and event rows carry an arbitrary upper bound, unused.
+  d$up <- d$tt + seq_len(nrow(d))
+  fit <- suppressWarnings(hazard(time = d$tt, status = d$dead,
+                                 time_upper = d$up,
+                                 x = as.matrix(d["z"]), dist = "weibull",
+                                 theta = c(0.5, 1, 0), fit = FALSE))
+  d <- d[, setdiff(names(d), "int_dead")]
+  perm <- rt_shuffle_within(d[c("tt", "dead", "z")], seed = 1)
+  inputs <- .hzr_fit_row_inputs(fit)
+  # No row reads it, so it is constant where used and not an input at all.
+  expect_null(inputs$time_upper)
+  # Swapping the unused bounds of tied rows is not a refusal.
+  d2 <- d
+  tied <- which(duplicated(d$tt) | duplicated(d$tt, fromLast = TRUE))
+  sw <- tied[d$tt[tied] == d$tt[tied[1L]]][1:2]
+  d2$up[sw] <- d2$up[rev(sw)]
+  expect_no_error(suppressWarnings(
+    .hzr_check_data_row_order(fit, d2, score = TRUE)))
+})
