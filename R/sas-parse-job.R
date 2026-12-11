@@ -469,7 +469,9 @@
 #' * `"same"`: as `"cleared"`, except that a refusal sits in that statement
 #'   itself. PROC HAZARD's parser recovery then decides, and the binary
 #'   fits `EARLY AGE*SEX, LOG();` but stops `EARLY 1AGE, SEX, LOG();` and
-#'   `EARLY AGE=ABC, LOG();` before fitting.
+#'   `EARLY AGE=ABC, LOG();` before fitting. A refusal in a PARMS statement
+#'   that holds the `(` is `"none"` instead: `PARMS ... NU=ABC ();` exits
+#'   SYNTAX (#480).
 #' * `"none"`: no `(` clears the refusals, so the refusal stands.
 #' * `"macro"`: as `"none"`, but a macro reference sits at or after the last
 #'   refusal, with no dirty `(` after the refusals, so a `(` it expands to
@@ -485,9 +487,11 @@
 #' @param err Indices of statements carrying a syntax refusal.
 #' @param blind Indices of statements this translation cannot judge.
 #' @param macro Indices of statements holding a macro reference.
+#' @param parms Indices of the PARMS statements.
 #' @return `"cleared"`, `"same"`, `"none"` or `"macro"`.
 #' @noRd
-.hzr_sas_paren_reset <- function(st, err, blind, macro = integer(0)) {
+.hzr_sas_paren_reset <- function(st, err, blind, macro = integer(0),
+                                 parms = integer(0)) {
   if (!length(err)) return("none")
   has <- grepl("(", st, fixed = TRUE)
   has[[1L]] <- FALSE
@@ -504,8 +508,11 @@
   # the binary exits SYNTAX at initprz with no fit (#480).
   body <- sub("^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*", "", s)
   paren_item <- grepl("(^|,)[[:space:]]*[(][()[:space:]]*(,|$)", body)
+  # A refusal in a PARMS statement that holds the `(` stops the job: measured
+  # on avc, `PARMS ... NU=ABC ();` and `PARMS MUE=0.2 NU=ABC ( THALF=1 );`
+  # exit SYNTAX (#480).
   verdict <- if (!clean || any(err > last) || any(blind >= last)) "none" else
-    if (any(err == last) && paren_item) "none" else
+    if (any(err == last) && (paren_item || last %in% parms)) "none" else
       if (any(err == last)) "same" else "cleared"
   # A macro reference at or after the last refusal could expand into a `(`
   # that clears it. The refusal stands, but is not certain (#560).
@@ -514,6 +521,52 @@
   dirty_after <- !clean && last > max(err)
   if (identical(verdict, "none") && !dirty_after &&
         any(macro >= max(err))) "macro" else verdict
+}
+
+# The statement(s) a PARMS refusal belongs to: for each operand named in
+# `what` ("PARMS NU=ABC"), the last PARMS statement whose text (`=` closed up)
+# holds it as a whole operand; the last PARMS statement when none does (#480).
+.hzr_sas_parms_err_stmt <- function(what, text, stmts) {
+  out <- integer(0)
+  for (op in sub("^PARMS ", "", what)) {
+    hit <- vapply(text, function(t) {
+      op %in% strsplit(trimws(t), "[[:space:]]+")[[1L]]
+    }, logical(1L))
+    out <- c(out, if (any(hit)) max(as.integer(names(text)[hit])) else
+      max(stmts))
+  }
+  unique(out)
+}
+
+#' Does a later `(` clear PROC HAZPRED's syntax-error flag for this block?
+#'
+#' `hazpred_l.l:32` clears the flag at every `(`, as PROC HAZARD's lexer does
+#' (#480). Judged against the HAZPRED binary
+#' (`tests/testthat/fixtures/paren-reset-oracle-480.csv`): the refusals are
+#' cleared when the block's last statement with a `(` is a `TIME NAME ...`
+#' with nothing but whitespace and `)` after its last `(`, and every
+#' statement after it is a TIME or ID with one NAME. A refusal in that TIME
+#' statement itself is cleared too (`TIME TT AGE ();` runs). Anything else,
+#' a `(` on the PROC line included, leaves the refusal standing, which can
+#' only keep one PROC HAZPRED would clear (`OUT=P = NOCL ();` runs).
+#' @param st The block's statements, split at `;`, the PROC line first.
+#' @param err Indices of statements carrying a syntax refusal.
+#' @param blind Indices of statements not judged for a syntax error.
+#' @return `"cleared"` or `"none"`.
+#' @noRd
+.hzr_hazpred_paren_reset <- function(st, err, blind) {
+  if (!length(err)) return("none")
+  has <- grepl("(", st, fixed = TRUE)
+  has[[1L]] <- FALSE
+  if (!any(has)) return("none")
+  last <- max(which(has))
+  s <- trimws(st[[last]])
+  tail <- substring(s, max(gregexpr("(", s, fixed = TRUE)[[1L]]) + 1L)
+  tail <- trimws(gsub(")", " ", tail, fixed = TRUE))
+  head <- substring(s, 1L, regexpr("(", s, fixed = TRUE) - 1L)
+  opens <- grepl("^TIME[[:space:]]+[_A-Z][_A-Z0-9]*([[:space:]]|$)", head)
+  if (nzchar(tail) || !opens || .hzr_sas_is_macro(s) || any(err > last) ||
+        any(blind > last)) "none" else "cleared"
 }
 
 # The lead of a refusal: certain, or uncertain when a macro reference after
@@ -820,6 +873,7 @@
   statements <- list()
   icensor_unread <- NULL
   parms_ops <- character(0)
+  parms_text <- character(0)
   sel_ops <- NULL
   sel_bad <- character(0)
   saw_restrict <- FALSE
@@ -837,6 +891,23 @@
     # all) for .hzr_parse_parms()/.hzr_parse_phase_covars() to split.
     ops_text <- trimws(substring(stmt_text, nchar(kw) + 1L))
     token <- .hzr_sas_token(kw, "HAZARD", "STMT")
+    # A group of only parentheses closing a PARMS statement (`PARMS MUE=0.2
+    # THALF=1 ();`) is no operand: its `(` clears the syntax-error flag, `)`
+    # is whitespace (hazard_l.l:32), and the binary fits the job as written
+    # without it (measured, data-raw/paren-reset-oracle-480.R). The `(`
+    # stays in `st`, where .hzr_sas_paren_reset() places it (#480).
+    # Only after a complete `KEY=VALUE`: a dangling `THALF=` or a bare key
+    # could otherwise pair with the next PARMS statement's operand once the
+    # group no longer stands between them, and fit a job the binary refuses.
+    if (identical(token, "PARAMETERS") &&
+          grepl("=[[:space:]]*[^=()[:space:]]+[[:space:]]*[(][()[:space:]]*$",
+                stmt_text)) {
+      stmt_text <- trimws(sub("[(][()[:space:]]*$", "", stmt_text))
+      w <- strsplit(stmt_text, " ", fixed = TRUE)[[1L]]
+      w <- w[nzchar(w)]
+      ops <- w[-1L]
+      ops_text <- trimws(substring(stmt_text, nchar(kw) + 1L))
+    }
     seen <- seen + 1L
     # A macro expands before PROC HAZARD's lexer runs, into anything,
     # including a `(` or a syntax error.
@@ -858,10 +929,19 @@
     # translation does not see (`RESTRICT A*B`, `SELECTION SLE=ABC`,
     # `WEIGHT 2W`), which sets the flag again after a `(` and was measured
     # to be refused, so it cannot follow a `(` that is to clear the job.
-    # SELECTION's operands are now checked by .hzr_selection_syntax() (N3,
-    # #504 review), but that check is not shown to catch every error PROC
-    # HAZARD raises there, so SELECTION stays blind here.
-    if (!token %in% c("PARAMETERS", "EARLY", "CONSTANT", "LATE")) {
+    # Two kinds are judged, because the grid in
+    # data-raw/paren-reset-oracle-480.R measured them (#480): a one-NAME
+    # TIME, EVENT, RCENSOR, LCENSOR or WEIGHT, a RESTRICT whose operands are
+    # all NAMEs (`varlist`, hazard_y.y:235, :253-255), and a SELECTION whose
+    # operands .hzr_selection_syntax() (N3, #504 review) passes, with no
+    # parenthesis or macro of its own (below). After a `(`, neither sets the
+    # flag again, and each refused form in the grid is one the checks flag.
+    is_name <- grepl("^[_A-Z][_A-Z0-9]*$", ops)
+    one_name <- (token %in% c("TIME", "EVENT", "RCENSOR", "LCENSOR", "WEIGHT") &&
+                   length(ops) == 1L && all(is_name)) ||
+      (identical(token, "RESTRICT") && length(ops) >= 1L && all(is_name))
+    if (!token %in% c("PARAMETERS", "EARLY", "CONSTANT", "LATE") &&
+          !one_name) {
       blind_stmt <- c(blind_stmt, i)
     }
     if (token %in% c("EARLY", "CONSTANT", "LATE")) {
@@ -1039,6 +1119,7 @@
       PARAMETERS = {
         parms_ops <- c(parms_ops, ops)
         parms_stmt <- c(parms_stmt, i)
+        parms_text[[as.character(i)]] <- gsub("\\s*=\\s*", "=", ops_text)
       },
       # SAS accepts `SLE = 0.2`. Splitting that on whitespace left three
       # tokens, recorded as untranslated, and the screen ran at the DEFAULT
@@ -1065,6 +1146,8 @@
           proc_what <- c(proc_what, names(chk$bad))
           sel_bad <- c(sel_bad, chk$bad)
           err_stmt <- c(err_stmt, i)
+        } else if (!grepl("[()&%]", stmt_text)) {
+          blind_stmt <- setdiff(blind_stmt, i)
         }
       },
       # RESTRICT constrains which variables the screen may select
@@ -1124,14 +1207,16 @@
   # A later `(` clears PROC HAZARD's syntax-error flag (hazard_l.l:56), so a
   # syntax refusal before the job's last `(` does not stop the job (#461).
   # A SEMANTIC refusal is not a syntax error and nothing clears it.
-  # The PARMS operands are parsed together, so a PARMS refusal is placed at
-  # the LAST PARMS statement. That can only keep a refusal PROC HAZARD would
-  # have cleared, never clear one it keeps.
+  # The PARMS operands are parsed together, so each PARMS refusal is placed
+  # at the last PARMS statement whose text holds the operand it names, and at
+  # the last PARMS statement when none does. A later placement can only keep
+  # a refusal PROC HAZARD would have cleared, never clear one it keeps.
   if (length(parms$rejected_parms)) {
-    err_stmt <- c(err_stmt, max(parms_stmt))
+    err_stmt <- c(err_stmt, .hzr_sas_parms_err_stmt(
+      parms$rejected_parms_what, parms_text, parms_stmt))
   }
   reset <- if (semantic_seen) "none" else
-    .hzr_sas_paren_reset(st, err_stmt, blind_stmt, macro_stmt)
+    .hzr_sas_paren_reset(st, err_stmt, blind_stmt, macro_stmt, parms_stmt)
   # The rows were written for a refusal; on a cleared job they would still
   # say the job does not run, against its warning (#480).
   if (identical(reset, "cleared") && NROW(untr)) {
@@ -4087,32 +4172,79 @@
   }
 
   time_syntax_error <- character(0)
+  # Where the syntax refusals sit against the block's last `(`, which clears
+  # PROC HAZPRED's flag as it clears PROC HAZARD's (hazpred_l.l:32, #480).
+  # The PROC line (statement 1) carries the option refusals.
+  pred_err <- if (!is.null(pred_syntax_error) || length(bad_ds)) 1L else
+    integer(0)
+  pred_blind <- integer(0)
   for (i in seq_along(st)[-1L]) {
-    w <- strsplit(trimws(st[[i]]), " ", fixed = TRUE)[[1L]]
+    # `)` is whitespace to PROC HAZPRED's lexer (hazpred_l.l:12), and a
+    # closing group of parentheses only clears the flag: `TIME TT ();` names
+    # TT. A word after a `(` is unexpected text in the HZPP state the `(`
+    # starts (hazpred_l.l:32, :56), so it is refused below, not read.
+    body <- sub("[(][()[:space:]]*$", "", st[[i]])
+    w <- strsplit(trimws(gsub(")", " ", body, fixed = TRUE)), " ",
+                  fixed = TRUE)[[1L]]
     w <- w[nzchar(w)]
     if (!length(w)) next
     kw <- w[[1L]]
     token <- .hzr_sas_token(kw, "HAZPRED", "STMT")
     seen <- seen + 1L
+    # A statement this translation cannot judge for a syntax error: unknown,
+    # a macro, or other than TIME or ID with one NAME.
+    if (is.na(token) || .hzr_sas_is_macro(st[[i]]) ||
+          !(token %in% c("TIME", "ID") && length(w) == 2L &&
+              grepl("^[_A-Z][_A-Z0-9]*$", w[[2L]]))) {
+      pred_blind <- c(pred_blind, i)
+    }
     if (is.na(token)) {
       note(kw, "unknown HAZPRED statement")
       next
     }
     mapped <- mapped + 1L
+    if (grepl("(", body, fixed = TRUE) && !.hzr_sas_is_macro(body)) {
+      pred_err <- c(pred_err, i)
+      stmt_text <- trimws(st[[i]])
+      why <- paste0(
+        "text after a `(`, which PROC HAZPRED's lexer reads in its option ",
+        "state as unexpected text (hazpred_l.l:32, :56), a syntax error, and ",
+        "PROC HAZPRED stops (initprz.c:53-55)")
+      time_syntax_error <- c(time_syntax_error, paste0(stmt_text, ": ", why))
+      note(stmt_text, why)
+      mapped <- mapped - 1L
+      next
+    }
     # `TIME NAME` (hazpred_y.y:80): the grid variable predictions are made
     # at. The last one written is the one setvar(11, ...) keeps.
     if (identical(token, "TIME")) time_var <- if (length(w) >= 2L) w[[2L]] else NA_character_
     # `timestmt : TIME NAME` (hazpred_y.y:80) takes exactly one name. A
     # second is a syntax error (common/yyerror.c:19), and PROC HAZPRED stops
     # (hazpred/initprz.c:53-55), as PROC HAZARD does on a multi-operand TIME
-    # (#431). A later `(` clears the flag (hazpred_l.l:32), and a macro
-    # operand can expand to one name, so neither carries the verdict.
-    if (identical(token, "TIME") && length(w) > 2L && !any(.hzr_sas_is_macro(w[-1L])) &&
-          !grepl("(", paste(st[-seq_len(i)], collapse = ";"), fixed = TRUE)) {
+    # (#431). A macro operand can expand to one name, so it carries no
+    # verdict. A later `(` can clear the flag (hazpred_l.l:32): where it
+    # does is decided below, from every refusal's place (#480).
+    if (identical(token, "TIME") && length(w) > 2L && !any(.hzr_sas_is_macro(w[-1L]))) {
+      pred_err <- c(pred_err, i)
       stmt_text <- paste(w, collapse = " ")
       why <- paste0(
         "more than one operand; PROC HAZPRED's TIME takes exactly one variable ",
         "name (hazpred_y.y:80), so a second one is a syntax error ",
+        "(common/yyerror.c:19) and PROC HAZPRED stops (initprz.c:53-55)")
+      time_syntax_error <- c(time_syntax_error, paste0(stmt_text, ": ", why))
+      note(stmt_text, why)
+      mapped <- mapped - 1L
+    }
+    # `idstmt : ID NAME` (hazpred_y.y:83) is the same rule: `ID ();` and
+    # `ID A B;` exit SYNTAX (measured, data-raw/paren-reset-oracle-480.R).
+    if (identical(token, "ID") && length(w) != 2L &&
+          !any(.hzr_sas_is_macro(w[-1L]))) {
+      pred_err <- c(pred_err, i)
+      stmt_text <- paste(w, collapse = " ")
+      why <- paste0(
+        if (length(w) > 2L) "more than one operand" else "no operand",
+        "; PROC HAZPRED's ID takes exactly one variable name ",
+        "(hazpred_y.y:83), so anything else is a syntax error ",
         "(common/yyerror.c:19) and PROC HAZPRED stops (initprz.c:53-55)")
       time_syntax_error <- c(time_syntax_error, paste0(stmt_text, ": ", why))
       note(stmt_text, why)
@@ -4188,13 +4320,36 @@
   for (a in absent) note(a, macro_refusal)
   # A stray `=` is a syntax error PROC HAZPRED stops on too; recording it
   # alone left predict() in the document (#498, Copilot).
+  # A `(` in a later statement clears the syntax refusals before it (#480).
+  # The block is then not refused for them, but what PROC HAZPRED predicts is
+  # what its parser's recovery left, so the predictions still stop.
+  pred_reset <- .hzr_hazpred_paren_reset(st, pred_err, pred_blind)
+  pred_syntax <- c(pred_syntax_error, time_syntax_error, bad_ds)
+  cleared_text <- function(x) {
+    x <- gsub(
+      "(,? and rejects this job|; PROC HAZPRED then stops|,? and PROC HAZPRED stops)",
+      ", which a later `(` clears (hazpred_l.l:32), so PROC HAZPRED does not stop for it",
+      x)
+    gsub(" \\(initprz.c:53-55\\)", "", x)
+  }
+  if (identical(pred_reset, "cleared")) {
+    untr$reason <- cleared_text(untr$reason)
+    pred_syntax <- cleared_text(pred_syntax)
+  }
   ds_refusal <- c(
-    if (!is.null(pred_syntax_error)) paste0(
+    if (length(pred_syntax) && identical(pred_reset, "cleared")) paste0(
+      "PROC HAZPRED does not stop this block for the syntax error(s) in it (",
+      paste(pred_syntax, collapse = "; "), "), because a `(` in a later ",
+      "statement clears its syntax-error flag (hazpred_l.l:32). Past its ",
+      "parse, the block is what its parser's error recovery leaves, which ",
+      "this translation does not reproduce. Correct the statement(s) named ",
+      "here and translate the job again."),
+    if (!is.null(pred_syntax_error) && !identical(pred_reset, "cleared")) paste0(
       "PROC HAZPRED rejects this block: ", pred_syntax_error, "."),
-    if (length(time_syntax_error)) paste0(
+    if (length(time_syntax_error) && !identical(pred_reset, "cleared")) paste0(
       "PROC HAZPRED rejects this block: ", paste(time_syntax_error, collapse = "; "), "."),
     if (length(absent)) macro_refusal,
-    if (length(bad_ds)) paste0(
+    if (length(bad_ds) && !identical(pred_reset, "cleared")) paste0(
       "PROC HAZPRED rejects this block: ", paste(bad_ds, collapse = "; "),
       ". Correct the option(s) named here and translate the job again."))
 
