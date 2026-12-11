@@ -454,6 +454,20 @@ one handler catches the whole family.
   for each record. The z-tests for that phase's `m` and `nu` do not
   apply to a flat record.
 
+- `fit$fit$refit_start`, `fit$fit$refit_objectives` and
+  `fit$fit$refit_refusal`: set only on a multiphase fit that
+  [`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md)
+  refitted to add or drop a term. Each such refit runs twice, from the
+  current fit's estimates (`"warm"`) and from the model's default start
+  (`"default"`), and keeps the higher objective; when neither start
+  gives a usable fit, the default start's outcome is kept: its error is
+  raised, or its non-converged fit is returned with both objectives
+  `NA`. `refit_start` names the start kept, `refit_objectives` holds
+  both objectives (`NA` for a start that failed or did not converge),
+  and `refit_refusal`, when present, is the other start's refusal at a
+  shape-parameter limit. A fit from `hazard()` itself carries none of
+  them.
+
 ## Details
 
 Control parameters:
@@ -966,10 +980,10 @@ summary(fit2)
 #> Coefficients:
 #>          estimate   std_error     z_stat      p_value
 #> mu    0.121938323 0.062299561  1.9572902 5.031335e-02
-#> nu    1.143693956 0.084297244 13.5673944 6.250475e-42
+#> nu    1.143693955 0.084297244 13.5673944 6.250475e-42
 #> beta1 0.001710112 0.008807807  0.1941586 8.460517e-01
 #> beta2 0.156102262 0.090593058  1.7231151 8.486772e-02
-#> beta3 0.017258366 0.362941256  0.0475514 9.620738e-01
+#> beta3 0.017258365 0.362941256  0.0475514 9.620738e-01
 
 # \donttest{
 # -- Parametric survival with Kaplan-Meier overlay -----------------
