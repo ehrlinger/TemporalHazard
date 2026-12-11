@@ -2189,7 +2189,17 @@
       # WEIBULL logic, so they are refusals on every path (U1 review).
       not_traced <- length(constraint_flags) && !saw_weibull &&
         !isTRUE(setg3$entry)
-      construct <- sprintf("GAMMA=%g ALPHA=%g ETA=%g%s", late_full[["gamma"]],
+      # SETG3900 is about TAU, which the shape triple leaves out; name the
+      # value written, so "correct the operand(s) named here" can be done
+      # (#474).
+      construct <- sprintf("%sGAMMA=%g ALPHA=%g ETA=%g%s",
+                           if (identical(setg3$refusal, "(SETG3900)") &&
+                                 !tau_absent) {
+                             sprintf("TAU=%g ", late[["tau"]])
+                           } else {
+                             ""
+                           },
+                           late_full[["gamma"]],
                            late_full[["alpha"]], late_full[["eta"]],
                            if (length(fixed_late_user)) {
                              paste0(" fixed:",

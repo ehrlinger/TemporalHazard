@@ -2200,3 +2200,16 @@ test_that("SETG1 records the refusal it reaches first: DELTA, THALF, M and NU (#
   expect_match(p$no_result_reason, "produced no result", fixed = TRUE)
   expect_identical(p$no_result_kind, "no_result")
 })
+
+test_that("a SETG3900 refusal names the TAU written (#474)", {
+  # Under WEIBULL the row's construct is the SETG3 trace's shape triple,
+  # which leaves TAU out, while the message asks to correct the operand
+  # named. The TAU written is now named; other entry codes are unchanged.
+  got <- .hzr_parse_parms(c("MUL=0.2", "TAU=0", "FIXTAU", "GAMMA=1", "ETA=1",
+                            "FIXGE2", "WEIBULL"))
+  expect_identical(got$untranslated$construct,
+                   "TAU=0 GAMMA=1 ALPHA=1 ETA=1 fixed:tau")
+  got <- .hzr_parse_parms(c("MUL=0.2", "TAU=1", "GAMMA=0", "FIXGAMMA",
+                            "ETA=1", "FIXGE2", "WEIBULL"))
+  expect_false(any(startsWith(got$untranslated$construct, "TAU=")))
+})

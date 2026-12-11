@@ -362,3 +362,23 @@ test_that("a second PARMS statement adds to the first rather than replacing it",
   expect_length(fit, 1L)
   expect_equal(fit[[1L]][[3L]]$dist, "multiphase")
 })
+
+test_that("a stray `=` on the PROC line keeps the option after it (#474)", {
+  # `DATA=D = MAXITER=50` lost MAXITER=50 with the stray `=`; an orphan
+  # value (`DATA = MAXITER = 50` leaves `50`) is still dropped.
+  f <- withr::local_tempfile(fileext = ".sas")
+  emit <- function(proc) {
+    writeLines(paste("%HAZARD(", proc,
+                     "EVENT DEAD; TIME T; PARMS MUE=1 THALF=1; );"), f)
+    job <- suppressWarnings(hzr_translate_sas(f))
+    list(maxit = grepl("maxit = 50", paste(deparse(job$calls$fit),
+                                          collapse = " "), fixed = TRUE),
+         rows = NROW(job$untranslated))
+  }
+  expect_identical(emit("PROC HAZARD DATA=D MAXITER=50 ;"),
+                   list(maxit = TRUE, rows = 0L))
+  expect_identical(emit("PROC HAZARD DATA=D = MAXITER=50 ;"),
+                   list(maxit = TRUE, rows = 1L))
+  expect_identical(emit("PROC HAZARD DATA = MAXITER = 50 ;"),
+                   list(maxit = FALSE, rows = 1L))
+})

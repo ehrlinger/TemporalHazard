@@ -515,7 +515,7 @@
   # "unknown option" row per leftover token (#433 review 2).
   stray <- which(toks == "=")
   if (length(stray)) {
-    drop <- unique(c(stray, stray[stray < length(toks)] + 1L))
+    drop <- .hzr_sas_stray_drop(toks, stray)
     leftover <- paste(toks[drop], collapse = " ")
     toks <- toks[-drop]
     proc_syntax_error <- paste0(
@@ -3864,7 +3864,7 @@
   pred_syntax_error <- NULL
   stray <- which(toks == "=")
   if (length(stray)) {
-    drop <- unique(c(stray, stray[stray < length(toks)] + 1L))
+    drop <- .hzr_sas_stray_drop(toks, stray)
     leftover <- paste(toks[drop], collapse = " ")
     toks <- toks[-drop]
     pred_syntax_error <- paste0(
@@ -4370,4 +4370,22 @@
       rep(NA_integer_, length(steps)), rep(paste0(out, " changed after %repeat"), length(steps)), steps
     )
   )
+}
+
+
+#' The tokens a stray `=` on a PROC line takes with it
+#'
+#' The stray `=` itself, and the token after it when that is an orphan value
+#' (`DATA = MAXITER = 50` leaves `50`). A following `KEY=VALUE` option is
+#' its own option and is kept: dropping it lost `MAXITER=50` from
+#' `PROC HAZARD DATA=D = MAXITER=50;`, which emits it without the `=` (#474).
+#'
+#' @param toks The joined PROC-line tokens.
+#' @param stray Indices of the bare `=` tokens.
+#' @return The indices to drop.
+#' @noRd
+.hzr_sas_stray_drop <- function(toks, stray) {
+  nxt <- stray[stray < length(toks)] + 1L
+  nxt <- nxt[!grepl("^[A-Za-z_][A-Za-z0-9_]*=", toks[nxt]) & toks[nxt] != "="]
+  unique(c(stray, nxt))
 }
