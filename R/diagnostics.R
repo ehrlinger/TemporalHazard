@@ -73,7 +73,9 @@ NULL
 #' }
 #'
 #' An attribute `"overall"` is attached with the overall chi-square
-#' statistic, degrees of freedom, and p-value.
+#' statistic, degrees of freedom, and p-value. Its `total_events` is the
+#' weighted event total, a double even for an unweighted fit, where it is a
+#' whole number.
 #'
 #' @examples
 #' data(avc)
@@ -423,11 +425,13 @@ print.hzr_deciles <- function(x, digits = 3, ...) {
   if (!is.null(ov$n_included)) {
     cat(ov$n_included, "subjects, all included.\n")
   }
-  cat(ov$groups, "groups,", ov$total_events, "observed events,",
+  # A weighted total is not a whole number; a count prints as before.
+  cat(ov$groups, "groups,", round(ov$total_events, digits), "observed events,",
       signif(ov$total_expected, digits), "expected\n\n")
 
   # Format for display
   display <- x
+  display$events <- round(display$events, digits)
   display$expected <- signif(display$expected, digits)
   display$observed_rate <- signif(display$observed_rate, digits)
   display$expected_rate <- signif(display$expected_rate, digits)

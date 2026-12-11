@@ -61,7 +61,11 @@ fnv_fit <- function(D) {
 # of two starts and has a variance. The Hessian failure is therefore made
 # here -- the x1 refit converges, keeps its estimate, and carries no variance
 # matrix -- and the premise block asserts each of those.
-fnv_no_variance <- function(env = parent.frame()) {
+# `shape = "matrix"` keeps the variance matrix and makes x1's diagonal NaN,
+# the shape a real singular Hessian can leave, which takes the non-finite
+# diagonal branch of .hzr_wald_p() instead of its !is.matrix one (#558).
+fnv_no_variance <- function(env = parent.frame(), shape = c("na", "matrix")) {
+  shape <- match.arg(shape)
   orig <- .hzr_refit_with_scope
   local_mocked_bindings(
     .hzr_refit_with_scope = function(current, action = c("add", "drop"), var,
@@ -69,8 +73,15 @@ fnv_no_variance <- function(env = parent.frame()) {
       r <- orig(current, action = action, var = var, phase = phase,
                 data = data, ...)
       if (identical(action, "add") && identical(var, "x1")) {
-        r$fit$vcov <- NA
-        r$fit$se <- NA
+        if (shape == "na") {
+          r$fit$vcov <- NA
+          r$fit$se <- NA
+        } else {
+          k <- match(.hzr_candidate_coef_name(r, "x1", "const"),
+                     names(r$fit$theta))
+          r$fit$vcov[k, k] <- NaN
+          r$fit$se[k] <- NaN
+        }
       }
       r
     },
@@ -141,6 +152,25 @@ test_that("the row says the rescue failed, not just that the score did", {
   expect_true(x2_row$fallback)
   expect_false(is.na(x2_row$score))
   expect_lt(x2_row$p_value, 0.05)
+})
+
+test_that("a variance matrix with a non-finite SE is the same failure (#558)", {
+  skip_on_cran()
+  fnv_no_variance(shape = "matrix")
+  D <- fnv_fixture()
+  refit <- suppressWarnings(.hzr_refit_with_scope(
+    fnv_fit(D), action = "add", var = "x1", phase = "const", data = D))
+  expect_true(is.matrix(refit$fit$vcov))
+  k <- match(.hzr_candidate_coef_name(refit, "x1", "const"),
+             names(refit$fit$theta))
+  expect_true(is.nan(refit$fit$vcov[k, k]))
+  out <- suppressWarnings(.hzr_stepwise_forward_step(
+    current = fnv_fit(D), scope = list(const = ~ x1 + x2), data = D,
+    criterion = "score", slentry = 0.05))
+  x1_row <- out$all_scores[out$all_scores$variable == "x1", ]
+  expect_true(is.na(x1_row$score))
+  expect_identical(x1_row$reason, "fallback_no_variance")
+  expect_identical(out$n_uncomputable, 1L)
 })
 
 test_that("n_wald_fallbacks counts rescues, not attempts", {

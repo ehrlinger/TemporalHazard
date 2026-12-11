@@ -810,9 +810,11 @@
   # A multiphase likelihood reads only the phase designs, never the global
   # `x`, so `x` is kept as a key that can tell rows apart but is not needed
   # for the order to be proven, and a moved column of it is not a refusal
-  # (#567).
+  # (#567). An unfitted object has no phase designs, so there `x` stays
+  # required.
   global_x <- cols(d$x, "covariate")
-  if (identical(current$spec$dist, "multiphase")) {
+  if (identical(current$spec$dist, "multiphase") &&
+        !is.null(current$fit$x_list)) {
     global_x <- lapply(global_x, function(inp) {
       inp$optional <- TRUE
       inp
@@ -835,9 +837,10 @@
 #' The columns of a counting-process `Surv(start, stop, event)` left-hand side
 #'
 #' Only that form stores two of its columns verbatim: `start` as `time_lower`
-#' and `event` as the status. A `"left"` or `"interval"` response is recoded
-#' on the way in (`.hzr_surv_response()`), so the stored status and bounds are
-#' not any one column of `data` and are left unnamed (#680).
+#' and, when `event` is coded 0/1, `event` as the status. A `"left"` or
+#' `"interval"` response is recoded on the way in (`.hzr_surv_response()`),
+#' so the stored status and bounds are not any one column of `data` and are
+#' left unnamed (#680).
 #'
 #' @param call The fit's stored call.
 #' @return A named character vector, `time_lower` and `status`, `NA` where no

@@ -82,6 +82,22 @@ test_that("an unfitted multiphase model still carries theta as supplied (#408)",
   expect_identical(obj$fit$theta, c(theta_ok, 0, 0))
 })
 
+test_that("an unfitted model is not held to the global design's width (#558)", {
+  # Both phases have their own formula and take 6 entries; the global design
+  # has 7 columns. The bound against those columns refused this theta.
+  d <- theta_len_data()
+  for (k in 1:5) d[[paste0("v", k)]] <- stats::rnorm(nrow(d))
+  ph <- list(early = hzr_phase("cdf", t_half = 0.5, nu = 1, m = 1,
+                               formula = ~ 1),
+             constant = hzr_phase("constant", formula = ~ age))
+  th <- c(0, log(0.5), 1, 1, log(0.3), 0)
+  obj <- hazard(survival::Surv(time, dead) ~ f1 + v1 + v2 + v3 + v4 + v5,
+                data = d, dist = "multiphase", phases = ph, theta = th,
+                fit = FALSE)
+  expect_identical(ncol(obj$data$x), 7L)
+  expect_identical(obj$fit$theta, th)
+})
+
 test_that("no theta still means the fit builds its own starts (#408)", {
   # Shapes fixed: free, this fixture's nu runs to the step limit from the
   # default start and hazard() refuses (#683). The starts are still built

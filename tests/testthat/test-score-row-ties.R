@@ -407,12 +407,35 @@ test_that("a multiphase fit's global x is a key, not a requirement (#567)", {
   # A missing global x column does not block the order being proven.
   expect_no_condition(.hzr_check_data_row_order(mp, d[names(d) != "w"],
                                                 score = TRUE))
+  # An unfitted multiphase object has no phase designs, so its global x is
+  # still required.
+  unfit <- mp
+  unfit$fit$x_list <- NULL
+  expect_error(.hzr_check_data_row_order(unfit, dw, score = TRUE),
+               "covariate `w`")
   # On a single-distribution fit the global x is still required.
   sd <- mp
   sd$spec$dist <- "weibull"
   sd$fit$x_list <- NULL
   expect_error(.hzr_check_data_row_order(sd, dw, score = TRUE),
                "covariate `w`")
+})
+
+test_that("a real multiphase fit keeps its inherited phase inputs required (#567)", {
+  skip_on_cran() # a multiphase fit
+  d <- rt_avc()
+  fit <- suppressWarnings(hazard(survival::Surv(int_dead, dead) ~ age,
+                                 data = d, dist = "multiphase",
+                                 phases = rt_phases, fit = TRUE))
+  inp <- .hzr_fit_row_inputs(fit)
+  # Both phases inherit `age` from the global formula. The global copy is
+  # only a key; each phase's copy is what the likelihood reads.
+  expect_true(isTRUE(inp[["covariate `age`"]]$optional))
+  for (ph in c("early", "constant")) {
+    nm <- paste0("phase `", ph, "` covariate `age`")
+    expect_true(nm %in% names(inp))
+    expect_null(inp[[nm]]$optional)
+  }
 })
 
 test_that("an upper bound on rows that do not read it is not compared (#567)", {
