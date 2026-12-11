@@ -397,3 +397,20 @@ test_that("a rejected SELECTION operand is not counted as mapped (#506)", {
   expect_identical(bad$tokens_seen, ok$tokens_seen)
   expect_identical(bad$tokens_mapped, ok$tokens_mapped - 1L)
 })
+
+test_that("a refusal a later macro could clear is worded as uncertain (#560)", {
+  st <- c("PROC HAZARD DATA=D", " EARLY AGE*SEX", " CONSTANT %F")
+  expect_identical(.hzr_sas_paren_reset(st, 2L, 3L), "macro")
+  # Known negative: no macro after the refusal, so it stands as certain.
+  expect_identical(.hzr_sas_paren_reset(st[1:2], 2L, integer(0)), "none")
+  # A macro BEFORE the refusal cannot clear it.
+  st2 <- c("PROC HAZARD DATA=D", " CONSTANT %F", " EARLY AGE*SEX")
+  expect_identical(.hzr_sas_paren_reset(st2, 3L, 2L), "none")
+  # A literal clearing `(` still wins.
+  st3 <- c("PROC HAZARD DATA=D", " EARLY AGE*SEX", " CONSTANT LOG()")
+  expect_identical(.hzr_sas_paren_reset(st3, 2L, integer(0)), "cleared")
+  expect_match(.hzr_sas_not_run_lead("macro"), "unless a macro reference",
+               fixed = TRUE)
+  expect_identical(.hzr_sas_not_run_lead("none"),
+                   "PROC HAZARD does not run this job: ")
+})

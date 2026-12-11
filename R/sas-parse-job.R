@@ -471,6 +471,9 @@
 #'   fits `EARLY AGE*SEX, LOG();` but stops `EARLY 1AGE, SEX, LOG();` and
 #'   `EARLY AGE=ABC, LOG();` before fitting.
 #' * `"none"`: no `(` clears the refusals, so the refusal stands.
+#' * `"macro"`: as `"none"`, but a statement this translation cannot judge
+#'   (a macro reference) sits at or after the last refusal, so a `(` it
+#'   expands to could clear them. The refusal stands, worded as uncertain.
 #'
 #' The PROC line (statement 1) is never taken as the clearing statement: the
 #' parser meets a PROC-line error at a token after it, often the `;`, so a
@@ -481,13 +484,13 @@
 #' @param st The job's statements, split at `;`, the PROC line first.
 #' @param err Indices of statements carrying a syntax refusal.
 #' @param blind Indices of statements this translation cannot judge.
-#' @return `"cleared"`, `"same"` or `"none"`.
+#' @return `"cleared"`, `"same"`, `"none"` or `"macro"`.
 #' @noRd
 .hzr_sas_paren_reset <- function(st, err, blind) {
   if (!length(err)) return("none")
   has <- grepl("(", st, fixed = TRUE)
   has[[1L]] <- FALSE
-  if (!any(has)) return("none")
+  if (!any(has)) return(if (any(blind >= max(err))) "macro" else "none")
   last <- max(which(has))
   s <- st[[last]]
   tail <- substring(s, max(gregexpr("(", s, fixed = TRUE)[[1L]]) + 1L)
@@ -495,8 +498,25 @@
   clean <- !nzchar(tail) ||
     (startsWith(tail, "=") &&
        .hzr_sas_lexer_number(trimws(substring(tail, 2L))))
-  if (!clean || any(err > last) || any(blind >= last)) return("none")
-  if (any(err == last)) "same" else "cleared"
+  verdict <- if (!clean || any(err > last) || any(blind >= last)) "none" else
+    if (any(err == last)) "same" else "cleared"
+  # A macro reference at or after the last refusal could expand into a `(`
+  # that clears it. The refusal stands, but is not certain (#560).
+  if (identical(verdict, "none") && any(blind >= max(err))) "macro" else
+    verdict
+}
+
+# The lead of a refusal: certain, or uncertain when a macro reference after
+# the refusal could expand into a clearing `(` (#560).
+.hzr_sas_not_run_lead <- function(reset) {
+  if (identical(reset, "macro")) {
+    paste0("PROC HAZARD does not run this job unless a macro reference in ",
+           "or after the statement(s) named expands to a `(`, which clears ",
+           "the syntax-error flag (hazard_l.l:56); this translation does not ",
+           "expand macros: ")
+  } else {
+    "PROC HAZARD does not run this job: "
+  }
 }
 
 # The verdict for a job whose syntax refusals a later `(` cleared (#461).
@@ -1090,6 +1110,9 @@
       sel_bad[[k]],
       if (identical(reset, "none")) {
         ", so PROC HAZARD rejects this job with a syntax error"
+      } else if (identical(reset, "macro")) {
+        paste0(", so PROC HAZARD rejects this job with a syntax error ",
+               "unless a later macro expands to a `(`")
       }))
   }
   what <- c(proc_syntax_what, proc_what, parms$rejected_parms_what, phase_what)
@@ -1105,7 +1128,7 @@
              "here and translate the job again.")
     } else {
       paste0(
-        "PROC HAZARD does not run this job: ",
+        .hzr_sas_not_run_lead(reset),
         paste(c(parms$rejected_phase, stmt_fatal), collapse = "; "),
         ". Correct the ",
         "statement(s) named here and translate the job again.")
@@ -1156,7 +1179,7 @@
       "statement(s) named here and translate the job again."))
   } else if (length(rejected)) {
     refusal_warnings <- c(refusal_warnings, paste0(
-      "PROC HAZARD does not run this job: ",
+      .hzr_sas_not_run_lead(reset),
       paste(rejected, collapse = "; "), ". The fit below is this ",
       "translation's, not one PROC HAZARD would produce. Correct the ",
       "statement(s) named here and translate the job again."))
