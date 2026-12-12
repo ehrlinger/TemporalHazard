@@ -133,7 +133,15 @@ statement with more than one operand, which takes exactly one name
 (<code>hazard_y.y:106-127</code>), is fitted on the first. Both are warned about
 above the fit and recorded in <code>$untranslated</code>. <code>TIME</code> or <code>EVENT</code> with no
 operand, and no other statement supplying the variable, leaves nothing to
-fit, so that job's fit chunk is a <code><a href="https://rdrr.io/r/base/stop.html" class="external-link">stop()</a></code>.</p>
+fit, so that job's fit is <code>NULL</code>.</p>
+<p>A job <code>PROC HAZARD</code> itself does not run, and for which no fit can stand in,
+binds its fit to <code>NULL</code> under a <code><a href="https://rdrr.io/r/base/warning.html" class="external-link">warning()</a></code> naming the reason, so the
+document renders the other jobs rather than halting at it: a syntax error
+that leaves no model, no phase selected, no <code>DATA=</code>, and a <code>SETG1</code> or
+<code>SETG3</code> entry refusal whose phases <code><a href="hzr_phase.html">hzr_phase()</a></code> will not build. A <code>PROC HAZPRED</code>
+block <code>PROC HAZPRED</code> rejects (a syntax error, an invalid <code>CLIMITS=</code>, a
+missing <code>DATA=</code>, <code>INHAZ=</code>, <code>OUT=</code> or <code>TIME</code>), or one that predicts from
+such a <code>NULL</code> fit, emits the same warning and no prediction.</p>
 <p>A job may contain more than one <code>PROC HAZARD</code> and/or <code>PROC HAZPRED</code> block.
 Every block is preserved: the first of a kind keeps the bare chunk name
 (<code>fit</code>, <code>pred</code>, <code>pred_haz</code>), later ones get <code>fit_2</code>, <code>fit_3</code>, <code>pred_2</code>, and

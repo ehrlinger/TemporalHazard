@@ -76,8 +76,19 @@ statement with more than one operand, which takes exactly one name
 (`hazard_y.y:106-127`), is fitted on the first. Both are warned about
 above the fit and recorded in `$untranslated`. `TIME` or `EVENT` with no
 operand, and no other statement supplying the variable, leaves nothing
-to fit, so that job's fit chunk is a
-[`stop()`](https://rdrr.io/r/base/stop.html).
+to fit, so that job's fit is `NULL`.
+
+A job `PROC HAZARD` itself does not run, and for which no fit can stand
+in, binds its fit to `NULL` under a
+[`warning()`](https://rdrr.io/r/base/warning.html) naming the reason, so
+the document renders the other jobs rather than halting at it: a syntax
+error that leaves no model, no phase selected, no `DATA=`, and a `SETG1`
+or `SETG3` entry refusal whose phases
+[`hzr_phase()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_phase.md)
+will not build. A `PROC HAZPRED` block `PROC HAZPRED` rejects (a syntax
+error, an invalid `CLIMITS=`, a missing `DATA=`, `INHAZ=`, `OUT=` or
+`TIME`), or one that predicts from such a `NULL` fit, emits the same
+warning and no prediction.
 
 A job may contain more than one `PROC HAZARD` and/or `PROC HAZPRED`
 block. Every block is preserved: the first of a kind keeps the bare
