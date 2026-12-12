@@ -541,15 +541,20 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
             break
           }
         }
+        # A refused job writes no OUTHAZ=, so SAS reads whatever dataset of
+        # that name is already on disk: a libref the caller mapped comes
+        # first, and only without one does the block fall back to the NULL
+        # fit below (#822 review).
+        has_libref <- !is.null(librefs) &&
+          sub("[.].*$", "", this_inhaz) %in% names(librefs)
         if (!is.null(match_slot)) {
           fit_ref <- match_slot
-        } else if (!is.null(refused_slot)) {
+        } else if (!is.null(refused_slot) && !has_libref) {
           # Only a job SAS did not run names this dataset: the block reads
           # nothing this file writes, and predicts from the NULL fit below,
           # which warns, rather than counting as unresolved and stopping.
           fit_ref <- refused_slot
-        } else if (!is.null(librefs) &&
-                   sub("[.].*$", "", this_inhaz) %in% names(librefs)) {
+        } else if (has_libref) {
           if (!is.null(loaded_ext[[this_inhaz]])) {
             fit_ref <- loaded_ext[[this_inhaz]]
           } else {
@@ -595,7 +600,9 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
       # The fit it predicts from is NULL, because PROC HAZARD did not run
       # that job: SAS predicts nothing from it, and neither does this (#435).
       ref <- Filter(function(f) identical(f$slot, fit_ref), fits)
-      if (length(ref) && isTRUE(ref[[1L]]$refused) && !is.null(pred_call)) {
+      # A block PROC HAZPRED itself rejects keeps its own reason (#822 review).
+      if (length(ref) && isTRUE(ref[[1L]]$refused) && !isTRUE(r$refused) &&
+            !is.null(pred_call)) {
         pred_call <- as.call(list(quote(warning), paste0(
           "This PROC HAZPRED block predicts from `", fit_ref, "`, which is ",
           "NULL because PROC HAZARD did not run that job, so this document ",

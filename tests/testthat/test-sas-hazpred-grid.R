@@ -1355,3 +1355,26 @@ test_that("a macro statement that may be TIME keeps the grid stop (#822 review)"
   expect_true("warning" %in% heads(job))
   expect_false("stop" %in% heads(job))
 })
+
+test_that("a libref wins over a refused job's OUTHAZ, and a rejection keeps its reason (#822 review 2)", {
+  refused_fit <- c(
+    "%HAZARD( PROC HAZARD OUTHAZ=EX.H; EVENT DEAD; TIME TT;",
+    "PARMS MUE=0.2 THALF=0.3 NU=1 M=1; EARLY AGE; );")
+  # SAS reads the dataset already on disk, since the refused job wrote none.
+  res <- .qmd_822_run(c(
+    .qmd_822_grid, refused_fit,
+    "%HAZPRED( PROC HAZPRED DATA=P INHAZ=EX.H OUT=Q; TIME TT; );"
+  ), librefs = c(EX = "/tmp/some-fit-dir"))
+  expect_true(any(grepl("hzr_read_outhaz", res$src, fixed = TRUE)))
+  expect_true("predict" %in% unlist(lapply(res$job$calls, all.names)))
+  # A block SAS rejects, after a refused fit, warns with its own reason.
+  res <- .qmd_822_run(c(
+    .qmd_822_grid, refused_fit,
+    "%HAZPRED( PROC HAZPRED DATA=P INHAZ=EX.H OUT=Q CLIMITS=-0.9; TIME TT; );"
+  ))
+  expect_null(res$error)
+  expect_true(any(grepl("CLIMITS= takes an unsigned number", res$warnings,
+                        fixed = TRUE)))
+  expect_false(any(grepl("NULL because PROC HAZARD did not run that job",
+                         res$warnings, fixed = TRUE)))
+})
