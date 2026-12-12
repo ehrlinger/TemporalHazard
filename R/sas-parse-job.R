@@ -4391,8 +4391,12 @@
   # translation cannot reproduce (a cleared syntax error, a macro that may
   # supply an option, a substring-matched option) still stop.
   # A block with no TIME statement is refused too (hazpred/timeprc.c:10-14),
-  # whatever stops the grid.
-  time_absent <- grid_refused &&
+  # whatever stops the grid. Only where TIME is provably absent: a macro
+  # reference in the block's statements (`&TIMESTMT;`) is expanded before
+  # PROC HAZPRED parses them, and may be the TIME statement, so such a block
+  # keeps the grid stop and its manual repair (#822 review).
+  body_macro <- any(vapply(st[-1L], .hzr_sas_is_macro, logical(1)))
+  time_absent <- grid_refused && !body_macro &&
     (is.null(time_var) || is.na(time_var) || !nzchar(time_var))
   certain <- c(
     if (identical(pred_reset, "none")) {
@@ -4468,7 +4472,7 @@
     call = if (want_surv) mk("survival") else if (want_haz) mk("hazard"),
     call_haz = if (want_surv && want_haz && !pred_refused) mk("hazard"),
     inhaz = inhaz, grid = grid, untranslated = untr,
-    tokens_seen = seen, tokens_mapped = mapped
+    tokens_seen = seen, tokens_mapped = mapped, refused = pred_refused
   )
 }
 

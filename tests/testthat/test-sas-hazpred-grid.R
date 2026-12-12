@@ -1263,3 +1263,95 @@ test_that("DATA PGM= between the grid and the PROC HAZPRED refuses it", {
     expect_match(refused_494(job), "may rewrite PRED", fixed = TRUE, info = stmt)
   }
 })
+
+# --- #822 review: a block SAS rejects must not halt the document ---------
+# Evaluates every R chunk of the rendered Quarto source, preamble included,
+# because the halts these guard against were in chunks job$calls lacks.
+.qmd_822_run <- function(lines, librefs = NULL, data = list()) {
+  f <- withr::local_tempfile(fileext = ".sas")
+  writeLines(lines, f)
+  job <- suppressWarnings(hzr_translate_sas(f, librefs = librefs))
+  src <- .hzr_render_qmd(job)
+  open <- which(startsWith(src, "```{r"))
+  close <- which(src == "```")
+  env <- new.env(parent = .render_parent())
+  for (nm in names(data)) assign(nm, data[[nm]], envir = env)
+  warns <- character(0)
+  err <- NULL
+  for (o in open) {
+    body <- src[(o + 1L):(min(close[close > o]) - 1L)]
+    err <- tryCatch({
+      withCallingHandlers(eval(parse(text = body), env),
+                          warning = function(w) {
+                            warns <<- c(warns, conditionMessage(w))
+                            invokeRestart("muffleWarning")
+                          })
+      NULL
+    }, error = conditionMessage)
+    if (!is.null(err)) break
+  }
+  list(job = job, src = src, error = err, warnings = warns,
+       n_chunks = length(open))
+}
+.qmd_822_grid <- "DATA P; DO TT=1 TO 2; OUTPUT; END; RUN;"
+
+test_that("a rejected HAZPRED resolves no INHAZ, so nothing halts it (#822 review)", {
+  hp <- paste("%HAZPRED( PROC HAZPRED DATA=P INHAZ=EX.H OUT=Q CLIMITS=-0.9;",
+              "TIME TT; );")
+  for (lr in list(NULL, c(EX = "/tmp/nonexistent-fit-dir"))) {
+    res <- .qmd_822_run(c(.qmd_822_grid, hp), librefs = lr)
+    expect_false(any(grepl("inhaz-unresolved", res$src, fixed = TRUE)))
+    expect_false(any(grepl("hzr_read_outhaz", res$src, fixed = TRUE)))
+    expect_true(res$job$inhaz_resolved)
+    # Known positive: chunks ran, and the reader got the warning.
+    expect_gte(res$n_chunks, 1L)
+    expect_null(res$error)
+    expect_true(any(grepl("makes no prediction for this block", res$warnings,
+                          fixed = TRUE)))
+  }
+  # Paired control: the same block with a valid CLIMITS loads the fit.
+  ok <- .qmd_822_run(c(.qmd_822_grid, sub(" CLIMITS=-0.9", "", hp)),
+                     librefs = c(EX = "/tmp/nonexistent-fit-dir"))
+  expect_true(any(grepl("hzr_read_outhaz", ok$src, fixed = TRUE)))
+})
+
+test_that("an INHAZ only a refused job names predicts nothing, not stop (#822 review)", {
+  res <- .qmd_822_run(c(
+    .qmd_822_grid,
+    "%HAZARD( PROC HAZARD OUTHAZ=EX.H; EVENT DEAD; TIME TT;",
+    "PARMS MUE=0.2 THALF=0.3 NU=1 M=1; EARLY AGE; );",
+    "%HAZPRED( PROC HAZPRED DATA=P INHAZ=EX.H OUT=Q; TIME TT; );"
+  ))
+  expect_true(res$job$inhaz_resolved)
+  expect_false(any(grepl("inhaz-unresolved", res$src, fixed = TRUE)))
+  expect_null(res$error)
+  expect_true(any(grepl("NULL because PROC HAZARD did not run that job",
+                        res$warnings, fixed = TRUE)))
+  expect_false("predict" %in% unlist(lapply(res$job$calls, all.names)))
+})
+
+test_that("a macro statement that may be TIME keeps the grid stop (#822 review)", {
+  hp <- function(body) {
+    paste("%HAZPRED( PROC HAZPRED DATA=P INHAZ=EX.H OUT=Q;", body, ");")
+  }
+  heads <- function(job) {
+    vapply(job$calls, function(x) as.character(x[[1L]])[[1L]], "")
+  }
+  f <- withr::local_tempfile(fileext = ".sas")
+  translate <- function(body) {
+    writeLines(c("%LET TIMESTMT=TIME TT;", .qmd_822_grid, hp(body)), f)
+    suppressWarnings(hzr_translate_sas(f))
+  }
+  # Not provably absent: SAS may expand it to TIME TT, so no SAS refusal is
+  # claimed, and the reader is asked to build the grid.
+  job <- translate("&TIMESTMT;")
+  expect_true("stop" %in% heads(job))
+  expect_false("predict" %in% heads(job))
+  msgs <- vapply(job$calls[heads(job) == "stop"], function(x) x[[2L]], "")
+  expect_false(any(grepl("makes no prediction", msgs, fixed = TRUE)))
+  # The literal expansion predicts; with no TIME at all, SAS rejects it.
+  expect_true("predict" %in% heads(translate("TIME TT;")))
+  job <- translate("")
+  expect_true("warning" %in% heads(job))
+  expect_false("stop" %in% heads(job))
+})

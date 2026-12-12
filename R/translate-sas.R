@@ -517,23 +517,37 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
       # The first fit that runs: a fit from a macro the file never calls can
       # hold the bare `fit` slot (#708 review).
       fit_ref <- if (length(fits)) fits[[1L]]$slot else "fit"
-      this_inhaz <- r$inhaz
+      # A block PROC HAZPRED rejects reads no model, so its INHAZ= is not
+      # resolved: neither a load that can fail nor an unresolved-INHAZ stop
+      # may halt the document ahead of its warning (#822 review).
+      this_inhaz <- if (isTRUE(r$refused)) NULL else r$inhaz
       if (!is.null(this_inhaz)) {
         match_slot <- NULL
+        refused_slot <- NULL
         if (length(fits)) {
           for (fi in rev(seq_along(fits))) {
+            if (is.null(fits[[fi]]$outhaz) ||
+                  !identical(.hzr_sas_ds(fits[[fi]]$outhaz),
+                             .hzr_sas_ds(this_inhaz))) {
+              next
+            }
             # A job PROC HAZARD did not run wrote no OUTHAZ=, so an
             # earlier job's dataset of that name is the one read (#435).
-            if (!isTRUE(fits[[fi]]$refused) && !is.null(fits[[fi]]$outhaz) &&
-                  identical(.hzr_sas_ds(fits[[fi]]$outhaz),
-                            .hzr_sas_ds(this_inhaz))) {
-              match_slot <- fits[[fi]]$slot
-              break
+            if (isTRUE(fits[[fi]]$refused)) {
+              if (is.null(refused_slot)) refused_slot <- fits[[fi]]$slot
+              next
             }
+            match_slot <- fits[[fi]]$slot
+            break
           }
         }
         if (!is.null(match_slot)) {
           fit_ref <- match_slot
+        } else if (!is.null(refused_slot)) {
+          # Only a job SAS did not run names this dataset: the block reads
+          # nothing this file writes, and predicts from the NULL fit below,
+          # which warns, rather than counting as unresolved and stopping.
+          fit_ref <- refused_slot
         } else if (!is.null(librefs) &&
                    sub("[.].*$", "", this_inhaz) %in% names(librefs)) {
           if (!is.null(loaded_ext[[this_inhaz]])) {
