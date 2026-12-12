@@ -71,7 +71,16 @@
 #' (`hazard_y.y:106-127`), is fitted on the first. Both are warned about
 #' above the fit and recorded in `$untranslated`. `TIME` or `EVENT` with no
 #' operand, and no other statement supplying the variable, leaves nothing to
-#' fit, so that job's fit chunk is a `stop()`.
+#' fit, so that job's fit is `NULL`.
+#'
+#' A job `PROC HAZARD` itself does not run, and for which no fit can stand in,
+#' binds its fit to `NULL` under a `warning()` naming the reason, so the
+#' document renders the other jobs rather than halting at it: a syntax error
+#' that leaves no model, no phase selected, no `DATA=`, and a `SETG1` or
+#' `SETG3` entry refusal whose phases `hzr_phase()` will not build. A `PROC HAZPRED`
+#' block `PROC HAZPRED` rejects (a syntax error, an invalid `CLIMITS=`, a
+#' missing `DATA=`, `INHAZ=`, `OUT=` or `TIME`), or one that predicts from
+#' such a `NULL` fit, emits the same warning and no prediction.
 #'
 #' A job may contain more than one `PROC HAZARD` and/or `PROC HAZPRED` block.
 #' Every block is preserved: the first of a kind keeps the bare chunk name
@@ -397,7 +406,9 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
       # "object 'AVCS' not found", insert a chunk that fails loudly and
       # explains what the reader still has to supply, right before this
       # fit -- once per distinct dataset name, however many fits reference it.
-      if (!is.null(dname)) {
+      # A job SAS does not run fits nothing, so it needs neither its data nor
+      # its status chunk: either could still halt the render (#435 review).
+      if (!is.null(dname) && !isTRUE(r$sas_refused)) {
         if (!(dname %in% guarded_data)) {
           guard_slot <- .hzr_next_call_name(calls, "data")
           calls[[guard_slot]] <- bquote(
@@ -413,7 +424,7 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
         }
       }
 
-      if (!is.null(r$status_call)) {
+      if (!is.null(r$status_call) && !isTRUE(r$sas_refused)) {
         status_slot <- .hzr_next_call_name(calls, "status")
         calls[[status_slot]] <- r$status_call
       }
@@ -422,6 +433,22 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
       # immediately above the fit, so a render completes and carries the
       # warning in its output instead of halting on it. Kept out of the fit
       # chunk so `job$calls$fit` stays a bare assignment.
+      fit_slot <- .hzr_next_call_name(calls, "fit")
+      # A job PROC HAZARD itself does not run, and for which no fit can stand
+      # in, binds its slot to NULL under a warning, so the document renders
+      # the other jobs instead of halting here (#435, John's 2026-12-11
+      # decision). A stop() call carries its message as its unnamed args.
+      if (isTRUE(r$sas_refused)) {
+        if (identical(r$call[[1L]], quote(stop))) {
+          a <- as.list(r$call)[-1L]
+          a <- a[is.null(names(a)) | names(a) != "call."]
+          r$refusal_warnings <- c(r$refusal_warnings,
+                                  paste0(unlist(a), collapse = ""))
+        }
+        r$refusal_warnings <- c(r$refusal_warnings, paste0(
+          "This document emits no fit for this job: `", fit_slot,
+          "` is NULL, and a prediction from it is not made."))
+      }
       if (length(r$refusal_warnings)) {
         warn_slot <- .hzr_next_call_name(calls, "refusal")
         # warning() pastes its arguments with NO separator, so two reasons
@@ -433,12 +460,13 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
           list(paste(r$refusal_warnings, collapse = "\n\n")),
           list(call. = FALSE)))
       }
-      fit_slot <- .hzr_next_call_name(calls, "fit")
       # Bind the fit: predict() chunks reference the fit by its slot name, and
       # a bare hazard(...) call binds nothing, so those chunks failed with
       # "object 'fit' not found" -- or worse, silently used an unrelated
       # object of that name already in the rendering session (#151).
-      if (is.null(r$stepwise_call)) {
+      if (isTRUE(r$sas_refused)) {
+        calls[[fit_slot]] <- call("<-", as.name(fit_slot), NULL)
+      } else if (is.null(r$stepwise_call)) {
         calls[[fit_slot]] <- call("<-", as.name(fit_slot), r$call)
       } else {
         # A SELECTION job is two chunks: the shape-fixed base fit, then the
@@ -463,12 +491,13 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
       # An ICENSOR job is fitted on PROC HAZARD's interval objective (#543).
       # The note goes on the chunk that calls hazard(): the fit itself, or a
       # SELECTION job's base fit, whose own slot carries the screen's note.
-      if (isTRUE(r$sas_objective)) {
+      if (isTRUE(r$sas_objective) && !isTRUE(r$sas_refused)) {
         obj_slot <- if (is.null(r$stepwise_call)) fit_slot else
           paste0(fit_slot, "_base")
         notes[[obj_slot]] <- .hzr_sas_objective_note()
       }
-      fits[[length(fits) + 1L]] <- list(slot = fit_slot, outhaz = r$outhaz)
+      fits[[length(fits) + 1L]] <- list(slot = fit_slot, outhaz = r$outhaz,
+                                        refused = isTRUE(r$sas_refused))
     } else {
       r <- tryCatch(.hzr_parse_hazpred(b, txt), error = function(e) {
         stop("failed to parse PROC HAZPRED block in ", basename(path), ": ",
@@ -488,23 +517,44 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
       # The first fit that runs: a fit from a macro the file never calls can
       # hold the bare `fit` slot (#708 review).
       fit_ref <- if (length(fits)) fits[[1L]]$slot else "fit"
-      this_inhaz <- r$inhaz
+      # A block PROC HAZPRED rejects reads no model, so its INHAZ= is not
+      # resolved: neither a load that can fail nor an unresolved-INHAZ stop
+      # may halt the document ahead of its warning (#822 review).
+      this_inhaz <- if (isTRUE(r$refused)) NULL else r$inhaz
       if (!is.null(this_inhaz)) {
         match_slot <- NULL
+        refused_slot <- NULL
         if (length(fits)) {
           for (fi in rev(seq_along(fits))) {
-            if (!is.null(fits[[fi]]$outhaz) &&
-                  identical(.hzr_sas_ds(fits[[fi]]$outhaz),
-                            .hzr_sas_ds(this_inhaz))) {
-              match_slot <- fits[[fi]]$slot
-              break
+            if (is.null(fits[[fi]]$outhaz) ||
+                  !identical(.hzr_sas_ds(fits[[fi]]$outhaz),
+                             .hzr_sas_ds(this_inhaz))) {
+              next
             }
+            # A job PROC HAZARD did not run wrote no OUTHAZ=, so an
+            # earlier job's dataset of that name is the one read (#435).
+            if (isTRUE(fits[[fi]]$refused)) {
+              if (is.null(refused_slot)) refused_slot <- fits[[fi]]$slot
+              next
+            }
+            match_slot <- fits[[fi]]$slot
+            break
           }
         }
+        # A refused job writes no OUTHAZ=, so SAS reads whatever dataset of
+        # that name is already on disk: a libref the caller mapped comes
+        # first, and only without one does the block fall back to the NULL
+        # fit below (#822 review).
+        has_libref <- !is.null(librefs) &&
+          sub("[.].*$", "", this_inhaz) %in% names(librefs)
         if (!is.null(match_slot)) {
           fit_ref <- match_slot
-        } else if (!is.null(librefs) &&
-                   sub("[.].*$", "", this_inhaz) %in% names(librefs)) {
+        } else if (!is.null(refused_slot) && !has_libref) {
+          # Only a job SAS did not run names this dataset: the block reads
+          # nothing this file writes, and predicts from the NULL fit below,
+          # which warns, rather than counting as unresolved and stopping.
+          fit_ref <- refused_slot
+        } else if (has_libref) {
           if (!is.null(loaded_ext[[this_inhaz]])) {
             fit_ref <- loaded_ext[[this_inhaz]]
           } else {
@@ -547,6 +597,18 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
 
       pred_call <- .hzr_retarget_fit(r$call, fit_ref)
       pred_haz_call <- .hzr_retarget_fit(r$call_haz, fit_ref)
+      # The fit it predicts from is NULL, because PROC HAZARD did not run
+      # that job: SAS predicts nothing from it, and neither does this (#435).
+      ref <- Filter(function(f) identical(f$slot, fit_ref), fits)
+      # A block PROC HAZPRED itself rejects keeps its own reason (#822 review).
+      if (length(ref) && isTRUE(ref[[1L]]$refused) && !isTRUE(r$refused) &&
+            !is.null(pred_call)) {
+        pred_call <- as.call(list(quote(warning), paste0(
+          "This PROC HAZPRED block predicts from `", fit_ref, "`, which is ",
+          "NULL because PROC HAZARD did not run that job, so this document ",
+          "makes no prediction for it."), call. = FALSE))
+        pred_haz_call <- NULL
+      }
 
       # The grid is an assignment, placed right before the predict() chunk
       # that uses it.

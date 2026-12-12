@@ -131,10 +131,11 @@ test_that("a bare `PROC HAZARD;` is found as a block (#474)", {
     writeLines(paste("%HAZARD(", proc,
                      "EVENT DEAD; TIME T; PARMS MUE=1 THALF=1; );"), f)
     job <- suppressWarnings(hzr_translate_sas(f))
-    expect_identical(names(job$calls), "fit")
-    expect_identical(job$calls$fit[[3L]][[1L]], as.name("stop"))
-    expect_match(job$calls$fit[[3L]][[2L]], "names no DATA= dataset",
-                 fixed = TRUE)
+    # SAS does not run it, so the fit is NULL under a warning (#435).
+    expect_identical(names(job$calls), c("refusal", "fit"))
+    expect_null(job$calls$fit[[3L]])
+    expect_warning(eval(job$calls$refusal), "names no DATA= dataset",
+                   fixed = TRUE)
   }
 })
 

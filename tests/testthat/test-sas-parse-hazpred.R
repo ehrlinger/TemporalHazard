@@ -400,13 +400,15 @@ test_that("a HAZPRED with no DATA=, INHAZ= or OUT= is refused, as %HAZPRED refus
 
   for (drop in names(opts)) {
     job <- pred_job(setdiff(names(opts), drop))
-    expect_length(preds(job), 2L)
+    # SAS predicts nothing, so neither does the document: one warning, no
+    # halt (#514, #435).
+    expect_length(preds(job), 1L)
     called <- unlist(lapply(job$calls, all.names))
     expect_false("predict" %in% called, info = drop)
     for (cl in preds(job)) {
-      expect_identical(cl[[1L]], as.name("stop"), info = drop)
-      expect_error(eval(cl), paste0("no ", drop, "="), fixed = TRUE, info = drop)
-      expect_error(eval(cl), "HAZPRED not attempted", fixed = TRUE, info = drop)
+      expect_identical(cl[[1L]], as.name("warning"), info = drop)
+      expect_warning(eval(cl), paste0("no ", drop, "="), fixed = TRUE, info = drop)
+      expect_warning(eval(cl), "HAZPRED not attempted", fixed = TRUE, info = drop)
     }
     row <- job$untranslated[job$untranslated$construct == paste0(drop, "="), ]
     expect_equal(nrow(row), 1L, info = drop)
@@ -419,7 +421,7 @@ test_that("a HAZPRED with no DATA=, INHAZ= or OUT= is refused, as %HAZPRED refus
   job <- pred_job(character(0))
   expect_setequal(intersect(job$untranslated$construct, paste0(names(opts), "=")),
                   paste0(names(opts), "="))
-  expect_error(eval(preds(job)[[1L]]), "no DATA=, INHAZ= or OUT=", fixed = TRUE)
+  expect_warning(eval(preds(job)[[1L]]), "no DATA=, INHAZ= or OUT=", fixed = TRUE)
 })
 
 # Shared by the two tests below: a fit whose OUTHAZ= the HAZPRED reads.
@@ -446,12 +448,12 @@ test_that("an empty or libref-only DATA=, INHAZ= or OUT= is refused (#498 review
     job <- hp_translate(cases[[k]])
     info <- cases[[k]]
     preds <- job$calls[grepl("^pred", names(job$calls))]
-    expect_length(preds, 2L)
+    expect_length(preds, 1L)
     expect_false("predict" %in% unlist(lapply(job$calls, all.names)), info = info)
     row <- job$untranslated[job$untranslated$construct == paste0(names(cases)[k], "="), ]
     expect_equal(nrow(row), 1L, info = info)
     expect_match(row$reason, "initprz.c:53-55", fixed = TRUE, info = info)
-    expect_error(eval(preds[[1L]]), "initprz.c:53-55", fixed = TRUE, info = info)
+    expect_warning(eval(preds[[1L]]), "initprz.c:53-55", fixed = TRUE, info = info)
   }
   # Known negatives: a LIB.MEMBER and a macro are dataset names SAS reads.
   job <- hp_translate("DATA=PRED INHAZ=OUTEST OUT=WORK.P")
@@ -465,7 +467,7 @@ test_that("a macro value is exempt only if it can expand to a dataset name (#498
   # (hazpred_l.l:56), so SAS stops these; any `&`/`%` used to exempt them.
   for (o in c("DATA=PRED INHAZ=OUTEST OUT=.&X", "DATA=PRED INHAZ=1&X OUT=P")) {
     job <- hp_translate(o)
-    expect_identical(job$calls$pred[[1L]], as.name("stop"), info = o)
+    expect_identical(job$calls$pred[[1L]], as.name("warning"), info = o)
     expect_false("predict" %in% unlist(lapply(job$calls, all.names)), info = o)
   }
   # Known negatives: forms that can expand to a name still predict.
@@ -499,7 +501,7 @@ test_that("a HAZPRED refusal claims the macro's refusal only where the macro mak
   expect_no_match(m, "HAZPRED not attempted", fixed = TRUE)
   # Known positive: nothing on the statement satisfies the DATA test.
   job <- hp_translate("INHAZ=OUTEST OUT=P")
-  m <- tryCatch(eval(job$calls$pred), error = conditionMessage)
+  m <- tryCatch(eval(job$calls$pred), warning = conditionMessage)
   expect_match(m, "HAZPRED not attempted", fixed = TRUE)
 })
 
@@ -509,8 +511,8 @@ test_that("a stray `=` on the HAZPRED line stops the block, not only records it 
   for (o in c("DATA=PRED INHAZ=OUTEST OUT=P = X", "DATA=PRED INHAZ=OUTEST OUT=P =")) {
     job <- hp_translate(o)
     expect_false("predict" %in% unlist(lapply(job$calls, all.names)), info = o)
-    expect_identical(job$calls$pred[[1L]], as.name("stop"), info = o)
-    expect_error(eval(job$calls$pred), "stray `=`", fixed = TRUE, info = o)
+    expect_identical(job$calls$pred[[1L]], as.name("warning"), info = o)
+    expect_warning(eval(job$calls$pred), "stray `=`", fixed = TRUE, info = o)
   }
 })
 
@@ -519,10 +521,10 @@ test_that("an empty INHAZ= before another option is named, not the option after 
   # (hazpred_l.l:36, :48), and the `=` after it is a syntax error. The
   # refusal named OUT= as missing, which the job plainly carries.
   job <- hp_translate("DATA=PRED INHAZ= OUT=P")
-  expect_identical(job$calls$pred[[1L]], as.name("stop"))
+  expect_identical(job$calls$pred[[1L]], as.name("warning"))
   expect_true("INHAZ=" %in% job$untranslated$construct)
   expect_false("OUT=" %in% job$untranslated$construct)
-  expect_error(eval(job$calls$pred), "INHAZ= has no dataset name", fixed = TRUE)
+  expect_warning(eval(job$calls$pred), "INHAZ= has no dataset name", fixed = TRUE)
 })
 
 test_that("a HAZPRED TIME with more than one name stops the block (T4)", {
@@ -541,7 +543,9 @@ test_that("a HAZPRED TIME with more than one name stops the block (T4)", {
   row <- job$untranslated[job$untranslated$construct == "TIME T U", ]
   expect_equal(nrow(row), 1L)
   expect_match(row$reason, "hazpred_y.y:80", fixed = TRUE)
-  stops <- job$calls[heads == "stop"]
+  # A warning, not a halt: SAS predicts nothing (#514, #435).
+  expect_false("stop" %in% heads)
+  stops <- job$calls[heads == "warning"]
   expect_true(length(stops) >= 1L)
   expect_match(stops[[1L]][[2L]], "TIME T U", fixed = TRUE)
 

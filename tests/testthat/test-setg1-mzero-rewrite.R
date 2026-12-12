@@ -187,6 +187,43 @@ test_that("every emitted early phase is the one SETG1 leaves, on the grid (#601)
   }
 })
 
+test_that("the SETG1 row cites the branch that ran, not all of them (#607)", {
+  cites <- function(parms) {
+    u <- .mz_job(parms)$untranslated
+    r <- u$reason[grepl("SETG1 replaces", u$reason, fixed = TRUE)]
+    expect_length(r, 1L)
+    regmatches(r, regexpr("[(]setg1[.]c:[^)]*[)]", r))
+  }
+  expect_identical(cites("MUE=1 THALF=0.5 M=-1 NU=-1"), "(setg1.c:603-611)")
+  expect_identical(cites("MUE=1 THALF=0.5 M=-1 NU=-1 FIXNU"),
+                   "(setg1.c:594-597)")
+  expect_identical(cites("MUE=1 THALF=0.5 M=0 NU=0"), "(setg1.c:686-691)")
+  expect_identical(cites("MUE=1 THALF=0 M=0.5 NU=0 FIXM"),
+                   "(setg1.c:343-349, :759-762)")
+})
+
+test_that("grid jobs SAS gave no result on are counted, and still emit a fit (#607)", {
+  # The fit test below compares only the rows the binary ran. These are the
+  # ones it drops: the same SETG1 start ran on other data, so whether PROC
+  # HAZARD fits it depends on the data, not on the translation. By John's
+  # 2026-12-11 decision (#607) such a job carries no note and emits its fit.
+  grid <- .mz_grid()
+  no_res <- grid[grid$mzero == "no_result", ]
+  expect_identical(nrow(no_res), 3L)
+  expect_setequal(no_res$parms, c("MUE=1 THALF=0.5 M=-1 NU=-1",
+                                   "MUE=1 THALF=0.5 M=0 NU=0",
+                                   "MUE=1 THALF=0.5 M=0 NU=0 FIXNU"))
+  expect_true(all(grepl("^DG1RHO", no_res$mzero_code)))
+  # The two generic starts carry no note; the FIXNU row is a g1flag class,
+  # whose note #468 already writes. All three emit the fit.
+  for (p in no_res$parms) {
+    job <- .mz_job(p)
+    expect_identical(any(grepl("^refusal", names(job$calls))),
+                     grepl("FIXNU", p, fixed = TRUE), info = p)
+    expect_identical(job$calls$fit[[3L]][[1L]], as.name("hazard"), info = p)
+  }
+})
+
 test_that("the sign-flipped and NU-fixed fits reproduce the binary (#601)", {
   skip_on_cran()
   grid <- .mz_grid()

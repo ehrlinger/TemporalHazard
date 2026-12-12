@@ -596,6 +596,18 @@
     "leaves, which this translation does not reproduce: ")
 }
 
+# TRUE when PARMS was refused by PROC HAZARD (a SETG1 or SETG3 code) and the
+# emitted phases do not build: hzr_phase() refuses the same out-of-range
+# value, so the fit chunk would halt the render (#435).
+.hzr_sas_phases_unbuildable <- function(parms) {
+  reason <- parms$refusal_reason
+  if (is.null(reason) || is.na(reason) || is.null(parms$phases)) return(FALSE)
+  !tryCatch({
+    eval(parms$phases, environment(.hzr_sas_phases_unbuildable))
+    TRUE
+  }, error = function(e) FALSE)
+}
+
 #' Parse a PROC HAZARD block into a hazard() call, or a stop() call when the
 #' block requests something this translator refuses (see .hzr_censor_spec()'s
 #' LCENSOR + ICENSOR refusal and the SELECTION stepwise refusal below).
@@ -1271,7 +1283,12 @@
     return(list(
       call = as.call(list(quote(stop), msg, call. = FALSE)),
       status_call = NULL, outhaz = outhaz, untranslated = untr,
-      tokens_seen = seen, tokens_mapped = mapped
+      tokens_seen = seen, tokens_mapped = mapped,
+      # PROC HAZARD does not run the job, so the document emits no fit for it
+      # rather than halting (#435). Only where nothing can clear the error:
+      # a macro may expand to a clearing `(`, and a cleared error leaves a
+      # job no oracle row has measured.
+      sas_refused = identical(reset, "none")
     ))
   }
   refusal_warnings <- character(0)
@@ -1376,7 +1393,7 @@
         call. = FALSE
       )),
       status_call = NULL, outhaz = outhaz, untranslated = untr,
-      tokens_seen = seen, tokens_mapped = mapped
+      tokens_seen = seen, tokens_mapped = mapped, sas_refused = TRUE
     ))
   }
 
@@ -1581,6 +1598,12 @@
     # the macro reads whatever follows the next `=` (:13-17) as its dataset.
     # Claim the macro's refusal only where neither applies (#497 review).
     proc_macros <- toks[vapply(toks, .hzr_sas_is_macro, logical(1))]
+    # TRUE for the branches below that say SAS does not run the job (#435).
+    data_refused <- identical(reset, "none") &&
+      startsWith(trimws(st[[1L]]), "PROC HAZARD") &&
+      !length(proc_macros) &&
+      (identical(data_raw, "WORK.") || data_given ||
+         !grepl("DATA", st[[1L]], fixed = TRUE))
     macro <- if (!startsWith(trimws(st[[1L]]), "PROC HAZARD")) {
       paste(
         "This translation read the PROC HAZARD options from the block's",
@@ -1635,7 +1658,7 @@
         "model by hand."
       ), call. = FALSE)),
       status_call = NULL, outhaz = outhaz, untranslated = untr,
-      tokens_seen = seen, tokens_mapped = mapped
+      tokens_seen = seen, tokens_mapped = mapped, sas_refused = data_refused
     ))
   }
 
@@ -2113,7 +2136,9 @@
 
   # John's 2026-09-22 decision, as amended at 19:51: a refusal warns and
   # emits the fit. That holds for the refusals that reach this return, not
-  # for every refusal. Six paths above return a stop() in place of the fit:
+  # for every refusal. Six paths above return a stop() in place of the fit
+  # (those SAS itself refuses carry `sas_refused`, and render as a NULL fit
+  # under a warning, #435):
   # a phase statement PROC HAZARD refuses at parse (#340), or a TIME or EVENT
   # with no operand and nothing else to supply it (#431), where a later `(`
   # changes only the stop's wording (#461); LCENSOR with ICENSOR (#155); no
@@ -2123,20 +2148,13 @@
   # MAXSTEPS, a per-variable MOVE= or ORDER=, a cross-phase /I). A job with
   # no EVENT or ICENSOR statement at all never gets that far:
   # .hzr_censor_spec() raises during translation. Of the refusals that do
-  # reach here, three (SETG3910, SETG3920, SETG3930) still halt, because SAS refuses them for a shape value that is
-  # out of range (setg3.c:269-284) and hzr_phase() will not build a phase
-  # from that same value. The warning is emitted in its own chunk ABOVE the
-  # fit so that the real cause -- the SETG3 code and the operand -- is
-  # RECORDED above it. Be clear about what that does and does not buy: under
-  # Quarto the reader does NOT see it. knitr collects warnings INTO the
-  # document, the chunk error then stops the render before any document is
-  # written, and the console shows only hzr_phase()'s own
-  # "gamma must be a positive scalar". The warning reaches a reader who runs
-  # the chunks interactively, and the $untranslated row reaches anyone who
-  # greps the job afterwards. An earlier version of this comment claimed the
-  # cause was raised BEFORE the halt, which contradicted NEWS and was wrong
-  # (#433 review). An earlier revision of the branch kept a stop() for those
-  # three; it was replaced by this.
+  # reach here, three (SETG3910, SETG3920, SETG3930) cannot emit a fit,
+  # because SAS refuses them for a shape value that is out of range
+  # (setg3.c:269-284) and hzr_phase() will not build a phase from that same
+  # value. Those halted the render (#433 review) until John's 2026-12-11
+  # decision (#435): `sas_refused` below makes translate-sas.R bind the fit
+  # to NULL under the warning, which names the SETG3 code and the operand,
+  # so the document renders the rest of the file.
 
   list(call = code_body, status_call = status_call,
        # The DATA= name, for the missing-data guard: a MAXITER=0 job's call
@@ -2150,7 +2168,11 @@
        # different model from the one emitted. They are carried out rather
        # than raised here: the point is that the RENDERED document warns, so
        # translate-sas.R emits them as a chunk immediately above the fit.
-       refusal_warnings = refusal_warnings)
+       refusal_warnings = refusal_warnings,
+       # A SETG1 or SETG3 refusal whose phases hzr_phase() will not build
+       # either: PROC HAZARD fits nothing and no fit can stand in, so the
+       # document emits none (#435).
+       sas_refused = .hzr_sas_phases_unbuildable(parms))
 }
 
 #' The SELECTION operands PROC HAZARD rejects with a syntax error.
@@ -4161,11 +4183,17 @@
           "tell what level it names; the bands are drawn at the one-SE ",
           "default"))
       } else {
+        # A refusal, not a default band: SAS predicts nothing for this
+        # block, so neither does the document (#514, John's 2026-12-11
+        # decision). A repeated CLIMITS= is refused the same way whatever
+        # an earlier one held, since SAS rejects the whole job.
         mapped <- mapped - 1L
-        note(key, paste0(
+        why <- paste0(
           "CLIMITS= takes an unsigned number, not `", val, "`: PROC ",
           "HAZPRED reaches a syntax error (hazpred_y.y:53) and rejects this ",
-          "job; the bands are drawn at the one-SE default"))
+          "job")
+        note(key, why)
+        bad_ds <- c(bad_ds, why)
       },
       NOLOG = NULL, NONOTES = NULL,
       {
@@ -4357,7 +4385,35 @@
       "PROC HAZPRED rejects this block: ", paste(bad_ds, collapse = "; "),
       ". Correct the option(s) named here and translate the job again."))
 
+  # When any reason above is one PROC HAZPRED itself rejects the block for,
+  # the document makes no prediction and warns, rather than halting (#514,
+  # #435): SAS predicts nothing, whatever else is wrong. Only reasons this
+  # translation cannot reproduce (a cleared syntax error, a macro that may
+  # supply an option, a substring-matched option) still stop.
+  # A block with no TIME statement is refused too (hazpred/timeprc.c:10-14),
+  # whatever stops the grid. Only where TIME is provably absent: a macro
+  # reference in the block's statements (`&TIMESTMT;`) is expanded before
+  # PROC HAZPRED parses them, and may be the TIME statement, so such a block
+  # keeps the grid stop and its manual repair (#822 review).
+  body_macro <- any(vapply(st[-1L], .hzr_sas_is_macro, logical(1)))
+  time_absent <- grid_refused && !body_macro &&
+    (is.null(time_var) || is.na(time_var) || !nzchar(time_var))
+  certain <- c(
+    if (identical(pred_reset, "none")) {
+      c(pred_syntax_error, time_syntax_error, bad_ds)
+    },
+    if (length(refused) && !length(pred_macros)) refused,
+    if (time_absent) "TIME")
+  pred_refused <- length(certain) > 0L
   mk <- function(type) {
+    if (pred_refused) {
+      return(as.call(list(quote(warning), paste(
+        c(ds_refusal,
+          if (time_absent) paste0("PROC HAZPRED rejects this block: ",
+                                  g$reason, "."),
+          "This document makes no prediction for this block."),
+        collapse = " "), call. = FALSE)))
+    }
     if (length(ds_refusal)) {
       return(as.call(list(quote(stop), paste(ds_refusal, collapse = " "),
                           call. = FALSE)))
@@ -4414,9 +4470,9 @@
 
   list(
     call = if (want_surv) mk("survival") else if (want_haz) mk("hazard"),
-    call_haz = if (want_surv && want_haz) mk("hazard") else NULL,
+    call_haz = if (want_surv && want_haz && !pred_refused) mk("hazard"),
     inhaz = inhaz, grid = grid, untranslated = untr,
-    tokens_seen = seen, tokens_mapped = mapped
+    tokens_seen = seen, tokens_mapped = mapped, refused = pred_refused
   )
 }
 

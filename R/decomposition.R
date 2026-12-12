@@ -468,7 +468,13 @@ hzr_decompos <- function(time, t_half, nu, m) {
     # is already wrong in the 10th digit.  hzr_log1mexp() evaluates
     # log(1 - 2^m) without the cancellation and expm1() recovers the
     # difference, holding full precision down to where 2^m itself underflows.
-    log_1m2m <- hzr_log1mexp(-m * log(2))       # log(1 - 2^m)
+    # Below m = -1022, 2^m is subnormal and carries 1074 + m significant
+    # bits, so G degrades smoothly to the underflow: against a 4000-bit
+    # reference, relative error 2e-13 at m = -1040, 2e-7 at -1060, 2e-4 at
+    # -1070, and G(0.75) = 0.5 against 0.49987 at -1074 (#592). NA there,
+    # as past the underflow, rather than a plausible number (John,
+    # 2026-12-11, extended from m = -1074 to the subnormal range).
+    log_1m2m <- if (m >= -1022) hzr_log1mexp(-m * log(2)) else NA_real_
     dm       <- expm1(-nu * log_1m2m)           # (1 - 2^m)^(-nu) - 1
     log_bt   <- log1p(time * dm / t_half)       # bt = 1 + nu*time/rho
     log_btnu <- hzr_log1mexp(log_bt / nu)       # log(1 - bt^(-1/nu))
@@ -492,7 +498,7 @@ hzr_decompos <- function(time, t_half, nu, m) {
                        y + log(-hzr_log1mexp(y)))
     log_h    <- mm1 * log_btnu - log_bt - log_rho - y_excess -
       .hzr_log1mexp_of_log_excess(L)
-    # Where G is NA -- past the 2^m underflow (m < -1074), or where
+    # Where G is NA -- where 2^m is subnormal or 0 (m < -1022), or where
     # log(bt) / nu underflows to 0 for one row -- log(1 - G) must not read
     # as 0, a plausible cumulative hazard (Copilot and review, #583).
     log_surv[is.na(G)] <- NA_real_
