@@ -23,16 +23,21 @@ fd376ef4:
 * **Local:** macOS (aarch64-apple-darwin23), R 4.6.1, `R CMD check --as-cran`
   with the PDF manual: 0 errors, 0 warnings, 1 NOTE (days since last
   update: 6; see Summary).
-* **win-builder:** R-devel, R-release and R-oldrelease: TODO.
+* **win-builder:** R-devel (2026-12-12 r91071), R-release (4.6.2) and
+  R-oldrelease (4.5.3): Status OK on all three.
 * **GitHub Actions, `R CMD check --as-cran` with the manual:** the
-  `check-release.yaml` run on `main` after this bump: TODO.
+  `check-release.yaml` run on the release branch: Ubuntu (devel, release),
+  macOS (release) and Windows (devel, release, oldrel-1). Each reported one
+  NOTE, "Skipping checking math rendering: package 'V8' unavailable", from
+  the runners.
 * **GitHub Actions, on every merge:** ubuntu-latest (R-devel, R-release,
   R-oldrel-1 and R 4.2, the declared minimum), macos-latest (R-release) and
   windows-latest (R-release).
 
 ## Check time
 
-TODO: win-builder per-step timings. 1.4.0's timed steps summed to 371 s on
+win-builder reports check times of 461 s on R-devel, 469 s on R-release and
+340 s on R-oldrelease. TODO: per-step timings. 1.4.0's timed steps summed to 371 s on
 R-devel, 381 s on R-release and 267 s on R-oldrelease, and it was accepted.
 
 ## Reverse dependencies
@@ -45,7 +50,7 @@ There are none on CRAN
 * "Days since last update: 6". This is the early update explained in the
   Summary.
 
-TODO: reconcile against the win-builder `00check.log`.
+win-builder reported Status OK on all three flavors.
 
 ## Background
 
