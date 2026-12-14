@@ -17,12 +17,14 @@ result.
 
 ## Test environments
 
-All on the same tarball, built from a clean `git archive` export of commit
-fd376ef4:
+Built from clean `git archive` exports. The submitted tarball is from commit
+74a3b706; win-builder's three flavors and the first local check used
+fd376ef4, which differs from it only in NEWS and vignette prose and in one
+test file that `skip_on_cran()` skips:
 
 * **Local:** macOS (aarch64-apple-darwin23), R 4.6.1, `R CMD check --as-cran`
-  with the PDF manual: 0 errors, 0 warnings, 1 NOTE (days since last
-  update: 6; see Summary).
+  with the PDF manual, on the submitted tarball: Status OK. An earlier run
+  on fd376ef4 gave one NOTE, "Days since last update: 6" (see Summary).
 * **win-builder:** R-devel (2026-12-12 r91071), R-release (4.6.2) and
   R-oldrelease (4.5.3): Status OK on all three.
 * **GitHub Actions, `R CMD check --as-cran` with the manual:** the
