@@ -26,7 +26,8 @@ test file that `skip_on_cran()` skips:
   with the PDF manual, on the submitted tarball: Status OK. An earlier run
   on fd376ef4 gave one NOTE, "Days since last update: 6" (see Summary).
 * **win-builder:** R-devel (2026-12-12 r91071), R-release (4.6.2) and
-  R-oldrelease (4.5.3): Status OK on all three.
+  R-oldrelease (4.5.3): Status OK on all three, on fd376ef4. R-devel again
+  on the submitted tarball (74a3b706): Status OK.
 * **GitHub Actions, `R CMD check --as-cran` with the manual:** the
   `check-release.yaml` run on the release branch: Ubuntu (devel, release),
   macOS (release) and Windows (devel, release, oldrel-1). Each reported one
