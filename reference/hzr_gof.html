@@ -210,6 +210,8 @@ form in which a weighted fit conserves events.  The <code>n_risk</code>, <code>n
 <code>n_censor</code> and Kaplan-Meier columns are unweighted.</p>
 <p>Each patient is placed at the Kaplan-Meier time <code><a href="https://rdrr.io/pkg/survival/man/survfit.html" class="external-link">survival::survfit()</a></code>
 gives them, which merges exit times closer together than its tolerance.
+When that merging would shrink a start/stop interval to zero length,
+nothing is merged: the curve and the tallies both use the raw times.
 On the default grid every patient lands on a grid point, and <code>hzr_gof()</code>
 warns if one cannot be placed.  With a custom <code>time_grid</code>, a patient is
 counted in both tallies only if that time, or failing it their own

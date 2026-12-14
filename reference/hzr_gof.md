@@ -157,7 +157,9 @@ in which a weighted fit conserves events. The `n_risk`, `n_event`,
 Each patient is placed at the Kaplan-Meier time
 [`survival::survfit()`](https://rdrr.io/pkg/survival/man/survfit.html)
 gives them, which merges exit times closer together than its tolerance.
-On the default grid every patient lands on a grid point, and `hzr_gof()`
+When that merging would shrink a start/stop interval to zero length,
+nothing is merged: the curve and the tallies both use the raw times. On
+the default grid every patient lands on a grid point, and `hzr_gof()`
 warns if one cannot be placed. With a custom `time_grid`, a patient is
 counted in both tallies only if that time, or failing it their own
 follow-up time, falls on a grid point. A grid such as
