@@ -878,8 +878,10 @@ hzr_gof <- function(object, time_grid = NULL) {
   for (i in seq_along(km_times)) {
     g <- grid_index(km_times[i])
     if (!is.na(g)) {
-      km_n_event_grid[g] <- km_n_event[i]
-      km_n_censor_grid[g] <- km_n_censor[i]
+      # Added, not assigned: with timefix off (#825) several Kaplan-Meier
+      # times can match one custom grid point.
+      km_n_event_grid[g] <- km_n_event_grid[g] + km_n_event[i]
+      km_n_censor_grid[g] <- km_n_censor_grid[g] + km_n_censor[i]
     }
   }
 

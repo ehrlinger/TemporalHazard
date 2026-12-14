@@ -74,3 +74,18 @@ test_that("unmerged exits closer than the grid tolerance keep their own counts",
   expect_equal(g$n_risk, km$n.risk)
   expect_equal(attr(g, "summary")$total_observed, sum(d$dead))
 })
+
+test_that("unmerged exits matching one custom grid point are all counted", {
+  # Three exits within the grid tolerance of t = 1, one of them on an
+  # interval only an ulp long, so timefix is off and none is merged. A grid
+  # at 1 holds all three; its counts used to keep only the last one's.
+  e <- .Machine$double.eps
+  f <- hazard(time = c(1 - e, 1, 1 + 4 * e, 2, 3),
+              status = c(0, 1, 1, 0, 1),
+              time_lower = c(0, 1 - e, 0, 0, 0),
+              dist = "exponential", theta = c(log_rate = 0), fit = TRUE)
+  g <- suppressWarnings(hzr_gof(f, time_grid = 1))
+  expect_equal(g$n_event, 2)
+  expect_equal(g$n_censor, 1)
+  expect_equal(g$cum_observed, 2)
+})
