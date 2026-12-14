@@ -572,6 +572,8 @@ print.hzr_deciles <- function(x, digits = 3, ...) {
 #'
 #' Each patient is placed at the Kaplan-Meier time [survival::survfit()]
 #' gives them, which merges exit times closer together than its tolerance.
+#' When that merging would shrink a start/stop interval to zero length,
+#' nothing is merged: the curve and the tallies both use the raw times.
 #' On the default grid every patient lands on a grid point, and `hzr_gof()`
 #' warns if one cannot be placed.  With a custom `time_grid`, a patient is
 #' counted in both tallies only if that time, or failing it their own
@@ -710,14 +712,21 @@ hzr_gof <- function(object, time_grid = NULL) {
   } else {
     survival::Surv(obs_time, obs_status)
   }
-  km_fit <- survival::survfit(km_y ~ 1)
   # survfit() applies timefix: exit times closer together than its tolerance
   # are merged into one Kaplan-Meier time. The per-subject tallies below
   # place each subject by those same adjusted times, or a
   # subject merged onto a neighbour's time matches no grid point and drops
   # out of both tallies (#286). Expected events still use the raw times,
   # which are what the likelihood fits.
-  km_adj <- unclass(survival::aeqSurv(km_y))
+  # aeqSurv() stops when that rounding collapses a start/stop interval that
+  # hazard() accepted (start < stop), such as one 1e-16 long from
+  # floating-point noise (#825). Then neither the curve nor the tallies
+  # merge anything: both use the raw times, so they still agree.
+  km_adj <- tryCatch(survival::aeqSurv(km_y), error = function(e) NULL)
+  timefix <- !is.null(km_adj)
+  if (!timefix) km_adj <- km_y
+  km_adj <- unclass(km_adj)
+  km_fit <- survival::survfit(km_y ~ 1, timefix = timefix)
   counting <- ncol(km_adj) == 3
   tally_exit <- km_adj[, if (counting) "stop" else "time"]
   tally_exit[is.na(tally_exit)] <- obs_time[is.na(tally_exit)]
