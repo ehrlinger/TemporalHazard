@@ -853,17 +853,23 @@ hzr_gof <- function(object, time_grid = NULL) {
   # The tolerance is relative above 1: 100 * eps is under one ulp above 128,
   # so an absolute one matched nothing at times in days or months.
   time_tol <- .Machine$double.eps * 100
+  # An exact match comes first: with timefix off (#825) two Kaplan-Meier
+  # times can lie closer together than time_tol, and each keeps its own.
   risk_time <- vapply(time_grid, function(g) {
+    if (g %in% km_times) return(g)
     k <- which(abs(km_times - g) < time_tol * max(1, abs(g)))
     if (length(k) > 0) km_times[k[1]] else g
   }, numeric(1))
   km_n_risk_grid <- n_at_or_after(obs_time, risk_time) -
     n_at_or_after(km_entry[km_entry > 0], risk_time)
   # For event counts, sum events at matching times; 0 otherwise
-  # A time belongs to the first grid point within this tolerance, or to none.
+  # A time belongs to the grid point equal to it, else to the first within
+  # this tolerance, or to none.
   # Counts, observed events and expected events all use this one rule, so for
   # a custom time_grid the two tallies cover the same subjects.
   grid_index <- function(t) {
+    exact <- match(t, time_grid)
+    if (!is.na(exact)) return(exact)
     match_idx <- which(abs(time_grid - t) < time_tol * max(1, abs(t)))
     if (length(match_idx) > 0) match_idx[1] else NA_integer_
   }

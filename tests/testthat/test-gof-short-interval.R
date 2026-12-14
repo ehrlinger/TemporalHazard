@@ -48,3 +48,29 @@ test_that("a split segment survfit() would collapse still gets a table", {
                  tolerance = 1e-6, info = info)
   }
 })
+
+test_that("unmerged exits closer than the grid tolerance keep their own counts", {
+  # With timefix off, two exit times a few ulps apart stay two Kaplan-Meier
+  # times, closer together than the tolerance hzr_gof() matches times to the
+  # grid with. Each must keep its own event, censor and risk counts.
+  dd <- .gof_split_avc(1e-16)
+  d <- dd$split
+  t0 <- d$int_dead[nrow(d)]
+  # A second subject whose event falls just after t0, within the tolerance.
+  extra <- d[1, ]
+  extra$start <- 0
+  extra$int_dead <- t0 * (1 + 4 * .Machine$double.eps)
+  extra$dead <- 1
+  d <- rbind(d, extra)
+  expect_true(extra$int_dead > t0)
+  km <- survival::survfit(survival::Surv(d$start, d$int_dead, d$dead) ~ 1,
+                          timefix = FALSE)
+  # The scenario: both times are distinct Kaplan-Meier times.
+  expect_equal(sum(km$time %in% c(t0, extra$int_dead)), 2)
+  g <- hzr_gof(.gof_split_fit(d))
+  expect_equal(g$time, km$time)
+  expect_equal(g$n_event, km$n.event)
+  expect_equal(g$n_censor, km$n.censor)
+  expect_equal(g$n_risk, km$n.risk)
+  expect_equal(attr(g, "summary")$total_observed, sum(d$dead))
+})
