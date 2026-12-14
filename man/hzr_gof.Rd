@@ -124,6 +124,8 @@ form in which a weighted fit conserves events.  The \code{n_risk}, \code{n_event
 
 Each patient is placed at the Kaplan-Meier time \code{\link[survival:survfit]{survival::survfit()}}
 gives them, which merges exit times closer together than its tolerance.
+When that merging would shrink a start/stop interval to zero length,
+nothing is merged: the curve and the tallies both use the raw times.
 On the default grid every patient lands on a grid point, and \code{hzr_gof()}
 warns if one cannot be placed.  With a custom \code{time_grid}, a patient is
 counted in both tallies only if that time, or failing it their own
