@@ -36,9 +36,10 @@ fd376ef4:
 
 ## Check time
 
-win-builder reports check times of 461 s on R-devel, 469 s on R-release and
-340 s on R-oldrelease. TODO: per-step timings. 1.4.0's timed steps summed to 371 s on
-R-devel, 381 s on R-release and 267 s on R-oldrelease, and it was accepted.
+The timed steps on win-builder sum to 375 s on R-devel, 385 s on R-release
+and 273 s on R-oldrelease. The largest is re-building the vignettes, 123 s
+to 168 s; the tests take 43 s to 63 s. 1.4.0 summed to 371 s, 381 s and
+267 s and was accepted.
 
 ## Reverse dependencies
 
