@@ -18,10 +18,11 @@ result.
 ## Test environments
 
 All on the same tarball, built from a clean `git archive` export of commit
-TODO:
+fd376ef4:
 
-* **Local:** macOS (aarch64-apple-darwin23), R TODO, `R CMD check --as-cran`
-  with the PDF manual: TODO.
+* **Local:** macOS (aarch64-apple-darwin23), R 4.6.1, `R CMD check --as-cran`
+  with the PDF manual: 0 errors, 0 warnings, 1 NOTE (days since last
+  update: 6; see Summary).
 * **win-builder:** R-devel, R-release and R-oldrelease: TODO.
 * **GitHub Actions, `R CMD check --as-cran` with the manual:** the
   `check-release.yaml` run on `main` after this bump: TODO.
@@ -40,6 +41,9 @@ There are none on CRAN
 (`tools::package_dependencies(reverse = TRUE, which = "all")`).
 
 ## NOTEs
+
+* "Days since last update: 6". This is the early update explained in the
+  Summary.
 
 TODO: reconcile against the win-builder `00check.log`.
 
