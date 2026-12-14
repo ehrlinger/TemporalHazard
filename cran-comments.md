@@ -17,30 +17,28 @@ result.
 
 ## Test environments
 
-Built from clean `git archive` exports. The submitted tarball is from commit
-74a3b706; win-builder's three flavors and the first local check used
-fd376ef4, which differs from it only in NEWS and vignette prose and in one
-test file that `skip_on_cran()` skips:
+All on the same tarball, built from a clean `git archive` export of commit
+e3e2cb2d:
 
 * **Local:** macOS (aarch64-apple-darwin23), R 4.6.1, `R CMD check --as-cran`
-  with the PDF manual, on the submitted tarball: Status OK. An earlier run
-  on fd376ef4 gave one NOTE, "Days since last update: 6" (see Summary).
+  with the PDF manual: Status OK. An earlier run on this release branch gave
+  one NOTE, "Days since last update: 6" (see Summary).
 * **win-builder:** R-devel (2026-12-12 r91071), R-release (4.6.2) and
-  R-oldrelease (4.5.3): Status OK on all three, on fd376ef4. R-devel again
-  on the submitted tarball (74a3b706): Status OK.
+  R-oldrelease (4.5.3): Status OK on all three.
 * **GitHub Actions, `R CMD check --as-cran` with the manual:** the
   `check-release.yaml` run on the release branch: Ubuntu (devel, release),
-  macOS (release) and Windows (devel, release, oldrel-1). Each reported one
-  NOTE, "Skipping checking math rendering: package 'V8' unavailable", from
-  the runners.
+  macOS (release) and Windows (devel, release, oldrel-1). Each reports one
+  NOTE from the runners, "Skipping checking math rendering: package 'V8'
+  unavailable".
 * **GitHub Actions, on every merge:** ubuntu-latest (R-devel, R-release,
   R-oldrel-1 and R 4.2, the declared minimum), macos-latest (R-release) and
   windows-latest (R-release).
 
 ## Check time
 
-The timed steps on win-builder sum to 375 s on R-devel, 385 s on R-release
-and 273 s on R-oldrelease. The largest is re-building the vignettes, 123 s
+win-builder reports check times of 326 s on R-devel, 339 s on R-release and
+342 s on R-oldrelease. On an earlier build of this release, its timed steps
+summed to 375 s on R-devel, 385 s on R-release and 273 s on R-oldrelease. The largest is re-building the vignettes, 123 s
 to 168 s; the tests take 43 s to 63 s. 1.4.0 summed to 371 s, 381 s and
 267 s and was accepted.
 
