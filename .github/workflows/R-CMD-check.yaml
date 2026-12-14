@@ -44,7 +44,7 @@ jobs:
     outputs:
       run: ${{ steps.filter.outputs.run }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - id: filter
@@ -150,7 +150,7 @@ jobs:
           echo "$msg" >> "$GITHUB_STEP_SUMMARY"
 
       - if: needs.changes.outputs.run == 'true' && env.full_check == 'true'
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The SAS reference corpus (ehrlinger/hazard, public) that the SAS
       # parity tests and the translator corpus test read. Without it those
       # tests skip, and a green run says nothing about them.
@@ -164,7 +164,7 @@ jobs:
       # anything left in the package root is packed into the tarball by
       # R CMD build.
       - if: needs.changes.outputs.run == 'true' && env.full_check == 'true' && matrix.config.sas_corpus
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ehrlinger/hazard
           ref: dad7978277c2c60e258be3cd78029d4f4093e557
