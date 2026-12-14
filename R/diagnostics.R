@@ -572,6 +572,8 @@ print.hzr_deciles <- function(x, digits = 3, ...) {
 #'
 #' Each patient is placed at the Kaplan-Meier time [survival::survfit()]
 #' gives them, which merges exit times closer together than its tolerance.
+#' When that merging would shrink a start/stop interval to zero length,
+#' nothing is merged: the curve and the tallies both use the raw times.
 #' On the default grid every patient lands on a grid point, and `hzr_gof()`
 #' warns if one cannot be placed.  With a custom `time_grid`, a patient is
 #' counted in both tallies only if that time, or failing it their own
@@ -710,14 +712,21 @@ hzr_gof <- function(object, time_grid = NULL) {
   } else {
     survival::Surv(obs_time, obs_status)
   }
-  km_fit <- survival::survfit(km_y ~ 1)
   # survfit() applies timefix: exit times closer together than its tolerance
   # are merged into one Kaplan-Meier time. The per-subject tallies below
   # place each subject by those same adjusted times, or a
   # subject merged onto a neighbour's time matches no grid point and drops
   # out of both tallies (#286). Expected events still use the raw times,
   # which are what the likelihood fits.
-  km_adj <- unclass(survival::aeqSurv(km_y))
+  # aeqSurv() stops when that rounding collapses a start/stop interval that
+  # hazard() accepted (start < stop), such as one 1e-16 long from
+  # floating-point noise (#825). Then neither the curve nor the tallies
+  # merge anything: both use the raw times, so they still agree.
+  km_adj <- tryCatch(survival::aeqSurv(km_y), error = function(e) NULL)
+  timefix <- !is.null(km_adj)
+  if (!timefix) km_adj <- km_y
+  km_adj <- unclass(km_adj)
+  km_fit <- survival::survfit(km_y ~ 1, timefix = timefix)
   counting <- ncol(km_adj) == 3
   tally_exit <- km_adj[, if (counting) "stop" else "time"]
   tally_exit[is.na(tally_exit)] <- obs_time[is.na(tally_exit)]
@@ -844,17 +853,23 @@ hzr_gof <- function(object, time_grid = NULL) {
   # The tolerance is relative above 1: 100 * eps is under one ulp above 128,
   # so an absolute one matched nothing at times in days or months.
   time_tol <- .Machine$double.eps * 100
+  # An exact match comes first: with timefix off (#825) two Kaplan-Meier
+  # times can lie closer together than time_tol, and each keeps its own.
   risk_time <- vapply(time_grid, function(g) {
+    if (g %in% km_times) return(g)
     k <- which(abs(km_times - g) < time_tol * max(1, abs(g)))
     if (length(k) > 0) km_times[k[1]] else g
   }, numeric(1))
   km_n_risk_grid <- n_at_or_after(obs_time, risk_time) -
     n_at_or_after(km_entry[km_entry > 0], risk_time)
   # For event counts, sum events at matching times; 0 otherwise
-  # A time belongs to the first grid point within this tolerance, or to none.
+  # A time belongs to the grid point equal to it, else to the first within
+  # this tolerance, or to none.
   # Counts, observed events and expected events all use this one rule, so for
   # a custom time_grid the two tallies cover the same subjects.
   grid_index <- function(t) {
+    exact <- match(t, time_grid)
+    if (!is.na(exact)) return(exact)
     match_idx <- which(abs(time_grid - t) < time_tol * max(1, abs(t)))
     if (length(match_idx) > 0) match_idx[1] else NA_integer_
   }
@@ -863,8 +878,10 @@ hzr_gof <- function(object, time_grid = NULL) {
   for (i in seq_along(km_times)) {
     g <- grid_index(km_times[i])
     if (!is.na(g)) {
-      km_n_event_grid[g] <- km_n_event[i]
-      km_n_censor_grid[g] <- km_n_censor[i]
+      # Added, not assigned: with timefix off (#825) several Kaplan-Meier
+      # times can match one custom grid point.
+      km_n_event_grid[g] <- km_n_event_grid[g] + km_n_event[i]
+      km_n_censor_grid[g] <- km_n_censor_grid[g] + km_n_censor[i]
     }
   }
 
