@@ -62,6 +62,18 @@ test_that("a late rise is flagged and the early phase is still read", {
                                     numeric(1))), 0.15, tolerance = 0.3)
 })
 
+test_that("a purely rising hazard reads as a late rise, not an early phase", {
+  # The Nelson curve of these 100 events is exactly H(t) = (t / 10)^3. Before
+  # fits without the S-curve were candidates, it read an early phase of 1.5.
+  tt <- 10 * cumsum(1 / (100:1))^(1 / 3)
+  for (ts in c(0.1, 0)) {
+    st <- hzr_cumhaz_starts(tt, rep(1, 100), tail_share = ts)
+    expect_true(st$no_early)
+    expect_true(st$late_rising)
+    expect_gt(st$bend, 0)
+  }
+})
+
 test_that("avc reads near the notes' AV canal values and fits from them", {
   data(avc, package = "TemporalHazard", envir = environment())
   st <- hzr_cumhaz_starts(avc$int_dead, avc$dead)
