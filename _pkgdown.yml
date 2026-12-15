@@ -58,6 +58,7 @@ reference:
       - hzr_phase_hazard
       - hzr_theta_names
       - hzr_conserve_info
+      - hzr_cumhaz_starts
   - title: Variable selection
     contents:
       - hzr_stepwise
