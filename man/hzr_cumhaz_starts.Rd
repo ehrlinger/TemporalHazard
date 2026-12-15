@@ -5,24 +5,16 @@
 \alias{print.hzr_cumhaz_starts}
 \title{Read multiphase starting values off the cumulative hazard}
 \usage{
-hzr_cumhaz_starts(
-  time,
-  status,
-  weight = NULL,
-  tail_share = 0.1,
-  early_min_share = 0.05
-)
+hzr_cumhaz_starts(time, status, tail_share = 0.1, early_min_share = 0.05)
 
 \method{print}{hzr_cumhaz_starts}(x, digits = 4, ...)
 }
 \arguments{
-\item{time}{Numeric vector of follow-up times.}
+\item{time}{Numeric vector of follow-up times, or a \code{\link[survival:Surv]{survival::Surv()}}
+object, in which case \code{status} is left out.}
 
-\item{status}{Numeric vector of status codes: \code{1} for an event and \code{0} for
-a right-censored row.}
-
-\item{weight}{Optional numeric vector of case weights, passed to
-\code{\link[=hzr_nelson]{hzr_nelson()}}.}
+\item{status}{Numeric or logical vector of status codes: \code{1} for an event
+and \code{0} for a right-censored row.}
 
 \item{tail_share}{Event times after fewer than this share of the rows
 remain at risk are not read. Default 0.1, so the last tenth of the
@@ -47,9 +39,11 @@ support is \code{NA}.}
 \item{\code{bend}}{The coefficient \code{b} of the \code{t^2} term.}
 \item{\code{no_early}, \code{late_rising}}{Logical flags; see Details.}
 \item{\code{phases}}{A named list, \code{early} and \code{constant}, of
-\code{\link[=hzr_phase]{hzr_phase()}} objects, or \code{NULL} when \code{no_early} is \code{TRUE}.}
+\code{\link[=hzr_phase]{hzr_phase()}} objects, or \code{NULL}.}
 \item{\code{theta}}{Named starting vector for those phases, on the scale
-\code{\link[=hazard]{hazard()}} estimates on, or \code{NULL} with \code{phases}.}
+\code{\link[=hazard]{hazard()}} estimates on, or \code{NULL} with \code{phases}. Pass both:
+\code{phases} alone starts the scales from defaults.}
+\item{\code{reason}}{Why \code{phases} is \code{NULL}, or \code{NA}.}
 \item{\code{curve}}{Data frame of the event times read (\code{time}), the
 Nelson \code{cumhaz}, the straight edge \code{line} (\code{mu_e + mu_c * t}) and
 the whole reading \code{fitted}, for plotting.}
@@ -77,11 +71,13 @@ So the curve is read as
 
 where the last term is a bend that takes up a late phase still rising, so
 that it does not tilt the straight edge. For each of 120 trial values of
-\code{t_half}, spaced evenly in log time from the first event time to half the
-last, the three scales are a least-squares fit to the curve at its event
-times, kept non-negative by dropping the line or the bend when either
-would be negative. The trial with the smallest squared error is the
-reading.
+\code{t_half}, spaced evenly in log time from the first event time to a quarter
+of the window, the three scales are a least-squares fit to the curve at its
+event times. Every subset of the three terms is tried, and only fits with
+no negative scale are kept. The fit with the smallest squared error is the
+reading. \code{t_half} stops at a quarter of the window because further out a
+slow S-curve is close enough to a straight line to pass a constant hazard
+off as an early phase.
 
 The curve is read only while at least \code{tail_share} of the rows are still
 at risk, because its tail rests on a few patients.
@@ -89,21 +85,29 @@ at risk, because its tail rests on a few patients.
 Two flags say when the proposal does not fit the curve:
 \itemize{
 \item \code{no_early} is \code{TRUE} when the early scale is below \code{early_min_share}
-of the cumulative hazard at the end of the window. There is then no
-early phase worth reading, and \code{phases} and \code{theta} are \code{NULL}. Fit a
-single Weibull, or a late phase alone with every shape free, to see the
-hazard's shape.
+of the cumulative hazard at the end of the window, or when the
+S-curve fits only with \code{t_half} at the top of its range. There is then
+no early phase worth reading. Fit a single Weibull, or a late phase
+alone with every shape free, to see the hazard's shape.
 \item \code{late_rising} is \code{TRUE} when, by the end of the window, the bend adds
-more than half as much cumulative hazard as the straight edge does. A
-late phase is likely; consider adding a \code{"g3"} phase with a small scale.
+at least as much cumulative hazard as the straight edge does, and it
+removes at least half of the squared error left without it. A late
+phase is likely; consider adding a \code{"g3"} phase with a small scale.
+The bend is a quadratic and a real late phase need not be, so when this
+flag is set the constant scale can read low, by a factor of two or more
+in simulation. The early reading holds up better.
 }
+
+When \code{phases} and \code{theta} are \code{NULL}, \code{reason} says why: no early phase,
+or a straight edge with no positive slope. The latter happens when times
+are coarse (early deaths recorded at time 0, say) or the read window is
+short.
 
 The Nelson estimator needs exact event times, so interval- and
 left-censored rows (status \code{2} and \code{-1}) are refused.
 }
 \examples{
 data(avc)
-avc <- na.omit(avc)
 st <- hzr_cumhaz_starts(avc$int_dead, avc$dead)
 st
 

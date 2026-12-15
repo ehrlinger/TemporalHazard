@@ -39,11 +39,13 @@
 #'
 #' where the last term is a bend that takes up a late phase still rising, so
 #' that it does not tilt the straight edge. For each of 120 trial values of
-#' `t_half`, spaced evenly in log time from the first event time to half the
-#' last, the three scales are a least-squares fit to the curve at its event
-#' times, kept non-negative by dropping the line or the bend when either
-#' would be negative. The trial with the smallest squared error is the
-#' reading.
+#' `t_half`, spaced evenly in log time from the first event time to a quarter
+#' of the window, the three scales are a least-squares fit to the curve at its
+#' event times. Every subset of the three terms is tried, and only fits with
+#' no negative scale are kept. The fit with the smallest squared error is the
+#' reading. `t_half` stops at a quarter of the window because further out a
+#' slow S-curve is close enough to a straight line to pass a constant hazard
+#' off as an early phase.
 #'
 #' The curve is read only while at least `tail_share` of the rows are still
 #' at risk, because its tail rests on a few patients.
@@ -51,22 +53,30 @@
 #' Two flags say when the proposal does not fit the curve:
 #'
 #' * `no_early` is `TRUE` when the early scale is below `early_min_share`
-#'   of the cumulative hazard at the end of the window. There is then no
-#'   early phase worth reading, and `phases` and `theta` are `NULL`. Fit a
-#'   single Weibull, or a late phase alone with every shape free, to see the
-#'   hazard's shape.
+#'   of the cumulative hazard at the end of the window, or when the
+#'   S-curve fits only with `t_half` at the top of its range. There is then
+#'   no early phase worth reading. Fit a single Weibull, or a late phase
+#'   alone with every shape free, to see the hazard's shape.
 #' * `late_rising` is `TRUE` when, by the end of the window, the bend adds
-#'   more than half as much cumulative hazard as the straight edge does. A
-#'   late phase is likely; consider adding a `"g3"` phase with a small scale.
+#'   at least as much cumulative hazard as the straight edge does, and it
+#'   removes at least half of the squared error left without it. A late
+#'   phase is likely; consider adding a `"g3"` phase with a small scale.
+#'   The bend is a quadratic and a real late phase need not be, so when this
+#'   flag is set the constant scale can read low, by a factor of two or more
+#'   in simulation. The early reading holds up better.
+#'
+#' When `phases` and `theta` are `NULL`, `reason` says why: no early phase,
+#' or a straight edge with no positive slope. The latter happens when times
+#' are coarse (early deaths recorded at time 0, say) or the read window is
+#' short.
 #'
 #' The Nelson estimator needs exact event times, so interval- and
 #' left-censored rows (status `2` and `-1`) are refused.
 #'
-#' @param time Numeric vector of follow-up times.
-#' @param status Numeric vector of status codes: `1` for an event and `0` for
-#'   a right-censored row.
-#' @param weight Optional numeric vector of case weights, passed to
-#'   [hzr_nelson()].
+#' @param time Numeric vector of follow-up times, or a [survival::Surv()]
+#'   object, in which case `status` is left out.
+#' @param status Numeric or logical vector of status codes: `1` for an event
+#'   and `0` for a right-censored row.
 #' @param tail_share Event times after fewer than this share of the rows
 #'   remain at risk are not read. Default 0.1, so the last tenth of the
 #'   risk set, where the curve rests on a few patients, is ignored.
@@ -82,9 +92,11 @@
 #'     \item{`bend`}{The coefficient `b` of the `t^2` term.}
 #'     \item{`no_early`, `late_rising`}{Logical flags; see Details.}
 #'     \item{`phases`}{A named list, `early` and `constant`, of
-#'       [hzr_phase()] objects, or `NULL` when `no_early` is `TRUE`.}
+#'       [hzr_phase()] objects, or `NULL`.}
 #'     \item{`theta`}{Named starting vector for those phases, on the scale
-#'       [hazard()] estimates on, or `NULL` with `phases`.}
+#'       [hazard()] estimates on, or `NULL` with `phases`. Pass both:
+#'       `phases` alone starts the scales from defaults.}
+#'     \item{`reason`}{Why `phases` is `NULL`, or `NA`.}
 #'     \item{`curve`}{Data frame of the event times read (`time`), the
 #'       Nelson `cumhaz`, the straight edge `line` (`mu_e + mu_c * t`) and
 #'       the whole reading `fitted`, for plotting.}
@@ -96,7 +108,6 @@
 #'
 #' @examples
 #' data(avc)
-#' avc <- na.omit(avc)
 #' st <- hzr_cumhaz_starts(avc$int_dead, avc$dead)
 #' st
 #'
@@ -109,13 +120,34 @@
 #' fit
 #' }
 #' @export
-hzr_cumhaz_starts <- function(time, status, weight = NULL, tail_share = 0.1,
+hzr_cumhaz_starts <- function(time, status, tail_share = 0.1,
                               early_min_share = 0.05) {
+  if (inherits(time, "Surv")) {
+    if (!missing(status)) {
+      stop("Give either a Surv object as 'time', or 'time' and 'status'; ",
+           "not both.", call. = FALSE)
+    }
+    if (!attr(time, "type") %in% c("right", "left", "interval")) {
+      stop("hzr_cumhaz_starts() reads right-censored data; a Surv object ",
+           "of type '", attr(time, "type"), "' (entry times) is not read.",
+           call. = FALSE)
+    }
+    resp <- .hzr_surv_response(time)
+    time <- resp$time
+    status <- resp$status
+  }
+  if (is.logical(status)) status <- as.numeric(status)
   if (!is.numeric(time) || !is.numeric(status)) {
     stop("'time' and 'status' must be numeric vectors.", call. = FALSE)
   }
   if (length(time) != length(status)) {
     stop("'time' and 'status' must have the same length.", call. = FALSE)
+  }
+  if (anyNA(time) || anyNA(status)) {
+    stop("'time' and 'status' must have no missing values.", call. = FALSE)
+  }
+  if (any(!is.finite(time)) || any(time < 0)) {
+    stop("'time' must be finite and not negative.", call. = FALSE)
   }
   if (any(status %in% c(-1, 2))) {
     stop(structure(
@@ -139,7 +171,7 @@ hzr_cumhaz_starts <- function(time, status, weight = NULL, tail_share = 0.1,
       early_min_share >= 0 && early_min_share < 1
   )
 
-  nel <- hzr_nelson(time, status, weight = weight)
+  nel <- hzr_nelson(time, status)
   # The tail of the curve rests on a handful of patients and is not read
   # (the notes: the KM tail underestimates). Keep event times while at
   # least tail_share of the rows are still at risk.
@@ -160,43 +192,74 @@ hzr_cumhaz_starts <- function(time, status, weight = NULL, tail_share = 0.1,
   # each is a least-squares fit; every scale is kept non-negative by trying
   # the fits without the line or the bend.
   t_first <- min(tt[tt > 0])
-  trial_t_half <- exp(seq(log(t_first), log(tt[n] / 2), length.out = 120L))
-  subsets <- list(c(TRUE, TRUE, TRUE), c(TRUE, TRUE, FALSE),
-                  c(TRUE, FALSE, TRUE), c(TRUE, FALSE, FALSE))
-  best <- list(sse = Inf)
-  for (th in trial_t_half) {
-    X <- cbind(hzr_decompos(tt, t_half = th, nu = 1, m = 1)$G, tt, tt^2)
+  t_end <- tt[n]
+  # An early phase is early: t_half is tried only up to a quarter of the
+  # window. Further out, a slow S-curve is close enough to a straight line
+  # to pass a constant hazard off as an early phase.
+  trial_t_half <- exp(seq(log(t_first), log(t_end / 4), length.out = 120L))
+  fit_scales <- function(th, use) {
+    g <- if (is.na(th)) 0 else hzr_decompos(tt, t_half = th, nu = 1, m = 1)$G
+    X <- cbind(g, tt, tt^2)
+    f <- stats::lm.fit(X[, use, drop = FALSE], hh)
+    cf <- f$coefficients
+    if (anyNA(cf) || any(cf < 0)) return(NULL)
+    full <- numeric(3)
+    full[use] <- cf
+    list(sse = sum(f$residuals^2), t_half = th, coef = full)
+  }
+  best_over_t_half <- function(subsets) {
+    best <- list(sse = Inf, t_half = NA_real_, coef = c(0, 0, 0))
     for (use in subsets) {
-      f <- stats::lm.fit(X[, use, drop = FALSE], hh)
-      cf <- f$coefficients
-      if (anyNA(cf) || any(cf < 0)) next
-      sse <- sum(f$residuals^2)
-      if (sse < best$sse) {
-        full <- numeric(3)
-        full[use] <- cf
-        best <- list(sse = sse, t_half = th, coef = full)
+      # A fit without the S-curve does not depend on t_half.
+      for (th in if (use[1L]) trial_t_half else NA_real_) {
+        r <- fit_scales(th, use)
+        if (!is.null(r) && r$sse < best$sse) best <- r
       }
     }
+    best
   }
-  if (!is.finite(best$sse)) {
-    best <- list(t_half = NA_real_, coef = c(0, 0, 0))
-  }
+  # Every subset of the three terms that keeps the scales non-negative;
+  # those without the S-curve are the reading with no early phase.
+  all_subsets <- list(c(TRUE, TRUE, TRUE), c(TRUE, TRUE, FALSE),
+                      c(TRUE, FALSE, TRUE), c(TRUE, FALSE, FALSE),
+                      c(FALSE, TRUE, TRUE), c(FALSE, TRUE, FALSE),
+                      c(FALSE, FALSE, TRUE))
+  best <- best_over_t_half(all_subsets)
   intercept <- best$coef[1L]
   slope <- best$coef[2L]
   bend <- best$coef[3L]
-  t_end <- tt[n]
-  # Rising: by the end of the window the bend adds more than half as much
-  # cumulative hazard as the straight edge does.
-  late_rising <- bend > 0 && bend * t_end^2 > 0.5 * slope * t_end
 
-  no_early <- intercept < early_min_share * hh[n]
+  # Rising: the bend must earn its place. By the end of the window it adds
+  # at least as much cumulative hazard as the straight edge does, and it
+  # takes away at least half of the squared error left without it.
+  late_rising <- FALSE
+  if (bend > 0) {
+    no_bend <- best_over_t_half(all_subsets[!vapply(all_subsets, `[`,
+                                                     logical(1), 3L)])
+    late_rising <- bend * t_end^2 >= slope * t_end &&
+      best$sse <= 0.5 * no_bend$sse
+  }
+
+  # No early phase: the S-curve carries almost nothing, or it only fits by
+  # running t_half to the top of its range, which is a line in disguise.
+  at_top <- isTRUE(best$t_half >= trial_t_half[114L])
+  no_early <- intercept < early_min_share * hh[n] || at_top
   mu_constant <- if (slope > 0) slope else NA_real_
   mu_early <- if (no_early) NA_real_ else intercept
   t_half <- if (no_early) NA_real_ else best$t_half
 
   phases <- NULL
   theta <- NULL
-  if (!no_early && !is.na(mu_constant) && !is.na(t_half)) {
+  reason <- if (no_early) {
+    "no early phase: the S-curve carries almost nothing, or fits only as a line"
+  } else if (is.na(mu_constant)) {
+    "no constant phase: the straight edge has no positive slope"
+  } else if (is.na(t_half)) {
+    "the early phase could not be read"
+  } else {
+    NA_character_
+  }
+  if (is.na(reason)) {
     phases <- list(
       early = hzr_phase("cdf", t_half = t_half, nu = 1, m = 1),
       constant = hzr_phase("constant")
@@ -217,11 +280,12 @@ hzr_cumhaz_starts <- function(time, status, weight = NULL, tail_share = 0.1,
       late_rising = late_rising,
       phases = phases,
       theta = theta,
+      reason = reason,
       curve = data.frame(
         time = tt, cumhaz = hh, line = intercept + slope * tt,
-        fitted = if (is.na(best$t_half)) NA_real_ else
-          intercept * hzr_decompos(tt, best$t_half, 1, 1)$G +
-          slope * tt + bend * tt^2
+        fitted = slope * tt + bend * tt^2 +
+          if (is.na(best$t_half)) 0 else
+            intercept * hzr_decompos(tt, best$t_half, 1, 1)$G
       )
     ),
     class = "hzr_cumhaz_starts"
@@ -248,7 +312,7 @@ print.hzr_cumhaz_starts <- function(x, digits = 4, ...) {
     cat("  Late rate still rising: consider a late phase.\n")
   }
   if (is.null(x$phases)) {
-    cat("  No early + constant starts proposed.\n")
+    cat("  No early + constant starts proposed: ", x$reason, ".\n", sep = "")
   }
   invisible(x)
 }

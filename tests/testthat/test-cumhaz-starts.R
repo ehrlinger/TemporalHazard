@@ -1,13 +1,10 @@
 # hzr_cumhaz_starts(): starting values read off the cumulative hazard.
+skip_on_cran()
 
-# Event times drawn from H(t) = mu_e * G(t; t_half, 1, 1) + mu_c * t + b * t^2
-# by inverting H at an Exp(1) draw, censored at t_max.
-sim_cumhaz <- function(n, mu_e, t_half, mu_c, b = 0, t_max = 120, seed = 1) {
+# Event times drawn from a cumulative hazard big_h(t) by inverting it at an
+# Exp(1) draw, censored at t_max.
+sim_cumhaz <- function(n, big_h, t_max = 120, seed = 1) {
   set.seed(seed)
-  big_h <- function(t) {
-    early <- if (mu_e > 0) mu_e * hzr_decompos(t, t_half, 1, 1)$G else 0
-    early + mu_c * t + b * t^2
-  }
   e <- stats::rexp(n)
   time <- vapply(e, function(ei) {
     if (big_h(t_max) <= ei) return(t_max)
@@ -15,57 +12,108 @@ sim_cumhaz <- function(n, mu_e, t_half, mu_c, b = 0, t_max = 120, seed = 1) {
   }, numeric(1))
   list(time = time, status = as.numeric(time < t_max))
 }
+early_g <- function(t) hzr_decompos(t, 0.5, 1, 1)$G
+h_early_const <- function(t) 0.15 * early_g(t) + 0.004 * t
+h_const <- function(t) 0.01 * t
+h_early_late <- function(t) 0.15 * early_g(t) + 0.004 * t + (t / 150)^3
+
+# Read 10 seeds of one shape, so a flag is judged on its hit rate and not on
+# one draw that happens to land.
+read_seeds <- function(big_h, n = 500, seeds = 1:10) {
+  lapply(seeds, function(s) {
+    d <- sim_cumhaz(n, big_h, seed = s)
+    hzr_cumhaz_starts(d$time, d$status)
+  })
+}
+flag_rate <- function(reads, flag) mean(vapply(reads, `[[`, logical(1), flag))
 
 test_that("an early + constant curve is read back near its true scales", {
-  d <- sim_cumhaz(2000, mu_e = 0.15, t_half = 0.5, mu_c = 0.004)
-  st <- hzr_cumhaz_starts(d$time, d$status)
-  expect_false(st$no_early)
-  expect_false(st$late_rising)
-  expect_equal(st$starts[["mu_early"]], 0.15, tolerance = 0.2)
-  expect_equal(st$starts[["mu_constant"]], 0.004, tolerance = 0.3)
-  expect_equal(st$starts[["t_half"]], 0.5, tolerance = 0.5)
+  reads <- read_seeds(h_early_const)
+  expect_equal(flag_rate(reads, "no_early"), 0)
+  expect_equal(flag_rate(reads, "late_rising"), 0)
+  med <- function(nm) {
+    stats::median(vapply(reads, function(r) r$starts[[nm]], numeric(1)))
+  }
+  expect_equal(med("mu_early"), 0.15, tolerance = 0.15)
+  expect_equal(med("mu_constant"), 0.004, tolerance = 0.2)
+  expect_equal(med("t_half"), 0.5, tolerance = 0.3)
+  # The readings vary from draw to draw: the estimate is not a constant.
+  expect_gt(stats::sd(vapply(reads, function(r) r$starts[["mu_early"]],
+                             numeric(1))), 0)
 })
 
 test_that("a constant hazard alone reads as no early phase", {
-  d <- sim_cumhaz(2000, mu_e = 0, t_half = 1, mu_c = 0.01)
-  st <- hzr_cumhaz_starts(d$time, d$status)
-  expect_true(st$no_early)
+  reads <- read_seeds(h_const)
+  expect_equal(flag_rate(reads, "no_early"), 1)
+  expect_lte(flag_rate(reads, "late_rising"), 0.1)
+  st <- reads[[1L]]
   expect_true(is.na(st$starts[["mu_early"]]))
   expect_null(st$phases)
   expect_null(st$theta)
+  expect_match(st$reason, "no early phase")
   expect_equal(st$starts[["mu_constant"]], 0.01, tolerance = 0.2)
 })
 
-test_that("a late rise is flagged and does not tilt the straight edge", {
-  d <- sim_cumhaz(2000, mu_e = 0.15, t_half = 0.5, mu_c = 0.002,
-                  b = 0.00005)
-  st <- hzr_cumhaz_starts(d$time, d$status)
-  expect_true(st$late_rising)
-  expect_false(st$no_early)
-  expect_equal(st$starts[["mu_early"]], 0.15, tolerance = 0.2)
+test_that("a late rise is flagged and the early phase is still read", {
+  reads <- read_seeds(h_early_late)
+  expect_equal(flag_rate(reads, "late_rising"), 1)
+  expect_equal(flag_rate(reads, "no_early"), 0)
+  expect_equal(stats::median(vapply(reads, function(r) r$starts[["mu_early"]],
+                                    numeric(1))), 0.15, tolerance = 0.3)
 })
 
 test_that("avc reads near the notes' AV canal values and fits from them", {
   data(avc, package = "TemporalHazard", envir = environment())
-  avc <- stats::na.omit(avc)
   st <- hzr_cumhaz_starts(avc$int_dead, avc$dead)
   # The notes read MUE ~ 0.22 and a slope ~ 0.0007/month by eye off a 1994
   # printout of the AV canal curve; this is the same cohort, so the reading
   # should land near, not on, those values.
   expect_equal(st$starts[["mu_early"]], 0.22, tolerance = 0.15)
   expect_equal(st$starts[["mu_constant"]], 0.0007, tolerance = 0.5)
+  expect_true(is.na(st$reason))
   expect_named(st$theta, c("early.log_mu", "early.log_t_half", "early.nu",
                            "early.m", "constant.log_mu"))
   expect_equal(st$theta[["early.log_t_half"]], log(st$starts[["t_half"]]))
   expect_equal(st$phases$early$t_half, st$starts[["t_half"]])
   expect_output(print(st), "edge intercept")
+
+  fit <- hazard(survival::Surv(int_dead, dead) ~ 1, data = avc,
+                dist = "multiphase", phases = st$phases, theta = st$theta,
+                fit = TRUE)
+  expect_true(fit$fit$converged)
+  # The optimum a neutral start (t_half = 0.5) also reaches, there with ten
+  # Hessian warnings on the way.
+  expect_equal(fit$fit$objective, -210.4734, tolerance = 1e-6)
+
+  # A Surv object reads the same as the two vectors.
+  st_surv <- hzr_cumhaz_starts(survival::Surv(avc$int_dead, avc$dead))
+  expect_equal(st_surv$starts, st$starts)
 })
 
-test_that("left- and interval-censored rows are refused", {
+test_that("no starts come back with a reason when the edge has no slope", {
+  # Coarse times: every early death at time 0, so the S-curve cannot rise.
+  data(avc, package = "TemporalHazard", envir = environment())
+  st <- hzr_cumhaz_starts(round(avc$int_dead), avc$dead)
+  expect_null(st$phases)
+  expect_null(st$theta)
+  expect_false(st$no_early)
+  expect_match(st$reason, "no positive slope")
+  expect_output(print(st), "No early \\+ constant starts proposed: ")
+})
+
+test_that("bad input is refused with a message that names the problem", {
   expect_error(hzr_cumhaz_starts(c(1, 2, 3), c(1, 2, 0)),
                class = "hzr_cumhaz_starts_censoring")
   expect_error(hzr_cumhaz_starts(c(1, 2, 3), c(1, -1, 0)),
                class = "hzr_cumhaz_starts_censoring")
   expect_error(hzr_cumhaz_starts(c(1, 2, 3), c(1, 3, 0)), "coded 0")
+  expect_error(hzr_cumhaz_starts(c(1, NA, 3), c(1, 1, 0)), "missing")
+  expect_error(hzr_cumhaz_starts(c(1, 2, 3), c(1, NA, 0)), "missing")
+  expect_error(hzr_cumhaz_starts(c(1, -2, 3), c(1, 1, 0)), "negative")
+  expect_error(hzr_cumhaz_starts(c(1, Inf, 3), c(1, 1, 0)), "finite")
   expect_error(hzr_cumhaz_starts(c(1, 2), c(1, 1)), "at least 4")
+  expect_error(hzr_cumhaz_starts(survival::Surv(c(0, 1), c(2, 3), c(1, 0))),
+               "entry times")
+  expect_error(hzr_cumhaz_starts(survival::Surv(1:3, c(1, 0, 1)), c(1, 0, 1)),
+               "not both")
 })
