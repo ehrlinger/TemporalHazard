@@ -84,8 +84,8 @@ at risk, because its tail rests on a few patients.
 
 Two flags say when the proposal does not fit the curve:
 \itemize{
-\item \code{no_early} is \code{TRUE} when the early scale is below \code{early_min_share}
-of the cumulative hazard at the end of the window, or when the
+\item \code{no_early} is \code{TRUE} when the early scale is zero, or below
+\code{early_min_share} of the cumulative hazard at the end of the window, or when the
 S-curve fits only with \code{t_half} at the top of its range. There is then
 no early phase worth reading. Fit a single Weibull, or a late phase
 alone with every shape free, to see the hazard's shape.

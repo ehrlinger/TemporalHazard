@@ -74,6 +74,16 @@ test_that("a purely rising hazard reads as a late rise, not an early phase", {
   }
 })
 
+test_that("a zero early scale is no early phase, even with early_min_share = 0", {
+  # The same curve: the best fit carries no S-curve, and a threshold of zero
+  # must not turn mu_early = 0 into an early phase.
+  tt <- 10 * cumsum(1 / (100:1))^(1 / 3)
+  st <- hzr_cumhaz_starts(tt, rep(1, 100), early_min_share = 0)
+  expect_true(st$no_early)
+  expect_true(is.na(st$starts[["mu_early"]]))
+  expect_null(st$phases)
+})
+
 test_that("avc reads near the notes' AV canal values and fits from them", {
   data(avc, package = "TemporalHazard", envir = environment())
   st <- hzr_cumhaz_starts(avc$int_dead, avc$dead)

@@ -52,8 +52,8 @@
 #'
 #' Two flags say when the proposal does not fit the curve:
 #'
-#' * `no_early` is `TRUE` when the early scale is below `early_min_share`
-#'   of the cumulative hazard at the end of the window, or when the
+#' * `no_early` is `TRUE` when the early scale is zero, or below
+#'   `early_min_share` of the cumulative hazard at the end of the window, or when the
 #'   S-curve fits only with `t_half` at the top of its range. There is then
 #'   no early phase worth reading. Fit a single Weibull, or a late phase
 #'   alone with every shape free, to see the hazard's shape.
@@ -240,10 +240,12 @@ hzr_cumhaz_starts <- function(time, status, tail_share = 0.1,
       best$sse <= 0.5 * no_bend$sse
   }
 
-  # No early phase: the S-curve carries almost nothing, or it only fits by
-  # running t_half to the top of its range, which is a line in disguise.
+  # No early phase: the S-curve carries nothing, or almost nothing, or it only
+  # fits by running t_half to the top of its range, which is a line in
+  # disguise. A zero scale is no phase whatever early_min_share says, so
+  # early_min_share = 0 cannot let one through.
   at_top <- isTRUE(best$t_half >= trial_t_half[114L])
-  no_early <- intercept < early_min_share * hh[n] || at_top
+  no_early <- intercept <= 0 || intercept < early_min_share * hh[n] || at_top
   mu_constant <- if (slope > 0) slope else NA_real_
   mu_early <- if (no_early) NA_real_ else intercept
   t_half <- if (no_early) NA_real_ else best$t_half
