@@ -188,12 +188,8 @@ test_that("a lookup-only `data` of another length is checked by time (#487)", {
   warm <- cap$starts[[1L]]$warm
   hard <- c("phase_discontinuity", "unbounded_phase", "phase_beyond_data")
   if (inherits(warm, "hzr_limit_refusal")) {
-    # The hard reason leads. On the ridge a weak note can follow it: Windows
-    # R 4.5.3 added "early.nu: a flat direction (not identified)" on the
-    # 2026-12-14 release check and not on 2026-12-13's, with the same R code
-    # and packages.
-    expect_match(.hzr_limit_reason(warm),
-                 "^limit: early\\.t_half ran to Inf \\(the rise lies past the data\\)(;|$)")
+    expect_identical(.hzr_limit_reason(warm),
+                     "limit: early.t_half ran to Inf (the rise lies past the data)")
   } else {
     expect_s3_class(warm, "hazard")
     src <- vapply(.hzr_limit_trigger(warm, unusable = FALSE), `[[`, "", "source")

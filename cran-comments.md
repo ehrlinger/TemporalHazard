@@ -1,46 +1,41 @@
-# CRAN submission comments -- TemporalHazard 1.4.2
+# CRAN submission comments -- TemporalHazard 1.4.0
 
 ## Summary
 
-This is an update to TemporalHazard 1.4.0, accepted 2026-12-07. It carries
-the changes of 1.4.1, which was tagged on GitHub and not submitted, and the
-fixes of 1.4.2.
+This is an update to TemporalHazard 1.3.0, accepted 2026-11-08. It carries
+the changes of 1.3.1 and 1.3.2, which were tagged on GitHub and not
+submitted, and the fixes of 1.4.0.
 
-We know this follows 1.4.0 closely. We are submitting now because most of
-the work since is correctness: `hzr_bootstrap()` dropped good replicates as
-flat fits (#662), `hzr_decompos()` returned a plausible but wrong number for
-very small early-phase shapes (#592), and several warnings reported the
-wrong cause for a failed stepwise screen. We would rather users not run
-the 1.4.0 behaviour for the months a usual interval would leave it on CRAN.
-`NEWS.md` opens the 1.4.2 section with the calls that now give a different
-result.
+1.3.1 and 1.3.2 were patch releases, but some calls that ran under 1.3.0
+now give a different result. A multiphase fit whose shape parameter has run to a hard
+limit is now refitted from a grid of starts with a warning, or refused with
+an error that names the parameter (1.3.1). Fits of data with interval- or
+left-censored rows now conserve events, and a multiphase fit with covariates
+is searched on standardized coefficients as well, so it no longer depends on
+the covariates' units (1.3.2). The package now requires R >= 4.2.0. `NEWS.md`
+opens each section with these changes.
 
 ## Test environments
 
 All on the same tarball, built from a clean `git archive` export of commit
-e3e2cb2d:
+538a1e12:
 
 * **Local:** macOS (aarch64-apple-darwin23), R 4.6.1, `R CMD check --as-cran`
-  with the PDF manual: Status OK. An earlier run on this release branch gave
-  one NOTE, "Days since last update: 6" (see Summary).
-* **win-builder:** R-devel (2026-12-12 r91071), R-release (4.6.2) and
+  with the PDF manual: Status OK.
+* **win-builder:** R-devel (2026-11-17 r90926), R-release (4.6.2) and
   R-oldrelease (4.5.3): Status OK on all three.
 * **GitHub Actions, `R CMD check --as-cran` with the manual:** the
-  `check-release.yaml` run on the release branch: Ubuntu (devel, release),
-  macOS (release) and Windows (devel, release, oldrel-1). Each reports one
-  NOTE from the runners, "Skipping checking math rendering: package 'V8'
-  unavailable".
+  `check-release.yaml` run on `main` after this bump.
 * **GitHub Actions, on every merge:** ubuntu-latest (R-devel, R-release,
   R-oldrel-1 and R 4.2, the declared minimum), macos-latest (R-release) and
   windows-latest (R-release).
 
 ## Check time
 
-win-builder reports check times of 326 s on R-devel, 339 s on R-release and
-342 s on R-oldrelease. On an earlier build of this release, its timed steps
-summed to 375 s on R-devel, 385 s on R-release and 273 s on R-oldrelease. The largest is re-building the vignettes, 123 s
-to 168 s; the tests take 43 s to 63 s. 1.4.0 summed to 371 s, 381 s and
-267 s and was accepted.
+The timed steps on win-builder sum to 371 s on R-devel, 381 s on R-release
+and 267 s on R-oldrelease. The largest is re-building the vignettes, 124 s
+to 170 s; the tests take 41 s to 58 s. 1.3.0 took 5 min 3 s on win-builder
+R-devel and was accepted.
 
 ## Reverse dependencies
 
@@ -49,10 +44,7 @@ There are none on CRAN
 
 ## NOTEs
 
-* "Days since last update: 6". This is the early update explained in the
-  Summary.
-
-win-builder reported Status OK on all three flavors.
+None. All three win-builder checks and the local check report Status OK.
 
 ## Background
 
