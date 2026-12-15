@@ -1,5 +1,342 @@
 # Changelog
 
+## TemporalHazard 1.4.2
+
+Submitted to CRAN; CRAN carries 1.4.0. It also carries the changes of
+1.4.1, which was tagged on GitHub and not submitted. It is a patch
+release, but some calls that ran under 1.4.1 now give a different
+result:
+
+- [`hzr_bootstrap()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_bootstrap.md)
+  keeps replicates it used to drop as flat when one extreme covariate
+  value cut its check’s step short, so its summaries can rest on more
+  replicates
+  ([\#662](https://github.com/ehrlinger/TemporalHazard/issues/662)). The
+  reason recorded for a dropped replicate is now
+  `"likelihood flat or still rising past the estimate (not a unique finite maximum)"`.
+
+- [`hzr_decompos()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_decompos.md)
+  returns `NA` for an early phase with `m < -1022`, where it used to
+  return a plausible but wrong number
+  ([\#592](https://github.com/ehrlinger/TemporalHazard/issues/592)).
+
+- Code written by
+  [`hzr_translate_sas()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_translate_sas.md)
+  binds a job’s fit to `NULL` under a warning, instead of stopping, when
+  PROC HAZARD itself would not run the job, and makes no prediction for
+  a PROC HAZPRED block that SAS rejects
+  ([\#435](https://github.com/ehrlinger/TemporalHazard/issues/435),
+  [\#514](https://github.com/ehrlinger/TemporalHazard/issues/514)).
+
+- [`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md)
+  now names the candidate when a forward candidate’s refit stops where
+  it may not be a maximum
+  ([\#531](https://github.com/ehrlinger/TemporalHazard/issues/531)). The
+  warning used to come from
+  [`hazard()`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md)
+  with no candidate named. The tokens of those candidates are also kept
+  in `$criteria$possible_false_max_candidates`, so
+  [`suppressWarnings()`](https://rdrr.io/r/base/warning.html) or a saved
+  result cannot lose them. The rule is for single-distribution fits, so
+  a multiphase screen records `NA` there
+  ([\#595](https://github.com/ehrlinger/TemporalHazard/issues/595),
+  [\#606](https://github.com/ehrlinger/TemporalHazard/issues/606)).
+
+- When
+  [`hazard()`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md)
+  continues a fit with [`nlm()`](https://rdrr.io/r/stats/nlm.html) and
+  does not keep the result, because
+  [`nlm()`](https://rdrr.io/r/stats/nlm.html) found no better point or
+  stopped with an error, `fit$fit$polish_unkept` now says which, and
+  [`print()`](https://rdrr.io/r/base/print.html) and
+  [`summary()`](https://rdrr.io/r/base/summary.html) show it on the
+  gradient line. Before, such a fit printed as if no continuation had
+  run ([\#595](https://github.com/ehrlinger/TemporalHazard/issues/595)).
+
+- [`hzr_bootstrap()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_bootstrap.md)
+  no longer reports a Weibull `mu` below about 1e-154 as identical in
+  every replicate, and its summary no longer gives that `mu` an `sd`
+  of 0. Squaring such a `mu` underflows inside
+  [`sd()`](https://rdrr.io/r/stats/sd.html), so replicates that moved
+  read as unmoved. The `sd` is now computed on a scaled copy, and the
+  identical-replicates check reads the range
+  ([\#599](https://github.com/ehrlinger/TemporalHazard/issues/599)).
+
+- `test-possible-false-maximum.R` now checks that each fit it flags is a
+  real false maximum, at least 100 log-likelihood units below a fit that
+  passes SAS/C’s gradient test
+  ([\#606](https://github.com/ehrlinger/TemporalHazard/issues/606)).
+
+- [`hzr_bootstrap()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_bootstrap.md)
+  no longer reads a genuine maximum as flat when one extreme covariate
+  value cuts its check’s step short
+  ([\#662](https://github.com/ehrlinger/TemporalHazard/issues/662)).
+  With `x = -9999` on one censored row, the step along the direction of
+  largest variance was about 1e-3 against a standard deviation of 0.086,
+  and the fit’s own maximum fell by less than the tolerance there. The
+  bootstrap warned that the fit was flat and dropped 28 of 60
+  replicates. When the fit has a variance matrix, the check now also
+  asks the fall to reach half of what it predicts for that step, so it
+  keeps all 60. A fit without one is read as before. Along a separation
+  the fall is far below that prediction, so those fits are still caught.
+  A step so short that even the prediction is lost to rounding no longer
+  reports a flat likelihood.
+
+- The failure reason for a replicate whose likelihood is flat or still
+  rising now reads
+  `"likelihood flat or still rising past the estimate (not a unique finite maximum)"`.
+  The old reason, “no unique finite maximum”, was wrong for a refit that
+  stopped short of a finite maximum, which the same check drops
+  ([\#662](https://github.com/ehrlinger/TemporalHazard/issues/662)). The
+  warnings name that case too, and when many replicates are dropped they
+  suggest checking convergence and other starts before simplifying the
+  model.
+
+- A conserved phase that has vanished from a multiphase fit is now
+  recorded under `control$phase_share_tol = 0`, or any value below 1e-8,
+  which switches off the identifiability warning
+  ([\#575](https://github.com/ehrlinger/TemporalHazard/issues/575)). The
+  `"coe_phase_vanished"` record keeps 1e-8 as its floor and raises its
+  own warning when that warning is off. When the post-fit boundary check
+  cannot run and `$boundary` stays `NA`, the record is now announced
+  rather than lost.
+
+- [`hazard()`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md)
+  now says what is wrong when a formula reads `data` whole under its own
+  name, as `I(age > median(d$age))` does, and rows at time 0 are dropped
+  ([\#499](https://github.com/ehrlinger/TemporalHazard/issues/499)). It
+  used to tell you to put `d` in `data`. The message now says that a
+  value computed from the whole frame includes the dropped rows, and to
+  compute it into a column first.
+
+- A translated job reading `DATA=D`, or C, T, F or I, no longer passes
+  its missing-data guard through a base R object of that name, such as
+  [`stats::D`](https://rdrr.io/r/stats/deriv.html). The guard now looks
+  for a data object, a list such as a data frame, not a function or a
+  constant
+  ([\#499](https://github.com/ehrlinger/TemporalHazard/issues/499)).
+
+- [`?hzr_bootstrap`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_bootstrap.md)
+  no longer says a select-mode replicate starts from a fixed-shape
+  refit. It refits `object`’s own model, with the shapes fixed only
+  where `object` fixes them.
+  [`?hzr_stepwise`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md)
+  and
+  [`?hzr_bootstrap`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_bootstrap.md)
+  now say that a multiphase score screen needs numDeriv when any row is
+  left- or interval-censored
+  ([\#499](https://github.com/ehrlinger/TemporalHazard/issues/499)).
+
+- [`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md)
+  and
+  [`hzr_bootstrap()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_bootstrap.md)
+  warnings say more exactly what happened when a screen could not test
+  its candidates
+  ([\#537](https://github.com/ehrlinger/TemporalHazard/issues/537),
+  [\#550](https://github.com/ehrlinger/TemporalHazard/issues/550),
+  [\#582](https://github.com/ehrlinger/TemporalHazard/issues/582)):
+
+  - A screen that stopped untested no longer blames a score or a missing
+    variance, which was wrong for a refused AIC or Wald entry. It says
+    each candidate was declined before a test, failed its refit, or
+    could not be computed, and lists the reasons. In
+    [`hzr_bootstrap()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_bootstrap.md)
+    the warning also says that those reasons are pooled over every
+    replicate.
+  - The counts of declined entries, and of candidates tested by neither
+    criterion, now say that they count once at each step. One candidate
+    declined at three steps counts three.
+  - The “tested by NEITHER criterion” warning no longer calls every such
+    candidate likely strong. Under `nuisance_singular` the score failed
+    at the current model, so it says nothing about the candidate’s
+    strength.
+
+- The screen check in a translated `SELECTION` job no longer repeats, in
+  score wording, a refusal that
+  [`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md)
+  has already named with its own cause, such as `loglik_below_base`
+  ([\#397](https://github.com/ehrlinger/TemporalHazard/issues/397),
+  [\#550](https://github.com/ehrlinger/TemporalHazard/issues/550)).
+
+- [`hzr_translate_sas()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_translate_sas.md):
+  an `ICENSOR` job’s call now passes `time_upper`, so the rendered fit
+  no longer warns “‘time_upper’ not provided” every time
+  ([\#499](https://github.com/ehrlinger/TemporalHazard/issues/499)).
+
+- [`hzr_translate_sas()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_translate_sas.md):
+  the missing-data guard checks only the render environment and the
+  global environment, so `DATA=CO2` or `DATA=BOD` no longer passes
+  through the `datasets` package
+  ([\#499](https://github.com/ehrlinger/TemporalHazard/issues/499)). A
+  `MAXITER=0` job now gets the guard too
+  ([\#556](https://github.com/ehrlinger/TemporalHazard/issues/556)).
+
+- [`hzr_translate_sas()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_translate_sas.md)
+  finds `PROC HAZARD;` with no space before the `;`
+  ([\#474](https://github.com/ehrlinger/TemporalHazard/issues/474)).
+
+- Under `MAXITER=0`, the warning names the value evaluated (the
+  objective for an `ICENSOR` job, not a log-likelihood), and other
+  warnings on the job speak of an evaluation, not a fit
+  ([\#556](https://github.com/ehrlinger/TemporalHazard/issues/556),
+  [\#542](https://github.com/ehrlinger/TemporalHazard/issues/542)).
+
+- The record for a `FIXGE2` alpha start moved to 2/3 now says that the
+  fit can converge below PROC HAZARD’s optimum, and how to check
+  ([\#499](https://github.com/ehrlinger/TemporalHazard/issues/499)).
+
+- [`hzr_evaluate()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_evaluate.md)
+  refuses `times` on a model other than `"multiphase"` before computing
+  the likelihood, so a not-finite warning no longer comes first
+  ([\#535](https://github.com/ehrlinger/TemporalHazard/issues/535)). The
+  not-finite warning now also names a data-side cause, such as a hazard
+  that underflows to 0 at an event time
+  ([\#535](https://github.com/ehrlinger/TemporalHazard/issues/535)).
+
+- [`?hazard`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md)
+  documents `fit$fit$refit_start`, `refit_objectives` and
+  `refit_refusal`, which a multiphase stepwise refit records
+  ([\#558](https://github.com/ehrlinger/TemporalHazard/issues/558)).
+
+- [`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md)’s
+  explanation of `information_nonpositive` no longer calls the candidate
+  a poor one: in a multiphase model it arises on exact data, and such
+  candidates are often strong.
+
+- [`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md)’s
+  row-order check reads the entry and status columns of a positional
+  counting-process `Surv(start, stop, event)`, so a formula fit of that
+  form can prove the order of `data`
+  ([\#680](https://github.com/ehrlinger/TemporalHazard/issues/680)). It
+  no longer requires a multiphase fit’s global covariates, which its
+  likelihood does not read, and it no longer compares the upper bound on
+  rows that are not left- or interval-censored, once the status column
+  is found in order
+  ([\#567](https://github.com/ehrlinger/TemporalHazard/issues/567)).
+
+- [`hzr_translate_sas()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_translate_sas.md):
+  a row with both an `EVENT` and an `ICENSOR` count is resolved as
+  `readct.c` does before the both-counts guard reads it. A degenerate
+  interval (`CTIME` equal to `TIME`) joins the event count, weighted
+  `(EVENT + C3) * WEIGHT`, and a row with a bad `CTIME` is dropped, so
+  neither stops the job any more
+  ([\#556](https://github.com/ehrlinger/TemporalHazard/issues/556)).
+
+- [`hzr_translate_sas()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_translate_sas.md):
+  a stray `=` on the PROC line no longer takes the next `KEY=VALUE`
+  option with it
+  ([\#474](https://github.com/ehrlinger/TemporalHazard/issues/474)); a
+  `SETG3900` refusal names the `TAU` written
+  ([\#474](https://github.com/ehrlinger/TemporalHazard/issues/474)); a
+  rejected SELECTION operand is no longer counted as mapped
+  ([\#506](https://github.com/ehrlinger/TemporalHazard/issues/506)).
+
+- [`hzr_translate_sas()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_translate_sas.md)
+  verdicts on syntax errors a later `(` may clear: a `(`-only phase item
+  (`EARLY AGE, ();`) is refused, as the binary refuses it; an `ICENSOR`
+  with no time variable is refused, as the binary refuses it with
+  VARIABLE NOT FOUND
+  ([\#552](https://github.com/ehrlinger/TemporalHazard/issues/552)); a
+  refusal that a later macro could clear says so
+  ([\#560](https://github.com/ehrlinger/TemporalHazard/issues/560)); and
+  a cleared job’s rows no longer say the job does not run
+  ([\#480](https://github.com/ehrlinger/TemporalHazard/issues/480)).
+
+- [`hzr_translate_sas()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_translate_sas.md)
+  verdicts on syntax errors a later `(` may clear, measured against the
+  HAZARD and HAZPRED binaries (`data-raw/paren-reset-oracle-480.R`,
+  [\#480](https://github.com/ehrlinger/TemporalHazard/issues/480)): a
+  `()` closing a `PARMS` statement is no longer reported, since the
+  binary fits the job as written; a refusal in a `PARMS` statement that
+  holds the `(` now refuses the job; and a clean `SELECTION`, `RESTRICT`
+  or one-variable statement after the clearing `(` no longer turns a job
+  the binary runs into “does not run”.
+
+- `PROC HAZPRED` blocks follow the same `(` rule
+  ([\#480](https://github.com/ehrlinger/TemporalHazard/issues/480)).
+  `TIME T ();` is read as `TIME T` and no longer refused, while a name
+  after a `(` (`TIME (T);`) is refused, as the binary refuses it; an
+  `ID` statement with other than one variable is refused, as the binary
+  refuses it; a `TIME` with more than one variable is refused unless a
+  later clean `TIME` clears it, where a `(` anywhere later used to let
+  the predictions through for blocks HAZPRED refuses; and a refusal a
+  later `(` clears says so, and still emits no predictions.
+
+- [`hzr_translate_sas()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_translate_sas.md)
+  keeps a macro call with commas inside its parentheses, such as
+  `%F(A,B)`, as one phase item instead of splitting it into fragments
+  ([\#560](https://github.com/ehrlinger/TemporalHazard/issues/560),
+  [\#552](https://github.com/ehrlinger/TemporalHazard/issues/552)), and
+  an empty `()` after a statement’s empty item no longer adds a second
+  row for it
+  ([\#480](https://github.com/ehrlinger/TemporalHazard/issues/480)).
+
+- A stray `=` in a `PROC HAZARD` or `PROC HAZPRED` statement no longer
+  swallows a bare flag that follows it, such as `CONSERVE`
+  ([\#474](https://github.com/ehrlinger/TemporalHazard/issues/474)).
+
+- [`?hzr_translate_sas`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_translate_sas.md)
+  notes that `MAXITER` is carried as `maxit`, but SAS counts Newton
+  iterations and `maxit` counts the optimizer’s
+  ([\#542](https://github.com/ehrlinger/TemporalHazard/issues/542)).
+
+- An unfitted multiphase `hazard(fit = FALSE)` no longer refuses a
+  `theta` of the right length when its phases have their own formulas
+  and the global design has more columns than the model has coefficients
+  ([\#558](https://github.com/ehrlinger/TemporalHazard/issues/558)).
+
+- [`print.hzr_deciles()`](https://ehrlinger.github.io/TemporalHazard/reference/print.hzr_deciles.md)
+  rounds a weighted event total and the weighted `events` column to
+  `digits` decimal places instead of printing them at seven significant
+  digits, and
+  [`?hzr_deciles`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_deciles.md)
+  says that `total_events` is a double
+  ([\#547](https://github.com/ehrlinger/TemporalHazard/issues/547)).
+
+- The row-order check in
+  [`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md)
+  keeps the global `x` required on a multiphase object that has no
+  fitted phase designs
+  ([\#567](https://github.com/ehrlinger/TemporalHazard/issues/567)).
+
+- [`hzr_translate_sas()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_translate_sas.md):
+  a job that `PROC HAZARD` itself does not run, and for which no fit can
+  stand in, now binds its fit to `NULL` under a warning instead of
+  emitting [`stop()`](https://rdrr.io/r/base/stop.html). The document
+  then renders the file’s other jobs. This covers a syntax error that
+  leaves no model, no phase selected, no `DATA=`, and a `SETG1` or
+  `SETG3` entry refusal whose phases
+  [`hzr_phase()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_phase.md)
+  will not build
+  ([\#435](https://github.com/ehrlinger/TemporalHazard/issues/435)).
+
+- A `PROC HAZPRED` block that `PROC HAZPRED` rejects, or that predicts
+  from such a `NULL` fit, makes no prediction and warns instead of
+  halting. That includes an invalid `CLIMITS=`, which used to draw
+  one-SE bands for a job SAS rejects
+  ([\#514](https://github.com/ehrlinger/TemporalHazard/issues/514)).
+
+- [`hzr_decompos()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_decompos.md)
+  returns `NA` for an early phase with `m < -1022`, where `2^m` is
+  subnormal. G there was a plausible but wrong number, off by up to 3e-4
+  relative
+  ([\#592](https://github.com/ehrlinger/TemporalHazard/issues/592)).
+
+- The `SETG1` “replaces this starting value” row now cites the `setg1.c`
+  lines of the branch that ran, not of every branch
+  ([\#607](https://github.com/ehrlinger/TemporalHazard/issues/607)).
+
+- [`hzr_gof()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_gof.md)
+  no longer stops on start/stop data with an interval only
+  floating-point noise long, such as 1e-16
+  ([\#825](https://github.com/ehrlinger/TemporalHazard/issues/825)).
+  [`hazard()`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md)
+  fits such a row, but
+  [`survival::survfit()`](https://rdrr.io/pkg/survival/man/survfit.html)
+  rounds near-equal times together and stopped when that left the
+  interval with length zero. On such data the Kaplan-Meier curve and the
+  tallies now both use the raw times, with none merged.
+
 ## TemporalHazard 1.4.1
 
 A GitHub release, not submitted to CRAN; CRAN carries 1.4.0. It is a
