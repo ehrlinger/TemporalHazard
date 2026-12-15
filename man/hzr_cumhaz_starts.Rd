@@ -90,8 +90,10 @@ S-curve fits only with \code{t_half} at the top of its range. There is then
 no early phase worth reading. Fit a single Weibull, or a late phase
 alone with every shape free, to see the hazard's shape.
 \item \code{late_rising} is \code{TRUE} when, by the end of the window, the bend adds
-at least as much cumulative hazard as the straight edge does, and it
-removes at least half of the squared error left without it. A late
+at least as much cumulative hazard as the constant phase does
+(\code{mu_c * t} at the end of the window, without the edge's intercept,
+which belongs to the early phase), and it removes at least half of the
+squared error left without it. A late
 phase is likely; consider adding a \code{"g3"} phase with a small scale.
 The bend is a quadratic and a real late phase need not be, so when this
 flag is set the constant scale can read low, by a factor of two or more

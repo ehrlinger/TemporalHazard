@@ -58,8 +58,10 @@
 #'   no early phase worth reading. Fit a single Weibull, or a late phase
 #'   alone with every shape free, to see the hazard's shape.
 #' * `late_rising` is `TRUE` when, by the end of the window, the bend adds
-#'   at least as much cumulative hazard as the straight edge does, and it
-#'   removes at least half of the squared error left without it. A late
+#'   at least as much cumulative hazard as the constant phase does
+#'   (`mu_c * t` at the end of the window, without the edge's intercept,
+#'   which belongs to the early phase), and it removes at least half of the
+#'   squared error left without it. A late
 #'   phase is likely; consider adding a `"g3"` phase with a small scale.
 #'   The bend is a quadratic and a real late phase need not be, so when this
 #'   flag is set the constant scale can read low, by a factor of two or more
@@ -230,8 +232,9 @@ hzr_cumhaz_starts <- function(time, status, tail_share = 0.1,
   bend <- best$coef[3L]
 
   # Rising: the bend must earn its place. By the end of the window it adds
-  # at least as much cumulative hazard as the straight edge does, and it
-  # takes away at least half of the squared error left without it.
+  # at least as much cumulative hazard as the constant phase does
+  # (mu_c * t_end; the edge's intercept is the early phase and is left out),
+  # and it takes away at least half of the squared error left without it.
   late_rising <- FALSE
   if (bend > 0) {
     no_bend <- best_over_t_half(all_subsets[!vapply(all_subsets, `[`,
@@ -243,9 +246,13 @@ hzr_cumhaz_starts <- function(time, status, tail_share = 0.1,
   # No early phase: the S-curve carries nothing, or almost nothing, or it only
   # fits by running t_half to the top of its range, which is a line in
   # disguise. A zero scale is no phase whatever early_min_share says, so
-  # early_min_share = 0 cannot let one through.
+  # early_min_share = 0 cannot let one through; "zero" is relative to the
+  # curve's height, so a scale of rounding noise (1e-16 on an exactly
+  # linear curve) is zero too.
   at_top <- isTRUE(best$t_half >= trial_t_half[114L])
-  no_early <- intercept <= 0 || intercept < early_min_share * hh[n] || at_top
+  zero_scale <- sqrt(.Machine$double.eps) * hh[n]
+  no_early <- intercept <= zero_scale ||
+    intercept < early_min_share * hh[n] || at_top
   mu_constant <- if (slope > 0) slope else NA_real_
   mu_early <- if (no_early) NA_real_ else intercept
   t_half <- if (no_early) NA_real_ else best$t_half

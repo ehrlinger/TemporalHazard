@@ -84,6 +84,17 @@ test_that("a zero early scale is no early phase, even with early_min_share = 0",
   expect_null(st$phases)
 })
 
+test_that("rounding noise in the early scale is no early phase", {
+  # An exactly linear Nelson curve, H(t) = 0.1 * t: the S-curve's best scale
+  # is about 1e-16, which must read as zero at a zero threshold.
+  tt <- 10 * cumsum(1 / (100:1))
+  st <- hzr_cumhaz_starts(tt, rep(1, 100), tail_share = 0,
+                          early_min_share = 0)
+  expect_true(st$no_early)
+  expect_null(st$phases)
+  expect_equal(st$starts[["mu_constant"]], 0.1, tolerance = 1e-6)
+})
+
 test_that("avc reads near the notes' AV canal values and fits from them", {
   data(avc, package = "TemporalHazard", envir = environment())
   st <- hzr_cumhaz_starts(avc$int_dead, avc$dead)
