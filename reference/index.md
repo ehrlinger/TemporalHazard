@@ -38,6 +38,10 @@
 - [`hzr_conserve_info()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_conserve_info.md)
   : What Conservation of Events did to a fit's start
 
+- [`hzr_cumhaz_starts()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_cumhaz_starts.md)
+  [`print(`*`<hzr_cumhaz_starts>`*`)`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_cumhaz_starts.md)
+  : Read multiphase starting values off the cumulative hazard
+
 ## Variable selection
 
 - [`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md)
