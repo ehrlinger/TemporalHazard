@@ -434,6 +434,12 @@ cheaper suite from a smaller one — and it cannot be read off the clock.
 Both dominant costs are the ones that grow silently. Watch the budget when adding a vignette
 chunk or an unskipped slow test.
 
+**A file this package copies into a study for the analyst to edit carries a stamp:** the package,
+its version and the sha256 of the text copied, as `hvtiRtemplates`' jobs do (`<!-- hvtiRtemplates:
+<template> <version> sha256:<hash> -->`). Keep every text the package has shipped, so an upgrade can
+find the base an analyst started from. Code called at render time needs no stamp: `renv.lock` and
+the run record keep the installed commit.
+
 ## Change discipline
 
 1. **Think before coding.** Do not assume, ask. If the request is ambiguous or a name, path or
