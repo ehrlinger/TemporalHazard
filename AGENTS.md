@@ -338,6 +338,18 @@ Rscript ~/Documents/GitHub/house-style/compose-house-style.R --repo TemporalHaza
   (`NOT_CRAN=false`) gets a file-level one.
 - No `browser()`, no bare `print()`, no `library()` inside `R/`. `cat()` belongs only in a
   `print.*` method.
+- **A file this package copies into a study for the analyst to edit carries a stamp:** a comment, in
+  the file's own syntax, naming this package, its version and the sha256 of the text copied, as
+  hvtiRtemplates' jobs carry `<!-- hvtiRtemplates: <template> <version> sha256:<hash> -->` (in an R
+  file, `# TemporalHazard: <file> <version> sha256:<hash>`). Keep every text the package has
+  shipped, as hvtiRtemplates' `inst/extdata/template-history.rds` does (rebuilt by
+  `dev/template-history/build.R` at every bump), so an upgrade can find the base the analyst started
+  from. Output the package generates, rather than text it copies, needs none. Code called at render
+  time needs no stamp: `renv.lock` keeps the installed commit (or the CRAN version), and the run
+  record keeps the version of each package the job's setup chunk names, and a short hash of the
+  lockfile. `hzr_translate_sas()` output is generated from the SAS source, not copied, so it needs
+  no stamp. Its header records the source file and a hash of it, but not the TemporalHazard version,
+  so keep the translated file beside the source it came from.
 
 ### Where the check's time actually goes
 
