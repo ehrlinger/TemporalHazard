@@ -12,7 +12,8 @@ author:
   - name: John Ehrlinger
     affiliations:
       - name: Cleveland Clinic
-        department: "Cardiovascular Outcomes Registries and Research, Thoracic and Cardiovascular Surgery, Heart, Vascular \\& Thoracic Institute"
+        department: "Cardiovascular Outcomes Registries and Research,"
+        group: "Thoracic and Cardiovascular Surgery, Heart, Vascular \\& Thoracic Institute"
         address: 9500 Euclid Ave. JJ4-306
         city: Cleveland, OH 44195
         country: United States of America
@@ -65,6 +66,16 @@ knitr::opts_chunk$set(fig.align = "center", fig.width = 7, fig.height = 4.5,
                       prompt = TRUE, comment = NA, message = FALSE,
                       warning = FALSE, cache = TRUE)
 options(prompt = "R> ", continue = "+  ", width = 76, digits = 4)
+# The source commit this paper was rendered against. hzr_cumhaz_starts()
+# is not in the 1.4.2 release; stop here rather than part way through.
+th_commit <- "1a1e3590"
+if (!exists("hzr_cumhaz_starts", envir = asNamespace("TemporalHazard"))) {
+  stop("This paper needs TemporalHazard from commit ", th_commit,
+       " or later: the installed version has no hzr_cumhaz_starts().")
+}
+# Cached fits are refitted when the installed package's code changes.
+knitr::opts_chunk$set(cache.extra = unname(tools::md5sum(
+  file.path(find.package("TemporalHazard"), "R", "TemporalHazard.rdb"))))
 # Package print methods write some long lines with cat(); wrap them so
 # they stay inside the JSS text block.
 local({
@@ -161,10 +172,15 @@ time, with shape parameters $\boldsymbol{\psi}_j$. Because the phases add, so
 do their hazards, $h(t \mid \mathbf{x}) = \sum_j \mu_j(\mathbf{x})\,
 \varphi_j(t)$ with $\varphi_j = d\Phi_j/dt$, and survival is $S(t \mid
 \mathbf{x}) = \exp\{-H(t \mid \mathbf{x})\}$. A covariate entered in one phase
-multiplies that phase's hazard and no other. The model is therefore not a
-proportional hazards model unless it has a single phase: the hazard ratio for
-a covariate entered only in the early phase is large shortly after the
-operation and falls toward one as the early phase resolves.
+multiplies that phase's hazard and no other. When every phase carries the
+same covariates with the same coefficients, the hazard factors as
+$\exp(\mathbf{x}^\top\boldsymbol{\beta}) \sum_j e^{\alpha_j} \varphi_j(t)$
+and the model is a proportional hazards model, whatever the number of
+phases. When the effects differ between phases it is not, and how the hazard
+ratio changes with time depends on how the phases mix. A covariate entered
+only in the early phase is the plainest example: its hazard ratio is large
+shortly after the operation and falls toward one as the early phase
+resolves.
 
 ## The shapes {#sec-shapes}
 
@@ -181,11 +197,23 @@ t/\rho$, the case $m > 0, \nu > 0$ is
 $$
 G(t) = \left\{1 + m\, b(t)^{-1/\nu}\right\}^{-1/m},
 $$ {#eq-decompos}
-and the limits $m \to 0$ and $\nu \to 0$, and the sign reflections $m < 0$ and
-$\nu < 0$, give five more cases, from a Weibull-like form to a bounded
-exponential. Only $m < 0$ with $\nu < 0$ together has no normalisation. The
-function `hzr_decompos()` evaluates $G$, its density $g$ and its hazard
-$g/(1-G)$ in all six cases.
+and the limits and sign reflections give five more cases (@tbl-cases), from
+a Weibull-like form to a bounded exponential. The domain is not every pair of
+signs. $m < 0$ with $\nu < 0$ has no normalisation, and $\nu = 0$ has a
+usable limiting form only when $m < 0$; $\nu = 0$ with $m \ge 0$ is refused.
+The function `hzr_decompos()` evaluates $G$, its density $g$ and its hazard
+$g/(1-G)$ in the six cases of @tbl-cases and refuses the rest.
+
+: The six cases of the early shape family. Any other pair of signs is outside the domain. {#tbl-cases}
+
+| Case | $m$ | $\nu$ | Form |
+|:---|:---|:---|:---|
+| 1 | $> 0$ | $> 0$ | standard sigmoid, @eq-decompos |
+| 1L | $= 0$ | $> 0$ | Weibull-like, the limit $m \to 0$ |
+| 2 | $< 0$ | $> 0$ | heavy-tailed |
+| 2L | $< 0$ | $= 0$ | exponential decay, the limit $\nu \to 0$ |
+| 3 | $> 0$ | $< 0$ | bounded cumulative |
+| 3L | $= 0$ | $< 0$ | bounded exponential |
 
 The **`"hazard"`** phase uses the same family for a phase that accumulates
 instead of resolving: $\Phi(t) = -\log\{1 - G(t)\}$, whose derivative is the
@@ -209,21 +237,33 @@ at $t_i$, $-1$ for left-censoring (the event happened before $u_i$), and $2$
 for interval-censoring (the event happened in $(l_i, u_i]$). The
 log-likelihood is
 $$
-\ell = \sum_{\delta_i = 1}\{\log h(t_i) - H(t_i)\} - \sum_{\delta_i = 0}
-H(t_i) + \sum_{\delta_i = -1} \log\{1 - e^{-H(u_i)}\} + \sum_{\delta_i = 2}
+\begin{aligned}
+\ell ={}& \sum_{\delta_i = 1}\{\log h(t_i) - H(t_i)\} - \sum_{\delta_i = 0} H(t_i) \\
+&+ \sum_{\delta_i = -1} \log\{1 - e^{-H(u_i)}\} + \sum_{\delta_i = 2}
 \left[-H(l_i) + \log\{1 - e^{-(H(u_i) - H(l_i))}\}\right],
+\end{aligned}
 $$ {#eq-loglik}
 with the covariates suppressed. Note that these codes are the package's own.
 \pkg{survival}'s `Surv()` [@Therneau:2000] uses different integers for the
 same meanings, and a `Surv()` response is translated on the way in.
 
-At the maximum of @eq-loglik, for data with exact and right-censored rows,
-the score equation for the scale of any phase without covariates says that
-the expected number of events, $\sum_i H(t_i \mid \mathbf{x}_i)$, equals the
-observed number. @Blackstone:1986 called this the conservation of events.
-HAZARD uses it to remove one parameter from the search: the scale of one
-phase is solved in closed form from the others at every iteration, which
-speeds the fit and steadies it. \pkg{TemporalHazard} does the same with
+For data with exact and right-censored rows, the score for one phase's
+intercept $\alpha_j$ is $\sum_{\delta_i = 1} h_j(t_i)/h(t_i) - \sum_i
+H_j(t_i)$, where $h_j$ and $H_j$ are that phase's hazard and cumulative
+hazard: the phase's share of each death, less the deaths it is expected to
+cause. That is not the total count. But shifting every phase intercept by
+the same amount is a direction the likelihood can move in, and its score is
+the sum of the phase scores. The shares of each death sum to one, so at the
+maximum
+$$
+\sum_{\delta_i = 1} 1 = \sum_i H(t_i \mid \mathbf{x}_i),
+$$
+the expected number of events equals the observed number, with or without
+phase covariates. @Blackstone:1986 called this the conservation of events.
+HAZARD uses it to remove one parameter from the search: given the other
+parameters, the equation is linear in one designated phase's scale, which is
+solved in closed form at every iteration, and that speeds the fit and
+steadies it. \pkg{TemporalHazard} does the same with
 `control = list(conserve = TRUE)`, and `hzr_conserve_info()` reports which
 phase was solved.
 
@@ -235,7 +275,7 @@ once. \pkg{TemporalHazard} keeps that model as a special case and
 reproduces its fits. @tbl-changes summarises the differences, and the
 paragraphs below expand on the ones that change what an analyst can fit.
 
-: What \pkg{TemporalHazard} 1.4.2 changes from HAZARD 4.4.6. {#tbl-changes}
+: What \pkg{TemporalHazard} (development version after 1.4.2) changes from HAZARD 4.4.6. {#tbl-changes}
 
 | | HAZARD (\proglang{SAS}/\proglang{C}) | \pkg{TemporalHazard} (\proglang{R}) |
 |:---|:---|:---|
@@ -497,7 +537,9 @@ has an early phase. The second question, which early shape, is less clear,
 and the reason says something about the model. The free fit is the best of them, by
 `r f2(fits[["Early, free"]]$fit$objective - fits[["Early, nu = 1"]]$fit$objective, 1)`
 units over the best fit with an exponent held, but it reaches that maximum
-by sending $\nu$ toward zero and $m$ upward together.
+by sending $\nu$ toward zero and $m$ upward together. That is a limit
+approached from inside Case 1, not a fit at $\nu = 0$: with $m > 0$,
+$\nu = 0$ is outside the domain of @tbl-cases.
 
 ```{r}
 #| label: hz-fit
@@ -682,7 +724,9 @@ cross_cabg <- cph$time[min(which(cph$late > cph$constant))] / 12
 
 The three-phase model gains
 `r f2(cabg3$fit$objective - cabgw$fit$objective, 0)` log-likelihood units
-over the Weibull for six more parameters. @fig-cabg shows the phases. The
+over the Weibull for `r n_free(cabg3) - n_free(cabgw)` more estimated
+parameters (`r n_free(cabg3)` against `r n_free(cabgw)`: with $\alpha$ and
+$\eta$ held, the late phase's $\tau$ folds into its scale). @fig-cabg shows the phases. The
 early hazard dominates for the first months, the constant phase holds near
 `r f2(1200 * exp(coef(cabg3)[["constant.log_mu"]]), 1)` percent per year,
 and the late phase, with exponent $\gamma =$
@@ -861,8 +905,18 @@ ggplot(pr, aes(time, 100 * fit, linetype = NYHA)) +
 `hzr_deciles()` ranks patients by their predicted survival at a horizon,
 groups them, and compares observed with expected deaths in each group, where
 a patient's expected deaths are the model's cumulative hazard at the end of
-their own follow-up. It is the multivariable counterpart of @fig-gof:
-conservation guarantees that the totals agree, not that the groups do.
+their own follow-up. It is the multivariable counterpart of @fig-gof. At
+the maximum the totals agree, by the score argument for conservation, so the
+comparison is in how the deaths divide among the groups.
+
+Two limits on what it shows. First, the horizon only ranks the patients.
+Observed deaths and expected deaths are both counted over each patient's
+whole follow-up, which differs between patients, so a group's deaths divided
+by its size is a crude fraction and not a 60-month risk; this is an
+observed-to-expected comparison over follow-up, not calibration at a
+horizon. Second, the same data chose the phases, selected the covariates and
+estimated the model, so the comparison is a check of apparent fit. It is not
+validation, which needs patients the model has not seen.
 
 ```{r}
 #| label: deciles
@@ -875,10 +929,12 @@ Across the ten groups the observed and expected deaths are compared by a
 $\chi^2$ statistic of `r f2(attr(cal, "overall")$chi_sq)` on
 `r attr(cal, "overall")$df` degrees of freedom ($p =$
 `r f2(attr(cal, "overall")$p_value, 2)`). The model ranks patients from
-`r pct(cal$events[1] / cal$n[1], 0)` percent dead in the lowest-risk tenth
-to `r pct(cal$events[10] / cal$n[10], 0)` percent in the highest, and no
-group's observed count is further from its expected count than chance
-allows (the smallest group $p$-value is `r f2(min(cal$p_value), 2)`).
+`r cal$events[1]` deaths among `r cal$n[1]` patients in the lowest-risk
+tenth to `r cal$events[10]` among `r cal$n[10]` in the highest. The
+statistic detects no discrepancy between observed and expected deaths in
+any group (the smallest group $p$-value is `r f2(min(cal$p_value), 2)`),
+which is a statement about the statistic's power on these data as much as
+about the model.
 
 # Translating a SAS job {#sec-sas}
 
@@ -939,11 +995,19 @@ statement-by-statement guide for \proglang{SAS} users.
 
 The results in this paper were obtained with \proglang{R}
 `r paste(R.version$major, R.version$minor, sep = ".")` and
-\pkg{TemporalHazard} `r packageVersion("TemporalHazard")`, with
-\pkg{survival} `r packageVersion("survival")` and \pkg{ggplot2}
-`r packageVersion("ggplot2")` [@R-ggplot2]. Standard errors for multiphase
-fits with left- or interval-censored rows use \pkg{numDeriv}
-[@R-numDeriv], a suggested package. \pkg{TemporalHazard} is available from
+\pkg{TemporalHazard} installed from source at commit `r th_commit` of
+<https://github.com/ehrlinger/TemporalHazard> (DESCRIPTION version
+`r packageVersion("TemporalHazard")`). That commit is later than the 1.4.2
+release: `hzr_cumhaz_starts()` was added after it, so the 1.4.2 release
+cannot run @sec-shape, and the next release will. Other packages:
+\pkg{survival} `r packageVersion("survival")`, \pkg{ggplot2}
+`r packageVersion("ggplot2")` [@R-ggplot2], \pkg{gridExtra}
+`r packageVersion("gridExtra")` for @fig-cumhaz, and \pkg{numDeriv}
+`r packageVersion("numDeriv")` [@R-numDeriv]. \pkg{numDeriv} is a suggested
+package; it supplies standard errors for multiphase fits with left- or
+interval-censored rows, which this paper does not fit. Fitted chunks are
+cached, and the cache is keyed on a checksum of the installed package's code,
+so reinstalling a different version refits them. \pkg{TemporalHazard} is available from
 CRAN at <https://CRAN.R-project.org/package=TemporalHazard>, with
 documentation at <https://ehrlinger.github.io/TemporalHazard/>.
 
