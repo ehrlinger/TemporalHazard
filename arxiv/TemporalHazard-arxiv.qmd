@@ -709,9 +709,9 @@ data("cabgkul", package = "TemporalHazard")
 hzr_cumhaz_starts(cabgkul$int_dead, cabgkul$dead)
 cabg3 <- hazard(Surv(int_dead, dead) ~ 1, data = cabgkul, dist = "multiphase",
   phases = list(
-    early    = hzr_phase("cdf", t_half = 0.2, nu = 1, m = 1),
+    early    = hzr_phase("cdf", t_half = 0.17, nu = 1.4, m = 0),
     constant = hzr_phase("constant"),
-    late     = hzr_phase("g3", tau = 1, gamma = 1, alpha = 1, eta = 1,
+    late     = hzr_phase("g3", tau = 1, gamma = 3.7, alpha = 1, eta = 1,
                          fixed = c("alpha", "eta"))),
   fit = TRUE, control = list(n_starts = 3))
 cabgw <- hazard(Surv(int_dead, dead) ~ 1, data = cabgkul, dist = "weibull",
@@ -721,6 +721,14 @@ cgrid <- exp(seq(log(0.01), log(0.95 * max(cabgkul$int_dead)), length.out = 300)
 cph <- phase_hazard(cabg3, cgrid)
 cross_cabg <- cph$time[min(which(cph$late > cph$constant))] / 12
 ```
+
+The starting values matter here. From a cruder start ($t_{1/2} = 0.2$,
+$\nu = m = 1$, $\gamma = 1$) the same call reached this optimum under R 4.3.3
+on Linux, while under R 4.6.1 on macOS the early $\nu$ ran to its limit on
+every restart and `hazard()` refused to return the fit. The multiphase
+likelihood is multimodal, and `n_starts` explores a neighbourhood of the
+start, not the whole space. The start above is close to the optimum, and
+from it both platforms agree.
 
 The three-phase model gains
 `r f2(cabg3$fit$objective - cabgw$fit$objective, 0)` log-likelihood units
