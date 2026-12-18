@@ -37,3 +37,4 @@
 ^pkgdown$
 ^news$
 ^vignettes/articles$
+^arxiv$
