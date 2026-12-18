@@ -1,0 +1,959 @@
+---
+title: "[TemporalHazard]{.pkg}: Multiphase Parametric Hazard Analysis in \\proglang{R}, a Successor to the \\proglang{SAS}/\\proglang{C} HAZARD Procedure"
+title-plain: "TemporalHazard: Multiphase Parametric Hazard Analysis in R, a Successor to the SAS/C HAZARD Procedure"
+short-title: "TemporalHazard: Multiphase Hazard Analysis in R"
+format:
+  jss-pdf:
+    keep-tex: true
+    pdf-engine: pdflatex
+    classoption: [nojss]
+    shift-heading-level-by: 0
+author:
+  - name: John Ehrlinger
+    affiliations:
+      - name: Cleveland Clinic
+        department: "Cardiovascular Outcomes Registries and Research, Thoracic and Cardiovascular Surgery, Heart, Vascular \\& Thoracic Institute"
+        address: 9500 Euclid Ave. JJ4-306
+        city: Cleveland, OH 44195
+        country: United States of America
+    orcid: 0000-0002-5340-5154
+    email: john.ehrlinger@gmail.com
+    url: https://github.com/ehrlinger/TemporalHazard
+  - name: Eugene H. Blackstone
+    affiliations:
+      - name: Cleveland Clinic
+        department: "Department of Thoracic and Cardiovascular Surgery, Heart, Vascular \\& Thoracic Institute, and Department of Quantitative Health Sciences, Lerner Research Institute"
+        address: 9500 Euclid Ave.
+        city: Cleveland, OH 44195
+        country: United States of America
+abstract: |
+  The risk of death after a cardiac operation is not constant. It is high in
+  the days after the operation, falls to a low steady rate once the patient
+  recovers, and can rise again years later. The multiphase hazard model of
+  @Blackstone:1986 writes the cumulative hazard as a sum of phases, each a
+  scale times a parametric shape in time, and each with its own covariates.
+  For four decades the model has been fitted with the \proglang{C} program
+  HAZARD and its \proglang{SAS} procedure, developed at the University of
+  Alabama at Birmingham and maintained at the Cleveland Clinic
+  [@HAZARD:software]. \pkg{TemporalHazard} is its successor in \proglang{R}
+  [@R-base]. It reproduces HAZARD's fits, and was validated against them,
+  but it is not a translation of the program: the number of phases is
+  arbitrary, the early phase's shape is the general
+  three-parameter family of @Blackstone:1986 in all six of its sign cases and
+  can be used as an accumulating as well as a resolving phase, left-, right-
+  and interval-censored rows mix in one fit, starting values can be read off
+  the cumulative hazard, and the fit reports when a shape parameter is not
+  identified rather than returning a number for it.
+
+  This paper describes the model and the package, lists what changes from
+  HAZARD, and walks one analysis through the sequence that clinical research
+  groups have long run in \proglang{SAS}: a life table, the choice of the
+  hazard's shape, the parametric fit drawn over the life table, a
+  multivariable risk-factor model built on that shape, and predictions with
+  their calibration. The example is death after primary heart valve
+  replacement in 1,533 patients, with a short second example of 5,880
+  patients after coronary artery bypass grafting to show a late phase.
+keywords: [multiphase hazard, temporal decomposition, parametric survival, conservation of events, stepwise selection, R, SAS]
+keywords-formatted: [multiphase hazard, temporal decomposition, parametric survival, conservation of events, stepwise selection, "[R]{.proglang}", "[SAS]{.proglang}"]
+bibliography: TemporalHazard.bib
+---
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(fig.align = "center", fig.width = 7, fig.height = 4.5,
+                      prompt = TRUE, comment = NA, message = FALSE,
+                      warning = FALSE, cache = TRUE)
+options(prompt = "R> ", continue = "+  ", width = 76, digits = 4)
+# Package print methods write some long lines with cat(); wrap them so
+# they stay inside the JSS text block.
+local({
+  hook_out <- knitr::knit_hooks$get("output")
+  knitr::knit_hooks$set(output = function(x, options) {
+    lines <- unlist(strsplit(x, "\n"))
+    wrapped <- unlist(lapply(lines, function(l) {
+      if (nchar(l) <= 80) return(l)
+      ind <- sub("^(\\s*).*$", "\\1", l)
+      strwrap(l, width = 78, indent = nchar(ind), exdent = nchar(ind) + 2)
+    }))
+    hook_out(paste0(paste(wrapped, collapse = "\n"), "\n"), options)
+  })
+})
+```
+
+# Introduction {#sec-introduction}
+
+Most survival analyses in clinical research begin with a Kaplan--Meier
+curve [@Kaplan:1958] and end with a Cox proportional hazards model. The Cox
+model leaves the shape of the hazard unspecified. That is its strength, and,
+for a surgeon who wants to know when after an operation the risk is
+concentrated, its weakness: the question "how does the risk of death change
+with time after the operation" is the one the model sets aside. A single
+parametric distribution, a Weibull say, answers it with one monotone curve.
+After cardiac surgery that curve has to be early, flat and late at once, and
+it splits the difference.
+
+@Blackstone:1986 proposed a different structure. The cumulative hazard is
+written as a sum of phases, each a scale times a shape in time: an early phase
+whose hazard is high immediately after the operation and resolves, a constant
+phase that carries the steady background rate, and a late phase that rises.
+Each phase has its own scale, so each can carry its own risk factors. A
+patient's age may raise the late hazard and leave the early hazard alone,
+while the urgency of the operation does the opposite. The model has been the
+working method of cardiac surgery outcomes research at the University of
+Alabama at Birmingham and the Cleveland Clinic since the 1980s, fitted with a
+\proglang{C} program called HAZARD and the \proglang{SAS} procedures and
+macros around it [@HAZARD:software]. The program's source is openly licensed,
+but running it means a \proglang{SAS} licence, a compiled binary, and a
+data exchange through \proglang{SAS} transport files.
+
+\pkg{TemporalHazard} [@TemporalHazard:software] is the successor to that
+program, written in \proglang{R} [@R-base] with \pkg{survival}
+[@R-survival] as its one required dependency. Two goals shaped it, and they
+pull in different directions. The first is fidelity. A group that has
+published from HAZARD for decades needs the \proglang{R} fit to give the
+same answer as the \proglang{SAS} fit it already trusts, so the package was
+built against HAZARD's own output, with a test suite that compares parameter
+estimates, log-likelihoods, standard errors and predicted values against
+reference runs of the \proglang{SAS} procedure, and documents where the two
+disagree and why. The second goal is to lift the limits that HAZARD's
+fixed three-phase structure imposes, and to make the fitting process, which
+in \proglang{SAS} depends on an experienced analyst choosing starting values
+by eye, something a new user can follow. @sec-changes lists what changed.
+
+This paper is a companion to the package documentation, in the manner of the
+tutorials written for \pkg{ggRandomForests} [@Ehrlinger:2015; @Ehrlinger:2016].
+@sec-model sets out the model. @sec-changes compares \pkg{TemporalHazard}
+with HAZARD. The rest of the paper runs one analysis in the order a
+clinical research group runs it: the life table (@sec-lifetable), the shape of
+the hazard (@sec-shape), the fit drawn over the life table (@sec-overlay), a
+late phase on a second dataset (@sec-late), the risk-factor model
+(@sec-riskfactors), and predictions with their calibration
+(@sec-predictions). @sec-sas shows how an existing \proglang{SAS} job is
+translated. Every number in the text is computed by the code shown.
+
+```{r}
+#| label: packages
+#| cache: false
+library("TemporalHazard")
+library("survival")
+library("ggplot2")
+theme_set(theme_bw())
+pct <- function(x, d = 1) sprintf(paste0("%.", d, "f"), 100 * x)
+f2  <- function(x, d = 2) sprintf(paste0("%.", d, "f"), x)
+```
+
+# The multiphase hazard model {#sec-model}
+
+## Phases add on the cumulative hazard scale
+
+For a patient with covariates $\mathbf{x}$, the cumulative hazard at time
+$t$ after the operation is a sum over $J$ phases,
+$$
+H(t \mid \mathbf{x}) = \sum_{j=1}^{J} \mu_j(\mathbf{x})\, \Phi_j(t;
+\boldsymbol{\psi}_j), \qquad
+\mu_j(\mathbf{x}) = \exp\left(\alpha_j + \mathbf{x}_j^\top
+\boldsymbol{\beta}_j\right),
+$$ {#eq-model}
+where $\mu_j$ is the phase's scale, a log-linear function of the covariates
+$\mathbf{x}_j$ entered in that phase, and $\Phi_j$ is the phase's shape in
+time, with shape parameters $\boldsymbol{\psi}_j$. Because the phases add, so
+do their hazards, $h(t \mid \mathbf{x}) = \sum_j \mu_j(\mathbf{x})\,
+\varphi_j(t)$ with $\varphi_j = d\Phi_j/dt$, and survival is $S(t \mid
+\mathbf{x}) = \exp\{-H(t \mid \mathbf{x})\}$. A covariate entered in one phase
+multiplies that phase's hazard and no other. The model is therefore not a
+proportional hazards model unless it has a single phase: the hazard ratio for
+a covariate entered only in the early phase is large shortly after the
+operation and falls toward one as the early phase resolves.
+
+## The shapes {#sec-shapes}
+
+\pkg{TemporalHazard} offers four phase types, chosen with `hzr_phase()`.
+
+The **`"cdf"`** phase is the early phase. Its shape is a distribution
+function, $\Phi(t) = G(t)$, which rises from zero to one, so the phase's
+cumulative hazard levels off at $\mu$ and its hazard resolves. @Blackstone:1986
+built $G$ from a three-parameter family, $G(t; t_{1/2}, \nu, m)$, in which
+$t_{1/2}$ is the half-life, the time at which $G(t_{1/2}) = 1/2$, and $\nu$
+and $m$ are exponents controlling how sharply the phase rises and how heavy
+its tail is. With $\rho$ chosen so that $G(t_{1/2}) = 1/2$ and $b(t) = \nu
+t/\rho$, the case $m > 0, \nu > 0$ is
+$$
+G(t) = \left\{1 + m\, b(t)^{-1/\nu}\right\}^{-1/m},
+$$ {#eq-decompos}
+and the limits $m \to 0$ and $\nu \to 0$, and the sign reflections $m < 0$ and
+$\nu < 0$, give five more cases, from a Weibull-like form to a bounded
+exponential. Only $m < 0$ with $\nu < 0$ together has no normalisation. The
+function `hzr_decompos()` evaluates $G$, its density $g$ and its hazard
+$g/(1-G)$ in all six cases.
+
+The **`"hazard"`** phase uses the same family for a phase that accumulates
+instead of resolving: $\Phi(t) = -\log\{1 - G(t)\}$, whose derivative is the
+hazard of $G$. A late phase can thus be written with the same three
+parameters as an early one.
+
+The **`"constant"`** phase is $\Phi(t) = t$, a flat rate with no shape
+parameters.
+
+The **`"g3"`** phase is the late phase of the HAZARD program, with four
+parameters $(\tau, \gamma, \alpha, \eta)$, computed by `hzr_decompos_g3()`.
+With $\alpha = 1$ it reduces to $\Phi(t) = (t/\tau)^{\gamma\eta}$, a Weibull
+cumulative hazard; there $\tau$ is confounded with $\mu$ and $\gamma$ with
+$\eta$, and the package holds $\tau$ at one and lets $\gamma$ carry the
+product, as HAZARD does.
+
+## The likelihood and conservation of events
+
+Each row carries a status: $1$ for an event at $t_i$, $0$ for right-censoring
+at $t_i$, $-1$ for left-censoring (the event happened before $u_i$), and $2$
+for interval-censoring (the event happened in $(l_i, u_i]$). The
+log-likelihood is
+$$
+\ell = \sum_{\delta_i = 1}\{\log h(t_i) - H(t_i)\} - \sum_{\delta_i = 0}
+H(t_i) + \sum_{\delta_i = -1} \log\{1 - e^{-H(u_i)}\} + \sum_{\delta_i = 2}
+\left[-H(l_i) + \log\{1 - e^{-(H(u_i) - H(l_i))}\}\right],
+$$ {#eq-loglik}
+with the covariates suppressed. Note that these codes are the package's own.
+\pkg{survival}'s `Surv()` [@Therneau:2000] uses different integers for the
+same meanings, and a `Surv()` response is translated on the way in.
+
+At the maximum of @eq-loglik, for data with exact and right-censored rows,
+the score equation for the scale of any phase without covariates says that
+the expected number of events, $\sum_i H(t_i \mid \mathbf{x}_i)$, equals the
+observed number. @Blackstone:1986 called this the conservation of events.
+HAZARD uses it to remove one parameter from the search: the scale of one
+phase is solved in closed form from the others at every iteration, which
+speeds the fit and steadies it. \pkg{TemporalHazard} does the same with
+`control = list(conserve = TRUE)`, and `hzr_conserve_info()` reports which
+phase was solved.
+
+# What changes from HAZARD {#sec-changes}
+
+The \proglang{C} program fits one model: an early phase $G_1$, a constant
+phase, and a late phase $G_3$, any of which can be switched off, each at most
+once. \pkg{TemporalHazard} keeps that model as a special case and
+reproduces its fits. @tbl-changes summarises the differences, and the
+paragraphs below expand on the ones that change what an analyst can fit.
+
+: What \pkg{TemporalHazard} 1.4.2 changes from HAZARD 4.4.6. {#tbl-changes}
+
+| | HAZARD (\proglang{SAS}/\proglang{C}) | \pkg{TemporalHazard} (\proglang{R}) |
+|:---|:---|:---|
+| Phases | early, constant, late; each at most once | any number, of any type, repeated |
+| Early shape | $G_1$, three parameters | the same family, all six sign cases |
+| Accumulating shape | $G_3$ only | $G_3$, or $-\log(1-G)$ of the early family |
+| Time transform $\delta$ | supported | $\delta = 0$ only |
+| Censoring | right, interval, repeated events | right, left, interval and counting process, mixed |
+| Interval-censored likelihood | the procedure's own form | exact likelihood; the procedure's form on request |
+| Starting values | by hand, read off the cumulative hazard | read off the curve by `hzr_cumhaz_starts()` |
+| Non-identified shapes | not reported | reported, with ridge and limit checks |
+| Selection | stepwise on the score statistic | score, Wald or AIC; bootstrap screen |
+| Software | \proglang{SAS} licence and compiled binary | \proglang{R}, on CRAN |
+
+**Any number of phases.** A model is a named list of phases, and nothing in
+the likelihood, its gradient, conservation of events or prediction assumes
+there are three. Two early phases of different half-lives, an operative phase
+and a later one in the months after discharge, can be fitted side by side,
+which HAZARD cannot express. The phases need not be in HAZARD's order or carry
+HAZARD's names. Their covariates are given phase by phase through the
+`formula` argument of `hzr_phase()`.
+
+**The general form of the shape.** The three-parameter family of
+@eq-decompos has six sign cases, each a different shape; the six are
+implemented as separate branches so that each is computed stably near its
+limits. Every phase type that uses the family can take any of the six. The
+`"hazard"` type uses the same family as an accumulating phase, which gives
+the analyst a late phase whose parameters mean the same thing as the early
+phase's, a half-life and two exponents. HAZARD's own late phase is kept as
+`"g3"` so that existing models carry over unchanged.
+
+**Censoring.** HAZARD has no statement for left censoring. The package
+fits left-, right- and interval-censored rows and counting-process rows
+(entry and exit times, for left truncation, time-varying covariates and
+repeated events) in one likelihood. For interval-censored rows, the
+\proglang{SAS} procedure uses its own form of the contribution, which is not
+the likelihood above. \pkg{TemporalHazard} maximises the exact likelihood by
+default and reproduces the procedure's form with `objective = "sas"`, which
+is what the package's \proglang{SAS} translator writes, so a translated job
+gives the number the procedure gave.
+
+**What the procedure leaves to the analyst.** The \proglang{SAS} procedure
+fits from the starting values it is given, and on a likelihood with more than
+one maximum those values decide which maximum it finds. Our practice, written
+down in the group's course notes, has been to read them off a plot of the
+Nelson--Aalen cumulative hazard [@Nelson:1972; @Aalen:1978] with a straight
+edge: the early scale where a line through the later points meets the axis,
+the half-life where the curve reaches half that value, and the constant rate
+from the line's slope. `hzr_cumhaz_starts()` does this reading by least
+squares. After the fit, the package checks what the procedure does not. A
+shape parameter running to a limit of its range is restarted from a grid of
+starts clear of the limit (and the restart is reported whether or not it
+helps); a pair of shape parameters identified only in combination is
+reported as a ridge, with the combination that is identified; and a phase
+whose contribution is negligible at every observed time, such as a constant
+phase that conservation of events has driven to zero, is named. A fit with
+such a problem still converges, and in \proglang{SAS} it returns estimates
+and standard errors that look like any other. We regard a report that a
+parameter is not identified as a result in its own right.
+
+**Selection and validation.** `hzr_stepwise()` runs forward, backward or
+two-way selection over phase-specific candidates. Its default criterion is
+the score statistic that the \proglang{SAS} procedure's `SELECTION` statement
+uses, computed at the current estimates without a refit per candidate; Wald
+and AIC [@Akaike:1974] criteria are offered too. `hzr_bootstrap()` repeats
+the selection on bootstrap resamples [@Efron:1979] and reports how often each
+candidate is retained. `predict()` gives survival, cumulative hazard and
+hazard for new covariate values, with delta-method confidence limits and,
+for the cumulative hazard, the decomposition into phases. `hzr_gof()` and
+`hzr_deciles()` compare observed with expected events overall and across
+groups of predicted risk.
+
+**What is not carried over.** HAZARD's early phase allows a time
+transformation $B(t) = \{\exp(\delta t) - 1\}/\delta$. The package supports
+only $\delta = 0$, where $B(t) = t$, which is how the program is almost
+always run. The procedure's `CONDITION=` stop and its choice of optimizer have
+no counterpart: \pkg{TemporalHazard} maximises with BFGS from \proglang{R}'s
+`optim()`, checks the result against HAZARD's own relative-gradient criterion,
+and continues with `nlm()`, the Dennis--Schnabel method HAZARD's optimizer
+was ported from, when that criterion is not met.
+
+**Work in progress.** Several pieces are still being built: confidence limits
+on each phase's share of a prediction; a function that fits every
+sign case of the early shape and tabulates them, so that the choice of shape
+is made from a table rather than from one start; pooling of fits across
+multiple imputations; and the extension of the temporal decomposition to
+longitudinal mixed-effects models [@Rajeswaran:2018]. The package is written
+in plain \proglang{R} first. Performance-critical paths may later move to
+compiled code without changing the interface.
+
+# The example: death after heart valve replacement {#sec-data}
+
+The `valves` data in the package record 1,533 patients who underwent primary
+heart valve replacement at the Cleveland Clinic. Follow-up is in months.
+Besides death the data carry three other endpoints (prosthetic valve
+endocarditis, reoperation, and reoperation for bioprosthesis degeneration),
+but with 54, 75 and fewer events they are too few for a risk-factor model, so
+we analyse death. Ten patients are missing their NYHA functional class; we
+set them aside so that every fit below uses the same patients.
+
+```{r}
+#| label: data
+data("valves", package = "TemporalHazard")
+vlv <- valves[!is.na(valves$nyha), ]
+c(patients = nrow(vlv), deaths = sum(vlv$dead),
+  max_followup_months = round(max(vlv$int_dead), 1))
+```
+
+```{r}
+#| label: candidates
+#| echo: false
+cand_names <- c("age_cop", "nyha", "mitral", "double_", "ao_pinc", "black",
+                "i_path", "nve", "mechvalv", "male")
+cand_labels <- c(age_cop = "Age at operation (years)",
+                 nyha = "NYHA functional class (1--4)",
+                 mitral = "Mitral valve replaced",
+                 double_ = "Double valve replacement",
+                 ao_pinc = "Aortic incompetence",
+                 black = "Black race",
+                 i_path = "Ischemic valve pathology",
+                 nve = "Native valve endocarditis",
+                 mechvalv = "Mechanical prosthesis",
+                 male = "Male sex")
+```
+
+The ten candidate risk factors are listed in @tbl-candidates. With
+`r sum(vlv$dead)` deaths there are about
+`r round(sum(vlv$dead) / length(cand_names))` events per candidate, and
+about half that if each is offered to both phases of the model, which is
+within the usual working range for a model of this size.
+
+```{r}
+#| label: tbl-candidates
+#| tbl-cap: "Candidate risk factors. Mean for age and NYHA class, percent of patients for the indicators."
+#| echo: false
+summ <- vapply(cand_names, function(v) {
+  x <- vlv[[v]]
+  if (v %in% c("age_cop", "nyha")) f2(mean(x), 1) else paste0(pct(mean(x)), "%")
+}, character(1))
+knitr::kable(data.frame(Variable = cand_names, Description = cand_labels[cand_names],
+                        Value = summ), row.names = FALSE)
+```
+
+# The life table {#sec-lifetable}
+
+The analysis starts without a model. `hzr_kaplan()` returns the product-limit
+life table [@Kaplan:1958], with confidence limits computed on the logit scale
+so that they stay inside $[0, 1]$. Our practice, carried over from the
+\proglang{SAS} `%KAPLAN` macro, is to draw limits of one standard error,
+which is a confidence level of 68.3 percent; the default is 95.
+
+```{r}
+#| label: km
+km <- hzr_kaplan(time = vlv$int_dead, status = vlv$dead,
+                 conf_level = 0.68268948)
+km_at <- function(t) km$survival[max(which(km$time <= t))]
+round(100 * c(month_1 = km_at(1), year_1 = km_at(12), year_5 = km_at(60)), 1)
+```
+
+The cumulative hazard is the better place to look for phases. On its
+natural scale a constant hazard is a straight line, so a steep rise that
+bends into a straight line is an early phase giving way to a constant one,
+and a line that bends upward late is a late phase. @fig-cumhaz shows both
+the natural scale and the log--log scale; on the latter a Weibull stretch is
+a straight line whose slope is its shape, so a change of slope marks the
+hand-over from one phase to the next.
+
+```{r}
+#| label: fig-cumhaz
+#| fig-cap: "Kaplan--Meier cumulative hazard for death after valve replacement, on the natural scale (left) and the log--log scale (right). On the natural scale a steep rise in the first weeks bends into a nearly straight line. A single Weibull would be one straight line on the log--log scale, and this curve is not: it climbs steeply over the first days, flattens, and then climbs again at a different slope."
+#| fig-height: 3.4
+ch <- data.frame(time = km$time, cumhaz = km$cumhaz)
+p1 <- ggplot(ch, aes(time, cumhaz)) + geom_step() +
+  labs(x = "Months after operation", y = "Cumulative hazard")
+p2 <- ggplot(ch, aes(time, cumhaz)) + geom_step() +
+  scale_x_log10() + scale_y_log10() +
+  labs(x = "Months (log scale)", y = "Cumulative hazard (log scale)")
+gridExtra::grid.arrange(p1, p2, ncol = 2)
+```
+
+# Choosing the shape of the hazard {#sec-shape}
+
+## Starting values from the curve
+
+`hzr_cumhaz_starts()` reads the Nelson--Aalen curve as the straight-edge
+procedure does. It fits an early phase plus a straight line to the curve,
+leaving out the last tenth of the risk set, where the curve rests on a few
+patients, and reports the starting scale and half-life of an early phase and
+the slope of a constant one. It also says when the curve shows no early
+phase, or a late rise.
+
+```{r}
+#| label: starts
+starts <- hzr_cumhaz_starts(vlv$int_dead, vlv$dead)
+starts
+```
+
+The reading puts the early phase's scale at about
+`r f2(starts$starts[["mu_early"]], 3)`, its half-life at
+`r f2(starts$starts[["t_half"]], 1)` months, and the constant rate at
+`r f2(1200 * starts$starts[["mu_constant"]], 1)` percent per year. It sees
+no late rise. The object carries the phases and the starting vector in the
+order `hazard()` reads it, so the first fit needs no hand-written start.
+
+## Candidate models
+
+The phases are chosen by fitting candidates and comparing them. We fit a
+single Weibull, which has no phases, and an early phase plus a constant
+phase in four versions: with the early shape free, and with one shape
+exponent held at a canonical value, $m = 1$, $m = 0$ or $\nu = 1$, the
+values HAZARD's `FIXM` and `FIXNU` options are used with while a shape is
+being chosen. We then add a late phase to the best of these.
+
+```{r}
+#| label: shape-candidates
+surv_vlv <- Surv(int_dead, dead) ~ 1
+fit_shape <- function(early) {
+  phases <- list(early = early, constant = hzr_phase("constant"))
+  suppressWarnings(hazard(surv_vlv, data = vlv, dist = "multiphase",
+                          phases = phases, fit = TRUE,
+                          control = list(conserve = TRUE, n_starts = 3)))
+}
+th <- starts$starts[["t_half"]]
+fits <- list(
+  "Weibull"          = hazard(surv_vlv, data = vlv, dist = "weibull",
+                              theta = c(mu = 0.01, nu = 1), fit = TRUE),
+  "Early, m = 1"     = fit_shape(hzr_phase("cdf", t_half = th, nu = 1, m = 1,
+                                           fixed = "m")),
+  "Early, m = 0"     = fit_shape(hzr_phase("cdf", t_half = th, nu = 1, m = 0,
+                                           fixed = "m")),
+  "Early, nu = 1"    = fit_shape(hzr_phase("cdf", t_half = th, nu = 1, m = 1,
+                                           fixed = "nu")),
+  "Early, free"      = suppressWarnings(hazard(surv_vlv, data = vlv,
+                          dist = "multiphase", phases = starts$phases,
+                          theta = starts$theta, fit = TRUE,
+                          control = list(conserve = TRUE)))
+)
+```
+
+```{r}
+#| label: tbl-shapes
+#| tbl-cap: "Candidate shapes for death after valve replacement. Every multiphase model has a constant phase. Free parameters count only those estimated."
+#| echo: false
+n_free <- function(f) {
+  if (is.null(f$fit$fixed_mask)) length(coef(f)) else sum(!f$fit$fixed_mask)
+}
+shape_tab <- data.frame(
+  Model = names(fits),
+  `Free parameters` = vapply(fits, n_free, numeric(1)),
+  `Log-likelihood` = vapply(fits, function(f) f$fit$objective, numeric(1)),
+  check.names = FALSE)
+shape_tab$AIC <- 2 * shape_tab$`Free parameters` - 2 * shape_tab$`Log-likelihood`
+knitr::kable(shape_tab, digits = 1, row.names = FALSE)
+```
+
+@tbl-shapes settles the first question at once. Every early-plus-constant
+model beats the Weibull by more than ten log-likelihood units, so the hazard
+has an early phase. The second question, which early shape, is less clear,
+and the reason says something about the model. The free fit is the best of them, by
+`r f2(fits[["Early, free"]]$fit$objective - fits[["Early, nu = 1"]]$fit$objective, 1)`
+units over the best fit with an exponent held, but it reaches that maximum
+by sending $\nu$ toward zero and $m$ upward together.
+
+```{r}
+#| label: hz-fit
+hz <- fits[["Early, free"]]
+summary(hz)
+```
+
+The summary reports what is happening: $\nu$ and $m$ are identified only in
+combination. Along the ridge the shape of $G$ hardly changes while the two
+exponents trade off, and the likelihood is nearly flat. The standard errors
+of $\nu$ and $m$ are large because their individual values are not
+determined by the data, and the summary says so in words rather than leaving
+the analyst to infer it from a $z$-statistic. The early phase itself is well
+determined: its scale and half-life have usable standard errors, and so does
+the constant rate. Nothing about the fit is wrong. A fit that does not
+report the ridge, however, would show standard errors for $\nu$ and $m$
+that look like any others, and invite the reader to interpret each.
+
+For the rest of the analysis we keep the free fit. The risk-factor model
+holds its shape parameters at their estimates (@sec-riskfactors), so the ridge
+does not enter the covariate search, and predictions depend on $G$, which is
+determined, not on $\nu$ and $m$ separately.
+
+Adding a late phase to this model, with $\alpha$ and $\eta$ held at one so
+that it adds a scale and an exponent, does little:
+
+```{r}
+#| label: late-check
+fit_late <- suppressWarnings(hazard(surv_vlv, data = vlv, dist = "multiphase",
+  phases = c(starts$phases, list(late = hzr_phase("g3", tau = 1, gamma = 2,
+    alpha = 1, eta = 1, fixed = c("alpha", "eta")))),
+  theta = c(coef(hz), late.log_mu = -8, late.log_tau = 0, late.gamma = 2,
+            late.alpha = 1, late.eta = 1),
+  fit = TRUE, control = list(conserve = TRUE)))
+c(two_phase = hz$fit$objective, with_late = fit_late$fit$objective)
+```
+
+The late phase gains
+`r f2(fit_late$fit$objective - hz$fit$objective, 1)` log-likelihood units
+for its two parameters, so its AIC is no better than the two-phase model's.
+Six and a half years of follow-up is too short to show a late phase, and we
+return to it with a longer series in @sec-late.
+
+## Conservation of events
+
+The fits above conserve events: one phase's scale is solved from the others
+so that the model expects as many deaths as there were.
+
+```{r}
+#| label: conserve
+hzr_conserve_info(hz)$fixmu_phase
+gof <- hzr_gof(hz)
+gof
+```
+
+`hzr_gof()` accumulates observed and expected events over follow-up. The
+totals agree exactly, which is what conservation guarantees and therefore
+not evidence of fit. The evidence is in how they accumulate, which
+@sec-overlay draws.
+
+## The phases
+
+`predict()` with `decompose = TRUE` splits the cumulative hazard into its
+phases, and differencing it on a fine grid gives each phase's hazard.
+@fig-phases shows the two hazards on the scale clinicians read them, percent
+per year.
+
+```{r}
+#| label: phase-hazard
+phase_hazard <- function(fit, times, eps = 1e-4) {
+  up <- predict(fit, newdata = data.frame(time = times + eps),
+                type = "cumulative_hazard", decompose = TRUE)
+  lo <- predict(fit, newdata = data.frame(time = pmax(times - eps, 1e-8)),
+                type = "cumulative_hazard", decompose = TRUE)
+  out <- (up[, -1] - lo[, -1]) / (up$time - lo$time)
+  data.frame(time = times, out)
+}
+grid <- exp(seq(log(0.01), log(24), length.out = 300))
+ph <- phase_hazard(hz, grid)
+cross_vlv <- ph$time[max(which(ph$early > ph$constant))]
+```
+
+```{r}
+#| label: fig-phases
+#| fig-cap: !expr paste0("The hazard of death after valve replacement and its two phases, in percent per year, over the first two years (log scales on both axes). The early hazard exceeds the constant one until ", f2(cross_vlv, 1), " months after the operation; after that the constant phase carries the risk.")
+#| fig-height: 3.6
+ph_long <- rbind(
+  data.frame(time = ph$time, phase = "Total", hazard = ph$total),
+  data.frame(time = ph$time, phase = "Early", hazard = ph$early),
+  data.frame(time = ph$time, phase = "Constant", hazard = ph$constant))
+ggplot(ph_long, aes(time, 1200 * hazard, linetype = phase)) +
+  geom_line() + scale_x_log10() + scale_y_log10() +
+  coord_cartesian(ylim = c(0.5, max(1200 * ph$total))) +
+  scale_linetype_manual(values = c(Total = "solid", Early = "dashed",
+                                   Constant = "dotted")) +
+  labs(x = "Months after operation (log scale)", y = "Hazard (% per year)",
+       linetype = NULL)
+```
+
+# The fit over the life table {#sec-overlay}
+
+A parametric fit is believed when it is drawn over the nonparametric
+estimate and follows it. @fig-overlay draws the fitted survival curve, with
+68 percent confidence limits from the delta method, over the Kaplan--Meier
+estimate and its limits.
+
+```{r}
+#| label: fig-overlay
+#| fig-cap: "Survival after valve replacement. Circles: Kaplan--Meier estimate at each death, with 68% confidence limits (bars). Solid line: the two-phase parametric estimate, with its 68% confidence band."
+#| fig-height: 3.8
+tg <- seq(0.05, max(vlv$int_dead), length.out = 300)
+ps <- predict(hz, newdata = data.frame(time = tg), type = "survival",
+              se.fit = TRUE, level = 0.68268948)
+ps$time <- tg
+km_ev <- km[km$n_event > 0, ]
+ggplot() +
+  geom_ribbon(data = ps, aes(time, ymin = 100 * lower, ymax = 100 * upper),
+              alpha = 0.2) +
+  geom_line(data = ps, aes(time, 100 * fit)) +
+  geom_linerange(data = km_ev, aes(time, ymin = 100 * cl_lower,
+                                   ymax = 100 * cl_upper), colour = "grey50") +
+  geom_point(data = km_ev, aes(time, 100 * survival), shape = 1, size = 1) +
+  coord_cartesian(ylim = c(50, 100)) +
+  labs(x = "Months after operation", y = "Survival (%)")
+```
+
+```{r}
+#| label: tbl-overlay
+#| tbl-cap: "Survival (%) at four horizons: Kaplan--Meier against the two-phase model."
+#| echo: false
+hor <- c(1, 12, 36, 60)
+pp <- predict(hz, newdata = data.frame(time = hor), type = "survival")
+knitr::kable(data.frame(Month = hor,
+                        `Kaplan--Meier` = vapply(hor, function(t) pct(km_at(t)), ""),
+                        `Two-phase model` = pct(pp), check.names = FALSE),
+             row.names = FALSE, align = "rrr")
+```
+
+The second check is the one `hzr_gof()` was built for. @fig-gof plots
+cumulative observed deaths against cumulative expected deaths over follow-up.
+A model that fits keeps the two together throughout, not only at the end,
+where conservation forces them to meet.
+
+```{r}
+#| label: fig-gof
+#| fig-cap: "Cumulative observed (steps) and expected (line) deaths over follow-up. The two meet at the end by construction; the fit is judged by how closely they track before that."
+#| fig-height: 3.4
+ggplot(gof, aes(time)) +
+  geom_step(aes(y = cum_observed)) +
+  geom_line(aes(y = cum_expected), linetype = "dashed") +
+  labs(x = "Months after operation", y = "Cumulative deaths")
+```
+
+# A late phase: coronary artery bypass grafting {#sec-late}
+
+The valve series is too short to show a late phase. The `cabgkul` data in
+the package record 5,880 patients after primary isolated coronary artery
+bypass grafting at KU Leuven, followed for up to
+`r data("cabgkul", package = "TemporalHazard"); round(max(cabgkul$int_dead) / 12, 1)`
+years. The cumulative hazard reading flags a late rise, and a three-phase
+model, early plus constant plus a `"g3"` late phase, is the classic HAZARD
+model.
+
+```{r}
+#| label: cabg
+data("cabgkul", package = "TemporalHazard")
+hzr_cumhaz_starts(cabgkul$int_dead, cabgkul$dead)
+cabg3 <- hazard(Surv(int_dead, dead) ~ 1, data = cabgkul, dist = "multiphase",
+  phases = list(
+    early    = hzr_phase("cdf", t_half = 0.2, nu = 1, m = 1),
+    constant = hzr_phase("constant"),
+    late     = hzr_phase("g3", tau = 1, gamma = 1, alpha = 1, eta = 1,
+                         fixed = c("alpha", "eta"))),
+  fit = TRUE, control = list(n_starts = 3))
+cabgw <- hazard(Surv(int_dead, dead) ~ 1, data = cabgkul, dist = "weibull",
+                theta = c(mu = 0.01, nu = 1), fit = TRUE)
+c(weibull = cabgw$fit$objective, three_phase = cabg3$fit$objective)
+cgrid <- exp(seq(log(0.01), log(0.95 * max(cabgkul$int_dead)), length.out = 300))
+cph <- phase_hazard(cabg3, cgrid)
+cross_cabg <- cph$time[min(which(cph$late > cph$constant))] / 12
+```
+
+The three-phase model gains
+`r f2(cabg3$fit$objective - cabgw$fit$objective, 0)` log-likelihood units
+over the Weibull for six more parameters. @fig-cabg shows the phases. The
+early hazard dominates for the first months, the constant phase holds near
+`r f2(1200 * exp(coef(cabg3)[["constant.log_mu"]]), 1)` percent per year,
+and the late phase, with exponent $\gamma =$
+`r f2(coef(cabg3)[["late.gamma"]], 1)`, overtakes it about
+`r f2(cross_cabg, 0)` years after the operation.
+
+```{r}
+#| label: fig-cabg
+#| fig-cap: "Hazard of death after coronary artery bypass grafting (5,880 patients) and its three phases, in percent per year. Log scale for hazard."
+#| fig-height: 3.6
+cph_long <- do.call(rbind, lapply(c("total", "early", "constant", "late"),
+  function(p) data.frame(time = cph$time / 12, phase = p, hazard = cph[[p]])))
+cph_long$phase <- factor(cph_long$phase,
+                         levels = c("total", "early", "constant", "late"),
+                         labels = c("Total", "Early", "Constant", "Late"))
+ggplot(cph_long, aes(time, 1200 * hazard, linetype = phase)) +
+  geom_line() + scale_y_log10() +
+  coord_cartesian(ylim = c(0.1, max(1200 * cph$total))) +
+  scale_linetype_manual(values = c(Total = "solid", Early = "dashed",
+                                   Constant = "dotted", Late = "dotdash")) +
+  labs(x = "Years after operation", y = "Hazard (% per year)", linetype = NULL)
+```
+
+# Risk factors {#sec-riskfactors}
+
+## Two stages
+
+The risk-factor model is built on the shape the previous section chose, in
+two stages, as the \proglang{SAS} jobs build it. In the first stage the
+shape parameters are held at the estimates of the shape-only fit, whatever
+those numbers are, and the fits are spent on the covariates: which enter,
+and in which phase. In the second stage the shapes are freed again, starting
+from the first stage, for the final fit. Holding the shapes is what keeps the
+covariate search stable. A covariate entering the early phase changes the
+early scale, and with the shapes free the optimiser can trade that change
+against the half-life, which is a different question from whether the
+covariate matters.
+
+```{r}
+#| label: stage1-base
+cs <- coef(hz)
+held <- list(
+  early = hzr_phase("cdf", t_half = exp(cs[["early.log_t_half"]]),
+                    nu = cs[["early.nu"]], m = cs[["early.m"]],
+                    fixed = "shapes"),
+  constant = hzr_phase("constant"))
+base <- hazard(surv_vlv, data = vlv, dist = "multiphase", phases = held,
+               fit = TRUE)
+c(shape_fit = hz$fit$objective, held = base$fit$objective)
+```
+
+Holding the shapes at their estimates leaves the log-likelihood where it was.
+
+## Stepwise selection
+
+`hzr_stepwise()` offers each candidate to each phase. A candidate is scored
+with the score statistic at the current estimates, the statistic of the
+\proglang{SAS} procedure's `SELECTION` statement, and the best enters if its
+$p$-value is below `slentry`; after each entry, any variable whose Wald
+$p$-value has risen above `slstay` is removed and the model refitted. We use
+0.05 for both. `hzr_stepwise()`'s defaults, 0.30 and 0.20, are the
+\proglang{SAS} procedure's, and are looser than the levels a study's jobs
+usually set; accepting them runs a more permissive screen without any
+message to say so.
+
+```{r}
+#| label: stepwise
+#| cache: true
+scope <- reformulate(cand_names)
+step <- hzr_stepwise(base, scope = list(early = scope, constant = scope),
+                     data = vlv, direction = "both", criterion = "score",
+                     slentry = 0.05, slstay = 0.05, trace = FALSE,
+                     control = list(n_starts = 1))
+```
+
+```{r}
+#| label: tbl-steps
+#| tbl-cap: "The selection path. Each row is an accepted step: the variable, the phase it entered or left, and its $p$-value at that step."
+#| echo: false
+st <- step$steps
+knitr::kable(data.frame(Step = st$step_num, Action = st$action,
+                        Variable = st$variable, Phase = st$phase,
+                        p = formatC(st$p_value, format = "g", digits = 2)),
+             row.names = FALSE)
+```
+
+```{r}
+#| label: stepwise-summary
+#| echo: false
+sel <- step$steps
+final_terms <- function(fit) {
+  nm <- names(coef(fit))
+  nm <- nm[!grepl("log_mu|log_t_half|\\.nu$|\\.m$", nm)]
+  split(sub("^[^.]*\\.", "", nm), sub("\\..*$", "", nm))
+}
+terms_sel <- final_terms(step)
+```
+
+The selection path is in @tbl-steps. The final model enters
+`r length(terms_sel$early)` variables in the early phase
+(`r paste(cand_labels[terms_sel$early], collapse = "; ")`) and
+`r length(terms_sel$constant)` in the constant phase
+(`r paste(cand_labels[terms_sel$constant], collapse = "; ")`).
+NYHA class enters both: a sicker patient carries more risk at the operation and
+afterwards, but by different factors.
+
+## The final model
+
+The second stage frees the early shape and refits, starting from the first
+stage.
+
+```{r}
+#| label: stage2
+#| cache: true
+free <- list(
+  early = hzr_phase("cdf", t_half = exp(cs[["early.log_t_half"]]),
+                    nu = cs[["early.nu"]], m = cs[["early.m"]],
+                    formula = reformulate(terms_sel$early)),
+  constant = hzr_phase("constant",
+                       formula = reformulate(terms_sel$constant)))
+hm <- suppressWarnings(hazard(surv_vlv, data = vlv, dist = "multiphase",
+                              phases = free, theta = coef(step), fit = TRUE))
+c(stage1 = step$fit$objective, stage2 = hm$fit$objective)
+```
+
+```{r}
+#| label: tbl-final
+#| tbl-cap: "The risk-factor model. Coefficients are on the log-hazard scale of the phase they enter; the scale and shape parameters are on the internal scale (log scale for $\\mu$ and $t_{1/2}$)."
+#| echo: false
+est <- coef(hm)
+se <- sqrt(pmax(diag(vcov(hm)), 0))
+keep <- !is.na(se) & se > 0
+tab <- data.frame(Parameter = names(est)[keep], Estimate = est[keep],
+                  SE = se[keep])
+tab$p <- formatC(2 * pnorm(-abs(tab$Estimate / tab$SE)), format = "g", digits = 2)
+knitr::kable(tab, digits = 3, row.names = FALSE)
+```
+
+# Predictions and calibration {#sec-predictions}
+
+## Predictions for patients
+
+A fitted model answers questions a life table cannot, such as the survival
+of a particular kind of patient. @fig-predict compares two
+`r round(median(vlv$age_cop))`-year-old patients, otherwise at the most
+common value of each indicator, one in NYHA class II and one in class IV.
+
+```{r}
+#| label: fig-predict
+#| fig-cap: "Predicted survival after valve replacement for two patients who differ only in NYHA class, with 68% confidence bands."
+#| fig-height: 3.6
+most_common <- function(x) {
+  if (length(unique(x)) > 2) return(stats::median(x))
+  as.numeric(names(which.max(table(x))))
+}
+typical <- as.data.frame(lapply(vlv[cand_names], most_common))
+profile <- function(nyha) {
+  nd <- typical[rep(1, length(tg)), ]
+  nd$nyha <- nyha
+  nd$time <- tg
+  p <- predict(hm, newdata = nd, type = "survival", se.fit = TRUE,
+               level = 0.68268948)
+  data.frame(time = tg, NYHA = paste("Class", c("I", "II", "III", "IV")[nyha]), p)
+}
+pr <- rbind(profile(2), profile(4))
+ggplot(pr, aes(time, 100 * fit, linetype = NYHA)) +
+  geom_ribbon(aes(ymin = 100 * lower, ymax = 100 * upper, group = NYHA),
+              alpha = 0.15) +
+  geom_line() + coord_cartesian(ylim = c(40, 100)) +
+  labs(x = "Months after operation", y = "Predicted survival (%)",
+       linetype = NULL)
+```
+
+## Calibration across risk
+
+`hzr_deciles()` ranks patients by their predicted survival at a horizon,
+groups them, and compares observed with expected deaths in each group, where
+a patient's expected deaths are the model's cumulative hazard at the end of
+their own follow-up. It is the multivariable counterpart of @fig-gof:
+conservation guarantees that the totals agree, not that the groups do.
+
+```{r}
+#| label: deciles
+cal <- hzr_deciles(hm, time = 60)
+print(structure(cal, class = "data.frame")[, c("group", "n", "events",
+      "expected", "chi_sq", "p_value")], row.names = FALSE, digits = 3)
+```
+
+Across the ten groups the observed and expected deaths are compared by a
+$\chi^2$ statistic of `r f2(attr(cal, "overall")$chi_sq)` on
+`r attr(cal, "overall")$df` degrees of freedom ($p =$
+`r f2(attr(cal, "overall")$p_value, 2)`). The model ranks patients from
+`r pct(cal$events[1] / cal$n[1], 0)` percent dead in the lowest-risk tenth
+to `r pct(cal$events[10] / cal$n[10], 0)` percent in the highest, and no
+group's observed count is further from its expected count than chance
+allows (the smallest group $p$-value is `r f2(min(cal$p_value), 2)`).
+
+# Translating a SAS job {#sec-sas}
+
+An analyst with a library of \proglang{SAS} HAZARD jobs does not need to
+rewrite them by hand. `hzr_translate_sas()` reads a program's `PROC HAZARD`
+and `PROC HAZPRED` blocks and writes a Quarto document with the equivalent
+`hazard()` and `predict()` calls. The package ships one block as an example,
+a two-phase model for death after atrioventricular canal repair.
+
+```{r}
+#| label: sas-source
+#| comment: ""
+sas <- system.file("extdata", "hz-example.sas", package = "TemporalHazard")
+writeLines(readLines(sas)[-(1:3)])
+```
+
+```{r}
+#| label: sas-translate
+job <- suppressWarnings(hzr_translate_sas(sas))
+job
+```
+
+Two constructs are not translated, and the translator says why instead of
+dropping them: `QUASI` chooses the procedure's optimiser, and `CONDITION=`
+sets its ill-conditioning stop, and neither has a counterpart in `hazard()`.
+`FIXM` becomes `fixed = "m"` on the early phase, `CONSERVE` becomes
+`conserve = TRUE`, and the `PARMS` values become the starting vector. A job
+whose \proglang{SAS} construct cannot be expressed is rendered with a visible
+callout, never silently changed.
+
+# Discussion {#sec-discussion}
+
+The multiphase model asks more of the analyst than a Cox model does. The
+shape of the hazard has to be chosen, and the choice is made by fitting
+candidates and reading the results. That is the step the \proglang{SAS}
+procedure leaves most to experience, and the one \pkg{TemporalHazard} has
+tried hardest to make explicit: starting values read off the curve by a
+documented rule, and fits that say when a shape parameter is not identified.
+The valve example shows why the second matters. Its best early shape lies on
+a ridge where two exponents trade off, a fact that changes nothing about the
+predictions and a great deal about how the shape parameters should be
+reported.
+
+In return the model gives an account of time that a semi-parametric model
+does not: when the risk is concentrated, how fast it resolves, and which
+patient characteristics act on which part of it. In the valve series NYHA
+class raised both the early and the constant hazard; in a different series a
+variable may act only in one phase, and the model will show it.
+
+\pkg{TemporalHazard} is meant to let a group that has relied on the
+\proglang{SAS} program move to \proglang{R} without changing its numbers, and
+to let an analyst without that history fit the model at all. The package is
+on CRAN, its source and issue tracker are on GitHub, and its vignettes cover
+each function family in more detail than this paper, including a
+statement-by-statement guide for \proglang{SAS} users.
+
+# Computational details {.unnumbered}
+
+The results in this paper were obtained with \proglang{R}
+`r paste(R.version$major, R.version$minor, sep = ".")` and
+\pkg{TemporalHazard} `r packageVersion("TemporalHazard")`, with
+\pkg{survival} `r packageVersion("survival")` and \pkg{ggplot2}
+`r packageVersion("ggplot2")` [@R-ggplot2]. Standard errors for multiphase
+fits with left- or interval-censored rows use \pkg{numDeriv}
+[@R-numDeriv], a suggested package. \pkg{TemporalHazard} is available from
+CRAN at <https://CRAN.R-project.org/package=TemporalHazard>, with
+documentation at <https://ehrlinger.github.io/TemporalHazard/>.
+
+# Acknowledgments {.unnumbered}
+
+HAZARD was developed by Eugene H. Blackstone, David C. Naftel and Malcolm E.
+Turner, Jr., at the University of Alabama at Birmingham, and is maintained at
+The Cleveland Clinic Foundation, where \pkg{TemporalHazard} was written.
+
+# References {.unnumbered}
+
+:::{#refs}
+:::

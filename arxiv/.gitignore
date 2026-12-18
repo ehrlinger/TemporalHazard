@@ -1,0 +1,10 @@
+*_cache/
+*_files/
+.quarto/
+*.pdf
+TemporalHazard-arxiv.tex
+*.aux
+*.out
+*.bbl
+*.blg
+*.log
