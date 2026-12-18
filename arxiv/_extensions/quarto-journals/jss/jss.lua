@@ -98,7 +98,7 @@ return {
         -- process the suppressed parts
         if suppress ~= nil then
           for i,v in ipairs(suppress) do
-            s = pandoc.utils.stringify(v)
+            local s = pandoc.utils.stringify(v)
             if kSuppress:includes(s) then
               setClassOption(meta, 'no' .. s)
             else
