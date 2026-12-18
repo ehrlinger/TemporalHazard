@@ -416,7 +416,8 @@ summ <- vapply(cand_names, function(v) {
   if (v %in% c("age_cop", "nyha")) f2(mean(x), 1) else paste0(pct(mean(x)), "%")
 }, character(1))
 knitr::kable(data.frame(Variable = cand_names, Description = cand_labels[cand_names],
-                        Value = summ), row.names = FALSE)
+                        Value = summ), row.names = FALSE,
+             format = "latex", booktabs = TRUE, linesep = "")
 ```
 
 # The life table {#sec-lifetable}
@@ -528,7 +529,8 @@ shape_tab <- data.frame(
   `Log-likelihood` = vapply(fits, function(f) f$fit$objective, numeric(1)),
   check.names = FALSE)
 shape_tab$AIC <- 2 * shape_tab$`Free parameters` - 2 * shape_tab$`Log-likelihood`
-knitr::kable(shape_tab, digits = 1, row.names = FALSE)
+knitr::kable(shape_tab, digits = 1, row.names = FALSE,
+             format = "latex", booktabs = TRUE, linesep = "")
 ```
 
 @tbl-shapes settles the first question at once. Every early-plus-constant
@@ -675,7 +677,8 @@ pp <- predict(hz, newdata = data.frame(time = hor), type = "survival")
 knitr::kable(data.frame(Month = hor,
                         `Kaplan--Meier` = vapply(hor, function(t) pct(km_at(t)), ""),
                         `Two-phase model` = pct(pp), check.names = FALSE),
-             row.names = FALSE, align = "rrr")
+             row.names = FALSE,
+             format = "latex", booktabs = TRUE, linesep = "", align = "rrr")
 ```
 
 The second check is the one `hzr_gof()` was built for. @fig-gof plots
@@ -818,7 +821,8 @@ st <- step$steps
 knitr::kable(data.frame(Step = st$step_num, Action = st$action,
                         Variable = st$variable, Phase = st$phase,
                         p = formatC(st$p_value, format = "g", digits = 2)),
-             row.names = FALSE)
+             row.names = FALSE,
+             format = "latex", booktabs = TRUE, linesep = "")
 ```
 
 ```{r}
@@ -870,7 +874,8 @@ keep <- !is.na(se) & se > 0
 tab <- data.frame(Parameter = names(est)[keep], Estimate = est[keep],
                   SE = se[keep])
 tab$p <- formatC(2 * pnorm(-abs(tab$Estimate / tab$SE)), format = "g", digits = 2)
-knitr::kable(tab, digits = 3, row.names = FALSE)
+knitr::kable(tab, digits = 3, row.names = FALSE,
+             format = "latex", booktabs = TRUE, linesep = "")
 ```
 
 # Predictions and calibration {#sec-predictions}
