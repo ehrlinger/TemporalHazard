@@ -51,7 +51,7 @@ abstract: |
   hazard's shape, the parametric fit drawn over the life table, a
   multivariable risk-factor model built on that shape, and predictions with
   their calibration. The example is death after primary heart valve
-  replacement in 1,533 patients, with a short second example of 5,880
+  replacement in the 1,523 of 1,533 patients with a recorded NYHA class, with a short second example of 5,880
   patients after coronary artery bypass grafting to show a late phase.
 keywords: [multiphase hazard, temporal decomposition, parametric survival, conservation of events, stepwise selection, R, SAS]
 keywords-formatted: [multiphase hazard, temporal decomposition, parametric survival, conservation of events, stepwise selection, "[R]{.proglang}", "[SAS]{.proglang}"]
