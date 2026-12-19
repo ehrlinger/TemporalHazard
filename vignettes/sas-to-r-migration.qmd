@@ -499,6 +499,50 @@ same condition for this fit as a log10 condition code of 11.12. Run
 interactively, the fit also raises `Hessian is ill-conditioned` warnings.
 The chunk hides them because `summary()` reports the same thing.
 
+### Why don't the standard errors always match?
+
+Here they agree to within 0.31%. Don't expect that on every fit. In the
+cases we have run down where the two programs part company on a standard
+error, it was `PROC HAZARD` that was off.
+
+Both programs take their standard errors from the inverse of the Hessian
+(the matrix of second derivatives of the log-likelihood), but they compute
+that matrix differently. When every shape parameter is fixed,
+`PROC HAZARD` uses analytic second derivatives. When any shape is
+estimated, as `THALF` and `NU` are in this example, it switches to a
+forward-difference approximation: it steps each parameter a small
+distance in one direction only and reads the curvature off the change in
+the log-likelihood. A multiphase `hazard()` fit uses analytic second
+derivatives for event, right-censored and start/stop rows, and falls back
+to a numeric Hessian from `numDeriv` only when the data hold left- or
+interval-censored rows.
+
+On a well-conditioned fit the one-sided difference is close enough, as
+this example shows. Its weak spot is a group of strongly correlated
+parameters, typically the early-phase intercept (`E0`) and the covariates
+whose coefficients move with it. Inverting the matrix magnifies the
+approximation error along that direction, and the standard errors of
+those parameters come out wrong. They can come out too small, which makes
+their Wald p-values look better than they are.
+
+We saw this on a 22-parameter start/stop fit from a clinical study, with
+`THALF` estimated and conservation of events on. The log-likelihood and
+every coefficient matched SAS, and so did the standard errors of 19 of the
+parameters. For the early intercept, `PROC HAZARD` printed 2.745 and
+`hazard()` 3.690. A third calculation, a central-difference Hessian that
+shares no code with either program, gave 3.690. The listing's Wald p-value
+for `E0` was 0.45; with the full-information standard error it is about
+0.57. The investigation is in
+[TemporalHazard issue #826](https://github.com/ehrlinger/TemporalHazard/issues/826),
+and the defect in HAZARD's forward-difference routine is
+[hazard issue #50](https://github.com/ehrlinger/hazard/issues/50).
+
+So if `summary()` and your SAS listing disagree on a few standard errors,
+in a fit with an estimated shape, and the parameters that disagree are
+correlated with each other, trust the R values. Conservation of events is
+not the cause. Both programs build the covariance with it switched off,
+from the full likelihood with every intercept free.
+
 ---
 
 ## Data preparation differences
