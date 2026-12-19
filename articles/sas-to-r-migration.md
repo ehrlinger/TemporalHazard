@@ -641,16 +641,16 @@ summary(fit)
 #> 
 #>   Phase: early (cdf)
 #>                   estimate    std_error    z_stat      p_value
-#>   log_mu     -1.0485881450 7.526911e-01 -1.393119 1.635839e-01
-#>   log_t_half -1.6580550649 3.631461e-01 -4.565807 4.975769e-06
-#>   nu          1.4374184600 1.770557e-01  8.118456 4.721531e-16
+#>   log_mu     -1.0485881447 7.526911e-01 -1.393119 1.635839e-01
+#>   log_t_half -1.6580550649 3.631462e-01 -4.565807 4.975776e-06
+#>   nu          1.4374184601 1.770557e-01  8.118456 4.721534e-16
 #>   m           1.0000000000           NA        NA           NA
-#>   age        -0.0320556327 9.380715e-03 -3.417184 6.327242e-04
-#>   com_iv      1.3365656292 4.173308e-01  3.202652 1.361682e-03
-#>   mal         0.6872365046 2.671637e-01  2.572343 1.010128e-02
+#>   age        -0.0320556326 9.380715e-03 -3.417184 6.327242e-04
+#>   com_iv      1.3365656290 4.173308e-01  3.202652 1.361682e-03
+#>   mal         0.6872365047 2.671637e-01  2.572343 1.010128e-02
 #>   opmos      -0.0196328991 4.367559e-03 -4.495165 6.951605e-06
 #>   op_age      0.0002086547 5.904499e-05  3.533825 4.095918e-04
-#>   status      0.5169837706 1.571562e-01  3.289618 1.003235e-03
+#>   status      0.5169837703 1.571562e-01  3.289618 1.003235e-03
 #> 
 #>   Phase: constant (constant)
 #>              estimate std_error    z_stat      p_value
@@ -673,6 +673,53 @@ interactively, the fit also raises `Hessian is ill-conditioned`
 warnings. The chunk hides them because
 [`summary()`](https://rdrr.io/r/base/summary.html) reports the same
 thing.
+
+### Why don’t the standard errors always match?
+
+Here they agree to within 0.31%. Don’t expect that on every fit. In the
+cases we have run down where the two programs part company on a standard
+error, it was `PROC HAZARD` that was off.
+
+Both programs take their standard errors from the inverse of the Hessian
+(the matrix of second derivatives of the log-likelihood), but they
+compute that matrix differently. When every shape parameter is fixed,
+`PROC HAZARD` uses analytic second derivatives. When any shape is
+estimated, as `THALF` and `NU` are in this example, it switches to a
+forward-difference approximation: it steps each parameter a small
+distance in one direction only and reads the curvature off the change in
+the log-likelihood. A multiphase
+[`hazard()`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md)
+fit uses analytic second derivatives for event, right-censored and
+start/stop rows, and falls back to a numeric Hessian from `numDeriv`
+only when the data hold left- or interval-censored rows.
+
+On a well-conditioned fit the one-sided difference is close enough, as
+this example shows. Its weak spot is a group of strongly correlated
+parameters, typically the early-phase intercept (`E0`) and the
+covariates whose coefficients move with it. Inverting the matrix
+magnifies the approximation error along that direction, and the standard
+errors of those parameters come out wrong. They can come out too small,
+which makes their Wald p-values look better than they are.
+
+We saw this on a 22-parameter start/stop fit from a clinical study, with
+`THALF` estimated and conservation of events on. The log-likelihood and
+every coefficient matched SAS, and so did the standard errors of 19 of
+the parameters. For the early intercept, `PROC HAZARD` printed 2.745 and
+[`hazard()`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md)
+3.690. A third calculation, a central-difference Hessian that shares no
+code with either program, gave 3.690. The listing’s Wald p-value for
+`E0` was 0.45; with the full-information standard error it is about
+0.57. The investigation is in [TemporalHazard issue
+\#826](https://github.com/ehrlinger/TemporalHazard/issues/826), and the
+defect in HAZARD’s forward-difference routine is [hazard issue
+\#50](https://github.com/ehrlinger/hazard/issues/50).
+
+So if [`summary()`](https://rdrr.io/r/base/summary.html) and your SAS
+listing disagree on a few standard errors, in a fit with an estimated
+shape, and the parameters that disagree are correlated with each other,
+trust the R values. Conservation of events is not the cause. Both
+programs build the covariance with it switched off, from the full
+likelihood with every intercept free.
 
 ------------------------------------------------------------------------
 
