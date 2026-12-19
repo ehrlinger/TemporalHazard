@@ -160,6 +160,12 @@ jobs:
       # CI unannounced; moving the pin is a deliberate PR, and the corpus
       # test's floors were measured against this commit.
       #
+      # ehrlinger/hazard's history was rewritten on 2026-12-19 to deidentify
+      # four test fixtures, so every commit hash changed. This pin is the
+      # rewrite of dad7978 (the earlier pin, still cited in test comments and
+      # fixture headers); its tree differs from dad7978 only in those four
+      # .dta files, which no test here reads.
+      #
       # Checked out beside the package, then moved out of the workspace:
       # anything left in the package root is packed into the tarball by
       # R CMD build.
@@ -167,7 +173,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ehrlinger/hazard
-          ref: dad7978277c2c60e258be3cd78029d4f4093e557
+          ref: f7b442db601131c46c07f04ae560472363bc2253
           path: hazard-corpus
           persist-credentials: false
 
