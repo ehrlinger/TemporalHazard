@@ -64,7 +64,7 @@ bibliography: TemporalHazard.bib
 #| include: false
 knitr::opts_chunk$set(fig.align = "center", fig.width = 7, fig.height = 4.5,
                       prompt = TRUE, comment = NA, message = FALSE,
-                      warning = FALSE, cache = TRUE)
+                      warning = TRUE, cache = TRUE)
 options(prompt = "R> ", continue = "+  ", width = 76, digits = 4)
 # The source commit this paper was rendered against. hzr_cumhaz_starts()
 # is not in the 1.4.2 release; stop here rather than part way through.
@@ -161,8 +161,9 @@ f2  <- function(x, d = 2) sprintf(paste0("%.", d, "f"), x)
 #| echo: false
 # Figure style copied from hvtiPlotR's manuscript standards, without
 # depending on it: theme_hv_manuscript()'s plain axes and no grid, and Paul
-# Tol's colorblind-safe vibrant palette (hv_group_palette()). Each phase and
-# each model keeps one color in every figure, and line types are kept so the
+# Tol's colorblind-safe vibrant palette (hv_group_palette()), with wine from
+# his muted palette for the late phase. Each phase, each model and each group
+# keeps its own color in every figure, and line types are kept so the
 # figures still read in grayscale. Black is the chosen two-phase model.
 theme_set(theme_classic(base_size = 10) +
   theme(axis.text = element_text(colour = "black"),
@@ -170,10 +171,10 @@ theme_set(theme_classic(base_size = 10) +
         legend.key = element_blank(), legend.title = element_blank()))
 col_data  <- "grey55"
 col_phase <- c(Total = "black", Early = "#CC3311", Constant = "#0077BB",
-               Late = "#009988")
+               Late = "#882255")
 col_model <- c("Weibull" = "#EE3377", "Early, m = 1" = "#33BBEE",
                "Early, free" = "black")
-col_nyha  <- c("Class II" = "#0077BB", "Class IV" = "#CC3311")
+col_nyha  <- c("Class II" = "#009988", "Class IV" = "#EE7733")
 ```
 
 # The multiphase hazard model {#sec-model}
@@ -489,11 +490,11 @@ rd <- rs$curve
 mu_e <- rs$starts[["mu_early"]]
 t_early <- min(rd$time[rd$fitted >= rd$line - 0.05 * mu_e])
 regions <- function(p, tmin) {
-  p + annotate("rect", xmin = tmin, xmax = t_early, ymin = 0, ymax = Inf,
+  p + annotate("rect", xmin = tmin, xmax = t_early, ymin = ylo, ymax = Inf,
                alpha = 0.12, fill = col_phase[["Early"]]) +
     annotate("text", x = sqrt(tmin * t_early), y = Inf, label = "early",
              vjust = 1.5, size = 3, colour = col_phase[["Early"]]) +
-    annotate("text", x = sqrt(t_early * max(ch$time)), y = 0, label = "constant",
+    annotate("text", x = sqrt(t_early * max(ch$time)), y = ylo, label = "constant",
              vjust = -0.5, size = 3, colour = col_phase[["Constant"]])
 }
 p1 <- ggplot(ch, aes(time, cumhaz)) + geom_step() +
@@ -505,6 +506,7 @@ p1 <- p1 + annotate("rect", xmin = 0, xmax = t_early, ymin = -Inf, ymax = Inf,
   annotate("text", x = max(ch$time) / 2, y = 0, label = "constant",
            vjust = -0.5, size = 3, colour = col_phase[["Constant"]])
 chp <- subset(ch, time > 0 & cumhaz > 0)
+ylo <- min(chp$cumhaz) / 2
 p2 <- regions(ggplot(chp, aes(time, cumhaz)) + geom_step(), min(chp$time)) +
   scale_x_log10() + scale_y_log10() +
   labs(x = "Months (log scale)", y = "Cumulative hazard (log scale)")
@@ -590,11 +592,17 @@ being chosen. We then add a late phase to the best of these.
 ```{r}
 #| label: shape-candidates
 surv_vlv <- Surv(int_dead, dead) ~ 1
+quiet_starts <- function(expr) {
+  withCallingHandlers(expr, warning = function(w) {
+    if (grepl("Hessian|variance estimates", conditionMessage(w)))
+      invokeRestart("muffleWarning")
+  })
+}
 fit_shape <- function(early) {
   phases <- list(early = early, constant = hzr_phase("constant"))
-  suppressWarnings(hazard(surv_vlv, data = vlv, dist = "multiphase",
-                          phases = phases, fit = TRUE,
-                          control = list(conserve = TRUE, n_starts = 3)))
+  quiet_starts(hazard(surv_vlv, data = vlv, dist = "multiphase",
+                      phases = phases, fit = TRUE,
+                      control = list(conserve = TRUE, n_starts = 3)))
 }
 th <- starts$starts[["t_half"]]
 fits <- list(
@@ -606,12 +614,22 @@ fits <- list(
                                            fixed = "m")),
   "Early, nu = 1"    = fit_shape(hzr_phase("cdf", t_half = th, nu = 1, m = 1,
                                            fixed = "nu")),
-  "Early, free"      = suppressWarnings(hazard(surv_vlv, data = vlv,
+  "Early, free"      = hazard(surv_vlv, data = vlv,
                           dist = "multiphase", phases = starts$phases,
                           theta = starts$theta, fit = TRUE,
-                          control = list(conserve = TRUE)))
+                          control = list(conserve = TRUE))
 )
+sapply(fits, function(f) f$fit$pd)
 ```
+
+Each fit with `n_starts` runs the optimiser from more than one start and
+keeps the best. A start that ends away from a proper maximum warns about
+its own Hessian, and those warnings reach the console even though that
+start is discarded. `quiet_starts()` muffles those two messages and nothing
+else, and the last line checks what they would have warned about: the
+Hessian of every fit kept is positive definite (`pd`). The free fit's two
+warnings are left to show. They are about the fit that is kept, and the
+summary below explains them.
 
 ```{r}
 #| label: tbl-shapes
@@ -718,18 +736,23 @@ that it adds a scale and an exponent, does little:
 
 ```{r}
 #| label: late-check
-fit_late <- suppressWarnings(hazard(surv_vlv, data = vlv, dist = "multiphase",
+fit_late <- quiet_starts(hazard(surv_vlv, data = vlv, dist = "multiphase",
   phases = c(starts$phases, list(late = hzr_phase("g3", tau = 1, gamma = 2,
     alpha = 1, eta = 1, fixed = c("alpha", "eta")))),
   theta = c(coef(hz), late.log_mu = -8, late.log_tau = 0, late.gamma = 2,
             late.alpha = 1, late.eta = 1),
   fit = TRUE, control = list(conserve = TRUE)))
 c(two_phase = hz$fit$objective, with_late = fit_late$fit$objective)
+fit_late$fit$pd
 ```
 
 The late phase gains
 `r f2(fit_late$fit$objective - hz$fit$objective, 1)` log-likelihood units
 for its two parameters, so its AIC is no better than the two-phase model's.
+Its warnings say the same thing from the other side: the late scale, its
+exponent and the constant rate are identified only in combination, and this
+time the kept fit's own Hessian is not positive definite (`pd` is
+`FALSE`), so we use its log-likelihood and nothing else.
 Under seven years of follow-up is too short to show a late phase, and we
 return to it with a longer series in @sec-late.
 
@@ -747,8 +770,8 @@ gof
 
 `hzr_gof()` accumulates observed and expected events over follow-up. The
 totals agree exactly, which is what conservation guarantees and therefore
-not evidence of fit. The evidence is in how they accumulate, which
-@sec-overlay draws.
+not evidence of fit. The evidence is in how they accumulate by each time,
+which @fig-gof draws.
 
 ## The phases
 
@@ -780,6 +803,7 @@ ph_long <- rbind(
   data.frame(time = ph$time, phase = "Total", hazard = ph$total),
   data.frame(time = ph$time, phase = "Early", hazard = ph$early),
   data.frame(time = ph$time, phase = "Constant", hazard = ph$constant))
+ph_long <- subset(ph_long, hazard > 0)
 ggplot(ph_long, aes(time, 1200 * hazard, linetype = phase, colour = phase)) +
   geom_line() + scale_x_log10() + scale_y_log10() +
   coord_cartesian(ylim = c(0.5, max(1200 * ph$total))) +
@@ -845,6 +869,8 @@ them to meet.
 #| label: fig-gof
 #| fig-cap: "Cumulative observed (steps) and expected (line) deaths over follow-up. The two meet at the end by construction; the fit is judged by how closely they track before that."
 #| fig-height: 3.4
+# Exact here only because hz has no covariates, weights or entry times, so
+# every patient shares the curve par_cumhaz; do not reuse it for hm.
 still_at_risk <- with(gof, n_risk - n_event - n_censor)
 gof$expected_by_t <- gof$cum_expected + still_at_risk * gof$par_cumhaz
 ggplot(gof, aes(time)) +
@@ -867,16 +893,18 @@ model.
 #| label: cabg
 data("cabgkul", package = "TemporalHazard")
 hzr_cumhaz_starts(cabgkul$int_dead, cabgkul$dead)
-cabg3 <- hazard(Surv(int_dead, dead) ~ 1, data = cabgkul, dist = "multiphase",
+cabg3 <- quiet_starts(hazard(Surv(int_dead, dead) ~ 1, data = cabgkul,
+  dist = "multiphase",
   phases = list(
     early    = hzr_phase("cdf", t_half = 0.17, nu = 1.4, m = 0),
     constant = hzr_phase("constant"),
     late     = hzr_phase("g3", tau = 1, gamma = 3.7, alpha = 1, eta = 1,
                          fixed = c("alpha", "eta"))),
-  fit = TRUE, control = list(n_starts = 3))
+  fit = TRUE, control = list(n_starts = 3)))
 cabgw <- hazard(Surv(int_dead, dead) ~ 1, data = cabgkul, dist = "weibull",
                 theta = c(mu = 0.01, nu = 1), fit = TRUE)
 c(weibull = cabgw$fit$objective, three_phase = cabg3$fit$objective)
+cabg3$fit$pd
 cgrid <- exp(seq(log(0.01), log(0.95 * max(cabgkul$int_dead)), length.out = 300))
 cph <- phase_hazard(cabg3, cgrid)
 cross_cabg <- cph$time[min(which(cph$late > cph$constant))] / 12
@@ -1006,7 +1034,9 @@ afterwards, but by different factors.
 ## The final model
 
 The second stage frees the early shape and refits, starting from the first
-stage.
+stage. As in @sec-shape, `quiet_starts()` hides only the Hessian warnings of
+discarded starts, and `pd` confirms the kept fit's Hessian is positive
+definite.
 
 ```{r}
 #| label: stage2
@@ -1017,9 +1047,10 @@ free <- list(
                     formula = reformulate(terms_sel$early)),
   constant = hzr_phase("constant",
                        formula = reformulate(terms_sel$constant)))
-hm <- suppressWarnings(hazard(surv_vlv, data = vlv, dist = "multiphase",
-                              phases = free, theta = coef(step), fit = TRUE))
+hm <- quiet_starts(hazard(surv_vlv, data = vlv, dist = "multiphase",
+                          phases = free, theta = coef(step), fit = TRUE))
 c(stage1 = step$fit$objective, stage2 = hm$fit$objective)
+hm$fit$pd
 ```
 
 ```{r}
@@ -1126,7 +1157,7 @@ writeLines(readLines(sas)[-(1:3)])
 
 ```{r}
 #| label: sas-translate
-job <- suppressWarnings(hzr_translate_sas(sas))
+job <- hzr_translate_sas(sas)
 job
 ```
 
