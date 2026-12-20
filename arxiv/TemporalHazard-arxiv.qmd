@@ -622,12 +622,15 @@ fits <- list(
 sapply(fits, function(f) f$fit$pd)
 ```
 
-Each fit with `n_starts` runs the optimiser from more than one start and
-keeps the best. A start that ends away from a proper maximum warns about
-its own Hessian, and those warnings reach the console even though that
-start is discarded. `quiet_starts()` muffles those two messages and nothing
-else, and the last line checks what they would have warned about: the
-Hessian of every fit kept is positive definite (`pd`). The free fit's two
+With conservation of events, the optimiser works on a smaller problem in
+which one phase's scale is solved from the others, and the Hessian of that
+smaller problem can fail to be positive definite. Its warnings reach the
+console once per start, worded as if they described the fit, although the
+fit's own Hessian, computed afterwards on all its parameters, is positive
+definite (this is issue 843 of the package). `quiet_starts()` muffles those
+Hessian messages and nothing else, and the last line checks what they
+would have warned about: the Hessian of every fit kept is positive definite
+(`pd`). The free fit's two
 warnings are left to show. They are about the fit that is kept, and the
 summary below explains them.
 
@@ -1034,9 +1037,9 @@ afterwards, but by different factors.
 ## The final model
 
 The second stage frees the early shape and refits, starting from the first
-stage. As in @sec-shape, `quiet_starts()` hides only the Hessian warnings of
-discarded starts, and `pd` confirms the kept fit's Hessian is positive
-definite.
+stage. As in @sec-shape, `quiet_starts()` hides only the Hessian warnings
+raised on the way to the fit, and `pd` confirms the fit's own Hessian is
+positive definite.
 
 ```{r}
 #| label: stage2
