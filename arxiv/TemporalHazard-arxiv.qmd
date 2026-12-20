@@ -1,6 +1,6 @@
 ---
-title: "[TemporalHazard]{.pkg}: Multiphase Parametric Hazard Analysis in \\proglang{R}, a Successor to the \\proglang{SAS}/\\proglang{C} HAZARD Procedure"
-title-plain: "TemporalHazard: Multiphase Parametric Hazard Analysis in R, a Successor to the SAS/C HAZARD Procedure"
+title: "[TemporalHazard]{.pkg}: Multiphase Parametric Hazard Analysis in \\proglang{R}"
+title-plain: "TemporalHazard: Multiphase Parametric Hazard Analysis in R"
 short-title: "TemporalHazard: Multiphase Hazard Analysis in R"
 format:
   jss-pdf:

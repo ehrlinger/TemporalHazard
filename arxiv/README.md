@@ -1,7 +1,7 @@
 # TemporalHazard arXiv technical report
 
 Quarto source for the technical report *TemporalHazard: Multiphase Parametric
-Hazard Analysis in R, a Successor to the SAS/C HAZARD Procedure*, written in
+Hazard Analysis in R*, written in
 the manner of the ggRandomForests arXiv tutorials and using the same
 [quarto-journals/jss](https://github.com/quarto-journals/jss) format
 (`classoption: nojss`).
