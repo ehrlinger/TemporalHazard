@@ -616,6 +616,57 @@ by sending $\nu$ toward zero and $m$ upward together. That is a limit
 approached from inside Case 1, not a fit at $\nu = 0$: with $m > 0$,
 $\nu = 0$ is outside the domain of @tbl-cases.
 
+@fig-candidates shows where the Weibull falls short. A Weibull hazard is a
+straight line on log axes, so once it is steep enough for the first months
+it keeps falling. The crude interval rates fall steeply over the first months
+and then level off at a few percent per year, which is the shape an early
+phase plus a constant phase draws. On the cumulative hazard the Weibull
+cannot bend sharply and then run straight: it sits above the curve through
+the middle years and below it at the end.
+
+```{r}
+#| label: fig-candidates
+#| fig-cap: "Candidate models against the data. Left: Kaplan--Meier cumulative hazard (steps) with the fitted Weibull and two early-plus-constant models. Right: the fitted hazards in percent per year, with crude death rates over intervals of follow-up (points); both axes on log scales."
+#| fig-height: 3.6
+#| echo: false
+show <- c("Weibull", "Early, m = 1", "Early, free")
+tg <- exp(seq(log(0.01), log(max(vlv$int_dead)), length.out = 300))
+cum_at <- function(f, t) predict(f, newdata = data.frame(time = t),
+                                 type = "cumulative_hazard")
+num <- function(x) if (is.data.frame(x)) x[[ncol(x)]] else as.numeric(x)
+curves <- do.call(rbind, lapply(show, function(nm) {
+  f <- fits[[nm]]
+  eps <- 1e-4 * tg
+  data.frame(model = nm, time = tg, cumhaz = num(cum_at(f, tg)),
+             hazard = 1200 * (num(cum_at(f, tg + eps)) -
+                              num(cum_at(f, tg - eps))) / (2 * eps))
+}))
+curves$model <- factor(curves$model, levels = show)
+brk <- c(0, 0.25, 0.5, 1, 2, 3, 6, 12, 24, 48, max(vlv$int_dead))
+crude <- do.call(rbind, lapply(seq_len(length(brk) - 1), function(k) {
+  a <- brk[k]; b <- brk[k + 1]
+  pt <- sum(pmax(0, pmin(vlv$int_dead, b) - a))
+  d <- sum(vlv$dead == 1 & vlv$int_dead > a & vlv$int_dead <= b)
+  data.frame(time = sqrt(max(a, 0.05) * b), rate = 1200 * d / pt, d = d)
+}))
+crude <- subset(crude, d > 0)
+r1 <- ggplot() +
+  geom_step(data = data.frame(time = km$time, cumhaz = km$cumhaz),
+            aes(time, cumhaz), colour = "grey50") +
+  geom_line(data = curves, aes(time, cumhaz, linetype = model)) +
+  labs(x = "Months after operation", y = "Cumulative hazard",
+       linetype = NULL) +
+  theme(legend.position = "bottom")
+r2 <- ggplot() +
+  geom_point(data = crude, aes(time, rate), colour = "grey40") +
+  geom_line(data = curves, aes(time, hazard, linetype = model)) +
+  scale_x_log10() + scale_y_log10() +
+  labs(x = "Months (log scale)", y = "Hazard, % per year (log scale)",
+       linetype = NULL) +
+  theme(legend.position = "bottom")
+gridExtra::grid.arrange(r1, r2, ncol = 2)
+```
+
 ```{r}
 #| label: hz-fit
 hz <- fits[["Early, free"]]
