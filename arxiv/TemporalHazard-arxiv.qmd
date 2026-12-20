@@ -151,9 +151,29 @@ translated. Every number in the text is computed by the code shown.
 library("TemporalHazard")
 library("survival")
 library("ggplot2")
-theme_set(theme_bw())
 pct <- function(x, d = 1) sprintf(paste0("%.", d, "f"), 100 * x)
 f2  <- function(x, d = 2) sprintf(paste0("%.", d, "f"), x)
+```
+
+```{r}
+#| label: figure-style
+#| cache: false
+#| echo: false
+# Figure style copied from hvtiPlotR's manuscript standards, without
+# depending on it: theme_hv_manuscript()'s plain axes and no grid, and Paul
+# Tol's colorblind-safe vibrant palette (hv_group_palette()). Each phase and
+# each model keeps one color in every figure, and line types are kept so the
+# figures still read in grayscale. Black is the chosen two-phase model.
+theme_set(theme_classic(base_size = 10) +
+  theme(axis.text = element_text(colour = "black"),
+        axis.line = element_line(linewidth = 0.4),
+        legend.key = element_blank(), legend.title = element_blank()))
+col_data  <- "grey55"
+col_phase <- c(Total = "black", Early = "#CC3311", Constant = "#0077BB",
+               Late = "#009988")
+col_model <- c("Weibull" = "#EE3377", "Early, m = 1" = "#33BBEE",
+               "Early, free" = "black")
+col_nyha  <- c("Class II" = "#0077BB", "Class IV" = "#CC3311")
 ```
 
 # The multiphase hazard model {#sec-model}
@@ -470,20 +490,20 @@ mu_e <- rs$starts[["mu_early"]]
 t_early <- min(rd$time[rd$fitted >= rd$line - 0.05 * mu_e])
 regions <- function(p, tmin) {
   p + annotate("rect", xmin = tmin, xmax = t_early, ymin = 0, ymax = Inf,
-               alpha = 0.15) +
+               alpha = 0.12, fill = col_phase[["Early"]]) +
     annotate("text", x = sqrt(tmin * t_early), y = Inf, label = "early",
-             vjust = 1.5, size = 3) +
+             vjust = 1.5, size = 3, colour = col_phase[["Early"]]) +
     annotate("text", x = sqrt(t_early * max(ch$time)), y = 0, label = "constant",
-             vjust = -0.5, size = 3)
+             vjust = -0.5, size = 3, colour = col_phase[["Constant"]])
 }
 p1 <- ggplot(ch, aes(time, cumhaz)) + geom_step() +
   labs(x = "Months after operation", y = "Cumulative hazard")
 p1 <- p1 + annotate("rect", xmin = 0, xmax = t_early, ymin = -Inf, ymax = Inf,
-                    alpha = 0.15) +
+                    alpha = 0.12, fill = col_phase[["Early"]]) +
   annotate("text", x = t_early / 2, y = Inf, label = "early", vjust = 1.5,
-           hjust = 0, size = 3) +
+           hjust = 0, size = 3, colour = col_phase[["Early"]]) +
   annotate("text", x = max(ch$time) / 2, y = 0, label = "constant",
-           vjust = -0.5, size = 3)
+           vjust = -0.5, size = 3, colour = col_phase[["Constant"]])
 chp <- subset(ch, time > 0 & cumhaz > 0)
 p2 <- regions(ggplot(chp, aes(time, cumhaz)) + geom_step(), min(chp$time)) +
   scale_x_log10() + scale_y_log10() +
@@ -526,30 +546,34 @@ constant rate).
 #| echo: false
 st <- starts$starts
 cv <- starts$curve
-q1 <- ggplot(cv, aes(time, cumhaz)) + geom_step() +
+q1 <- ggplot(cv, aes(time, cumhaz)) + geom_step(colour = col_data) +
   geom_abline(intercept = st[["mu_early"]], slope = st[["mu_constant"]],
-              linetype = "dashed") +
-  annotate("point", x = 0, y = st[["mu_early"]], size = 2) +
+              linetype = "dashed", colour = col_phase[["Constant"]]) +
+  annotate("point", x = 0, y = st[["mu_early"]], size = 2,
+           colour = col_phase[["Early"]]) +
   annotate("text", x = 0, y = st[["mu_early"]], hjust = -0.3, vjust = 1.4,
-           label = "mu[1]", parse = TRUE) +
+           label = "mu[1]", parse = TRUE, colour = col_phase[["Early"]]) +
   annotate("text", x = 0.6 * max(cv$time),
            y = st[["mu_early"]] + st[["mu_constant"]] * 0.6 * max(cv$time),
-           label = "slope == mu[2]", parse = TRUE, vjust = 2, hjust = 0) +
+           label = "slope == mu[2]", parse = TRUE, vjust = 2, hjust = 0,
+           colour = col_phase[["Constant"]]) +
   labs(x = "Months after operation", y = "Cumulative hazard")
 th <- st[["t_half"]]
 half <- st[["mu_early"]] / 2
-q2 <- ggplot(subset(cv, time <= 6), aes(time, cumhaz)) + geom_step() +
-  geom_hline(yintercept = st[["mu_early"]], linetype = "dashed") +
+q2 <- ggplot(subset(cv, time <= 6), aes(time, cumhaz)) +
+  geom_step(colour = col_data) +
+  geom_hline(yintercept = st[["mu_early"]], linetype = "dashed",
+             colour = col_phase[["Early"]]) +
   annotate("segment", x = 0, xend = th, y = half, yend = half,
-           linetype = "dotted") +
+           linetype = "dotted", colour = col_phase[["Early"]]) +
   annotate("segment", x = th, xend = th, y = 0, yend = half,
-           linetype = "dotted") +
+           linetype = "dotted", colour = col_phase[["Early"]]) +
   annotate("text", x = th, y = 0, label = "t[1/2]", parse = TRUE,
-           hjust = -0.2, vjust = 0) +
+           hjust = -0.2, vjust = 0, colour = col_phase[["Early"]]) +
   annotate("text", x = 0, y = half, label = "mu[1]/2", parse = TRUE,
-           hjust = 0, vjust = -0.5) +
+           hjust = 0, vjust = -0.5, colour = col_phase[["Early"]]) +
   annotate("text", x = 3, y = st[["mu_early"]], label = "mu[1]", parse = TRUE,
-           vjust = 1.4) +
+           vjust = 1.4, colour = col_phase[["Early"]]) +
   labs(x = "Months after operation (first 6)", y = "Cumulative hazard")
 gridExtra::grid.arrange(q1, q2, ncol = 2)
 ```
@@ -652,17 +676,19 @@ crude <- do.call(rbind, lapply(seq_len(length(brk) - 1), function(k) {
 crude <- subset(crude, d > 0)
 r1 <- ggplot() +
   geom_step(data = data.frame(time = km$time, cumhaz = km$cumhaz),
-            aes(time, cumhaz), colour = "grey50") +
-  geom_line(data = curves, aes(time, cumhaz, linetype = model)) +
+            aes(time, cumhaz), colour = col_data) +
+  geom_line(data = curves, aes(time, cumhaz, linetype = model, colour = model)) +
+  scale_colour_manual(values = col_model) +
   labs(x = "Months after operation", y = "Cumulative hazard",
-       linetype = NULL) +
+       linetype = NULL, colour = NULL) +
   theme(legend.position = "bottom")
 r2 <- ggplot() +
-  geom_point(data = crude, aes(time, rate), colour = "grey40") +
-  geom_line(data = curves, aes(time, hazard, linetype = model)) +
+  geom_point(data = crude, aes(time, rate), colour = col_data) +
+  geom_line(data = curves, aes(time, hazard, linetype = model, colour = model)) +
+  scale_colour_manual(values = col_model) +
   scale_x_log10() + scale_y_log10() +
   labs(x = "Months (log scale)", y = "Hazard, % per year (log scale)",
-       linetype = NULL) +
+       linetype = NULL, colour = NULL) +
   theme(legend.position = "bottom")
 gridExtra::grid.arrange(r1, r2, ncol = 2)
 ```
@@ -754,13 +780,14 @@ ph_long <- rbind(
   data.frame(time = ph$time, phase = "Total", hazard = ph$total),
   data.frame(time = ph$time, phase = "Early", hazard = ph$early),
   data.frame(time = ph$time, phase = "Constant", hazard = ph$constant))
-ggplot(ph_long, aes(time, 1200 * hazard, linetype = phase)) +
+ggplot(ph_long, aes(time, 1200 * hazard, linetype = phase, colour = phase)) +
   geom_line() + scale_x_log10() + scale_y_log10() +
   coord_cartesian(ylim = c(0.5, max(1200 * ph$total))) +
   scale_linetype_manual(values = c(Total = "solid", Early = "dashed",
                                    Constant = "dotted")) +
+  scale_colour_manual(values = col_phase) +
   labs(x = "Months after operation (log scale)", y = "Hazard (% per year)",
-       linetype = NULL)
+       linetype = NULL, colour = NULL)
 ```
 
 # The fit over the life table {#sec-overlay}
@@ -784,8 +811,9 @@ ggplot() +
               alpha = 0.2) +
   geom_line(data = ps, aes(time, 100 * fit)) +
   geom_linerange(data = km_ev, aes(time, ymin = 100 * cl_lower,
-                                   ymax = 100 * cl_upper), colour = "grey50") +
-  geom_point(data = km_ev, aes(time, 100 * survival), shape = 1, size = 1) +
+                                   ymax = 100 * cl_upper), colour = col_data) +
+  geom_point(data = km_ev, aes(time, 100 * survival), shape = 1, size = 1,
+             colour = col_data) +
   coord_cartesian(ylim = c(50, 100)) +
   labs(x = "Months after operation", y = "Survival (%)")
 ```
@@ -803,18 +831,25 @@ knitr::kable(data.frame(Month = hor,
              format = "latex", booktabs = TRUE, linesep = "", align = "rrr")
 ```
 
-The second check is the one `hzr_gof()` was built for. @fig-gof plots
-cumulative observed deaths against cumulative expected deaths over follow-up.
-A model that fits keeps the two together throughout, not only at the end,
-where conservation forces them to meet.
+The second check uses the same `hzr_gof()` table. @fig-gof plots
+cumulative observed deaths against the deaths the model expects by each
+time, where every patient contributes their cumulative hazard up to that
+time or to their exit, whichever comes first. The table's `cum_expected`
+counts each patient once, at exit, which is the form the conservation total
+needs; adding the patients still at risk, each at the curve's current
+value, gives the expected count at each time. A model that fits keeps the
+two together throughout, not only at the end, where conservation forces
+them to meet.
 
 ```{r}
 #| label: fig-gof
 #| fig-cap: "Cumulative observed (steps) and expected (line) deaths over follow-up. The two meet at the end by construction; the fit is judged by how closely they track before that."
 #| fig-height: 3.4
+still_at_risk <- with(gof, n_risk - n_event - n_censor)
+gof$expected_by_t <- gof$cum_expected + still_at_risk * gof$par_cumhaz
 ggplot(gof, aes(time)) +
-  geom_step(aes(y = cum_observed)) +
-  geom_line(aes(y = cum_expected), linetype = "dashed") +
+  geom_step(aes(y = cum_observed), colour = col_data) +
+  geom_line(aes(y = expected_by_t), linetype = "dashed") +
   labs(x = "Months after operation", y = "Cumulative deaths")
 ```
 
@@ -875,12 +910,13 @@ cph_long <- do.call(rbind, lapply(c("total", "early", "constant", "late"),
 cph_long$phase <- factor(cph_long$phase,
                          levels = c("total", "early", "constant", "late"),
                          labels = c("Total", "Early", "Constant", "Late"))
-ggplot(cph_long, aes(time, 1200 * hazard, linetype = phase)) +
-  geom_line() + scale_y_log10() +
+ggplot(cph_long, aes(time, 1200 * hazard, linetype = phase, colour = phase)) +
+  geom_line() + scale_y_log10() + scale_colour_manual(values = col_phase) +
   coord_cartesian(ylim = c(0.1, max(1200 * cph$total))) +
   scale_linetype_manual(values = c(Total = "solid", Early = "dashed",
                                    Constant = "dotted", Late = "dotdash")) +
-  labs(x = "Years after operation", y = "Hazard (% per year)", linetype = NULL)
+  labs(x = "Years after operation", y = "Hazard (% per year)", linetype = NULL,
+       colour = NULL)
 ```
 
 # Risk factors {#sec-riskfactors}
@@ -1027,12 +1063,14 @@ profile <- function(nyha) {
   data.frame(time = tg, NYHA = paste("Class", c("I", "II", "III", "IV")[nyha]), p)
 }
 pr <- rbind(profile(2), profile(4))
-ggplot(pr, aes(time, 100 * fit, linetype = NYHA)) +
-  geom_ribbon(aes(ymin = 100 * lower, ymax = 100 * upper, group = NYHA),
-              alpha = 0.15) +
+ggplot(pr, aes(time, 100 * fit, linetype = NYHA, colour = NYHA)) +
+  geom_ribbon(aes(ymin = 100 * lower, ymax = 100 * upper, fill = NYHA),
+              alpha = 0.15, colour = NA) +
   geom_line() + coord_cartesian(ylim = c(40, 100)) +
+  scale_colour_manual(values = col_nyha) +
+  scale_fill_manual(values = col_nyha) +
   labs(x = "Months after operation", y = "Predicted survival (%)",
-       linetype = NULL)
+       linetype = NULL, colour = NULL, fill = NULL)
 ```
 
 ## Calibration across risk
