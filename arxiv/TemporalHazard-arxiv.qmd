@@ -629,19 +629,25 @@ The reading puts the early phase's scale at about
 `r f2(1200 * starts$starts[["mu_constant"]], 1)` percent per year. It sees
 no late rise. The object carries the phases and the starting vector in the
 order `hazard()` reads it, so the first fit needs no hand-written start.
-@fig-starts draws the reading: the straight line through the later part of
-the curve, its intercept at time zero (the early scale), the time the curve
-reaches half that intercept (the half-life), and the line's slope (the
-constant rate).
+@fig-starts draws the reading: the line's intercept at time zero (the early
+scale), the time the curve reaches half that intercept (the half-life), and
+the line's slope (the constant rate). The line is not drawn through the
+later part of the curve. The curve bends upward over the later years, and
+the reading takes that bend up in a $t^2$ term so that it does not tilt the
+line. The slope is then the rate where the constant phase begins, and on
+these data it is lower than the curve's later slope. The bend is too small
+to count as a late rise. A start only has to be close enough for the
+optimiser, and the fitted model below corrects the rate.
 
 ```{r}
 #| label: fig-starts
-#| fig-cap: "Starting values read off the cumulative hazard. Left: the straight line through the later part of the curve (dashed) meets time zero at the early scale $\\mu_1$; its slope is the constant rate $\\mu_2$. Right: the first months, where the curve reaches $\\mu_1/2$ at the half-life $t_{1/2}$."
+#| fig-cap: "Starting values read off the cumulative hazard. Left: the curve as `hzr_cumhaz_starts()` reads it (solid), an early phase plus a straight line (dashed) plus a small upward bend. The line meets time zero at the early scale $\\mu_1$, and its slope is the constant rate $\\mu_2$ where the constant phase begins. Right: the first months, where the curve reaches $\\mu_1/2$ at the half-life $t_{1/2}$."
 #| fig-height: 3.4
 #| echo: false
 st <- starts$starts
 cv <- starts$curve
 q1 <- ggplot(cv, aes(time, cumhaz)) + geom_step(colour = col_data) +
+  geom_line(aes(y = fitted), colour = col_phase[["Total"]], linewidth = 0.4) +
   geom_abline(intercept = st[["mu_early"]], slope = st[["mu_constant"]],
               linetype = "dashed", colour = col_phase[["Constant"]]) +
   annotate("point", x = 0, y = st[["mu_early"]], size = 2,
@@ -827,7 +833,10 @@ of $\nu$ and $m$ are large because their individual values are not
 determined by the data, and the summary says so in words rather than leaving
 the analyst to infer it from a $z$-statistic. The early phase itself is well
 determined: its scale and half-life have usable standard errors, and so does
-the constant rate. Nothing about the fit is wrong.
+the constant rate. That rate, `r f2(1200 * exp(coef(hz)[["constant.log_mu"]]), 1)`
+percent per year, is higher than the curve reading's
+`r f2(1200 * starts$starts[["mu_constant"]], 1)` (@fig-starts). Nothing about
+the fit is wrong.
 
 For the rest of the analysis we keep the free fit. The risk-factor model
 holds its shape parameters at their estimates (@sec-riskfactors), so the ridge
