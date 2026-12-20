@@ -109,9 +109,12 @@ number of events the model expects by that time: it counts a patient only
 once they leave follow-up, so the patients still at risk add nothing to
 it.  It therefore trails \code{cum_observed} through follow-up and meets it only
 at the end, however well the model fits.  The expected number of events by
-time \eqn{t} is \eqn{\sum_i H_i(\min(t, T_i))} over every patient, those
-still at risk included, where \eqn{T_i} is patient \eqn{i}'s exit time;
-the examples compute it with \code{\link[=predict.hazard]{predict.hazard()}}.  That is the curve to plot
+time \eqn{t} is, for an unweighted fit without entry times,
+\eqn{\sum_i H_i(\min(t, T_i))} over every patient, those still at risk
+included, where \eqn{T_i} is patient \eqn{i}'s exit time; the examples
+compute it with \code{\link[=predict.hazard]{predict.hazard()}}.  With case weights \eqn{w_i} or entry
+times \eqn{E_i} it is
+\eqn{\sum_i w_i \{H_i(\min(t, T_i)) - H_i(\min(t, E_i))\}}.  That is the curve to plot
 against \code{cum_observed}.
 
 The parametric curve is a different quantity.  For a model with

@@ -555,9 +555,12 @@ print.hzr_deciles <- function(x, digits = 3, ...) {
 #' once they leave follow-up, so the patients still at risk add nothing to
 #' it.  It therefore trails `cum_observed` through follow-up and meets it only
 #' at the end, however well the model fits.  The expected number of events by
-#' time \eqn{t} is \eqn{\sum_i H_i(\min(t, T_i))} over every patient, those
-#' still at risk included, where \eqn{T_i} is patient \eqn{i}'s exit time;
-#' the examples compute it with [predict.hazard()].  That is the curve to plot
+#' time \eqn{t} is, for an unweighted fit without entry times,
+#' \eqn{\sum_i H_i(\min(t, T_i))} over every patient, those still at risk
+#' included, where \eqn{T_i} is patient \eqn{i}'s exit time; the examples
+#' compute it with [predict.hazard()].  With case weights \eqn{w_i} or entry
+#' times \eqn{E_i} it is
+#' \eqn{\sum_i w_i \{H_i(\min(t, T_i)) - H_i(\min(t, E_i))\}}.  That is the curve to plot
 #' against `cum_observed`.
 #'
 #' The parametric curve is a different quantity.  For a model with
@@ -1040,8 +1043,10 @@ hzr_gof <- function(object, time_grid = NULL) {
 #' @export
 print.hzr_gof <- function(x, digits = 3, ...) {
   s <- attr(x, "summary")
-  # head(), `[` and subset() keep the class but drop the "summary" attribute,
-  # so a subset has no totals to report: print its rows (#842).
+  # `[.data.frame` keeps the class and the "summary" attribute on a row
+  # subset and drops the attribute on a column subset. `[.hzr_gof` makes
+  # both a plain data frame; an hzr_gof that lost its summary some other way
+  # has no totals to report, so print its rows (#842).
   if (is.null(s)) {
     print(as.data.frame(x), digits = digits)
     return(invisible(x))
@@ -1067,8 +1072,9 @@ print.hzr_gof <- function(x, digits = 3, ...) {
 #' @export
 `[.hzr_gof` <- function(x, ...) {
   out <- NextMethod()
-  # `[.data.frame` keeps the class and the "summary" attribute, so a subset
-  # used to print the whole table's totals and none of its rows (#842).
+  # `[.data.frame` keeps the class and the "summary" attribute on a row
+  # subset, which then printed the whole table's totals and none of its rows,
+  # and drops the attribute on a column subset, which then failed (#842).
   if (is.data.frame(out)) {
     attr(out, "summary") <- NULL
     class(out) <- setdiff(class(out), "hzr_gof")

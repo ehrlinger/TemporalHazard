@@ -38,3 +38,4 @@
 ^news$
 ^vignettes/articles$
 ^arxiv$
+^Rplots\.pdf$
