@@ -33,8 +33,9 @@ abstract: |
   recovers, and can rise again years later. The multiphase hazard model of
   @Blackstone:1986 writes the cumulative hazard as a sum of phases, each a
   scale times a parametric shape in time, and each with its own covariates.
-  For four decades the model has been fitted with the \proglang{C} program
-  HAZARD and its \proglang{SAS} procedure, developed at the University of
+  For four decades the model has been fitted with HAZARD, a program written
+  first in \proglang{Fortran} and later converted to \proglang{C}, and its
+  \proglang{SAS} procedure, developed at the University of
   Alabama at Birmingham and maintained at the Cleveland Clinic
   [@HAZARD:software]. \pkg{TemporalHazard} is its successor in \proglang{R}
   [@R-base]. It reproduces HAZARD's fits, and was validated against them,
@@ -112,11 +113,12 @@ Each phase has its own scale, so each can carry its own risk factors. A
 patient's age may raise the late hazard and leave the early hazard alone,
 while the urgency of the operation does the opposite. The model has been the
 working method of cardiac surgery outcomes research at the University of
-Alabama at Birmingham and the Cleveland Clinic since the 1980s, fitted with a
-\proglang{C} program called HAZARD and the \proglang{SAS} procedures and
-macros around it [@HAZARD:software]. The program's source is openly licensed,
-but running it means a \proglang{SAS} licence, a compiled binary, and a
-data exchange through \proglang{SAS} transport files.
+Alabama at Birmingham and the Cleveland Clinic since the 1980s, fitted with
+HAZARD, a program Blackstone and colleagues wrote first in
+\proglang{Fortran} and later converted to \proglang{C}, and the
+\proglang{SAS} procedures and macros around it [@HAZARD:software]. The program's source is openly licensed,
+and it runs alongside \proglang{SAS}, where the data and the rest of the
+analysis live.
 
 \pkg{TemporalHazard} [@TemporalHazard:software] is the successor to that
 program, written in \proglang{R} [@R-base] with \pkg{survival}
@@ -127,10 +129,11 @@ same answer as the \proglang{SAS} fit it already trusts, so the package was
 built against HAZARD's own output, with a test suite that compares parameter
 estimates, log-likelihoods, standard errors and predicted values against
 reference runs of the \proglang{SAS} procedure, and documents where the two
-disagree and why. The second goal is to lift the limits that HAZARD's
-fixed three-phase structure imposes, and to make the fitting process, which
-in \proglang{SAS} depends on an experienced analyst choosing starting values
-by eye, something a new user can follow. @sec-changes lists what changed.
+disagree and why. The second goal is to build on that foundation: to extend
+the three-phase structure, and to write down, as functions a new user can
+call, the judgements an experienced analyst makes when fitting, such as
+reading starting values off the cumulative hazard. @sec-changes lists what
+changed.
 
 This paper is a companion to the package documentation, in the manner of the
 tutorials written for \pkg{ggRandomForests} [@Ehrlinger:2015; @Ehrlinger:2016].
@@ -269,10 +272,10 @@ phase was solved.
 
 # What changes from HAZARD {#sec-changes}
 
-The \proglang{C} program fits one model: an early phase $G_1$, a constant
-phase, and a late phase $G_3$, any of which can be switched off, each at most
-once. \pkg{TemporalHazard} keeps that model as a special case and
-reproduces its fits. @tbl-changes summarises the differences, and the
+HAZARD fits the model as @Blackstone:1986 set it out: an
+early phase $G_1$, a constant phase, and a late phase $G_3$, any of which can
+be switched off. That structure covers most clinical analyses, and
+\pkg{TemporalHazard} keeps it as a special case and reproduces its fits. @tbl-changes summarises the differences, and the
 paragraphs below expand on the ones that change what an analyst can fit.
 
 : What \pkg{TemporalHazard} (development version after 1.4.2) changes from HAZARD 4.4.6. {#tbl-changes}
@@ -285,16 +288,15 @@ paragraphs below expand on the ones that change what an analyst can fit.
 | Time transform $\delta$ | supported | $\delta = 0$ only |
 | Censoring | right, interval, repeated events | right, left, interval and counting process, mixed |
 | Interval-censored likelihood | the procedure's own form | exact likelihood; the procedure's form on request |
-| Starting values | by hand, read off the cumulative hazard | read off the curve by `hzr_cumhaz_starts()` |
-| Non-identified shapes | not reported | reported, with ridge and limit checks |
+| Starting values | read off the cumulative hazard by the analyst | also read off the curve by `hzr_cumhaz_starts()` |
+| Shape diagnostics | judged by the analyst | ridge and limit checks reported with the fit |
 | Selection | stepwise on the score statistic | score, Wald or AIC; bootstrap screen |
-| Software | \proglang{SAS} licence and compiled binary | \proglang{R}, on CRAN |
+| Software | \proglang{C} program with \proglang{SAS} procedure and macros | \proglang{R} package, on CRAN |
 
 **Any number of phases.** A model is a named list of phases, and nothing in
 the likelihood, its gradient, conservation of events or prediction assumes
 there are three. Two early phases of different half-lives, an operative phase
-and a later one in the months after discharge, can be fitted side by side,
-which HAZARD cannot express. The phases need not be in HAZARD's order or carry
+and a later one in the months after discharge, can be fitted side by side. The phases need not be in HAZARD's order or carry
 HAZARD's names. Their covariates are given phase by phase through the
 `formula` argument of `hzr_phase()`.
 
@@ -307,17 +309,19 @@ the analyst a late phase whose parameters mean the same thing as the early
 phase's, a half-life and two exponents. HAZARD's own late phase is kept as
 `"g3"` so that existing models carry over unchanged.
 
-**Censoring.** HAZARD has no statement for left censoring. The package
-fits left-, right- and interval-censored rows and counting-process rows
+**Censoring.** The package adds left censoring to the right- and
+interval-censored data HAZARD handles, and fits left-, right- and
+interval-censored rows and counting-process rows
 (entry and exit times, for left truncation, time-varying covariates and
 repeated events) in one likelihood. For interval-censored rows, the
-\proglang{SAS} procedure uses its own form of the contribution, which is not
-the likelihood above. \pkg{TemporalHazard} maximises the exact likelihood by
-default and reproduces the procedure's form with `objective = "sas"`, which
+\proglang{SAS} procedure uses its own form of the contribution, which
+differs from the likelihood above. \pkg{TemporalHazard} maximises the exact
+likelihood by default and reproduces the procedure's form with
+`objective = "sas"`, which
 is what the package's \proglang{SAS} translator writes, so a translated job
 gives the number the procedure gave.
 
-**What the procedure leaves to the analyst.** The \proglang{SAS} procedure
+**Starting values and diagnostics.** The \proglang{SAS} procedure
 fits from the starting values it is given, and on a likelihood with more than
 one maximum those values decide which maximum it finds. Our practice, written
 down in the group's course notes, has been to read them off a plot of the
@@ -325,16 +329,16 @@ Nelson--Aalen cumulative hazard [@Nelson:1972; @Aalen:1978] with a straight
 edge: the early scale where a line through the later points meets the axis,
 the half-life where the curve reaches half that value, and the constant rate
 from the line's slope. `hzr_cumhaz_starts()` does this reading by least
-squares. After the fit, the package checks what the procedure does not. A
-shape parameter running to a limit of its range is restarted from a grid of
+squares. After the fit, the package also writes down checks that an
+experienced analyst makes by eye. A shape parameter running to a limit of its range is restarted from a grid of
 starts clear of the limit (and the restart is reported whether or not it
 helps); a pair of shape parameters identified only in combination is
 reported as a ridge, with the combination that is identified; and a phase
 whose contribution is negligible at every observed time, such as a constant
 phase that conservation of events has driven to zero, is named. A fit with
-such a problem still converges, and in \proglang{SAS} it returns estimates
-and standard errors that look like any other. We regard a report that a
-parameter is not identified as a result in its own right.
+such a problem can still converge, so the report is what tells it apart. We
+regard a report that a parameter is not identified as a result in its own
+right.
 
 **Selection and validation.** `hzr_stepwise()` runs forward, backward or
 two-way selection over phase-specific candidates. Its default criterion is
@@ -368,7 +372,8 @@ compiled code without changing the interface.
 
 # The example: death after heart valve replacement {#sec-data}
 
-The `valves` data in the package record 1,533 patients who underwent primary
+The `valves` data in the package come from the example data distributed with
+HAZARD [@HAZARD:software]. They record 1,533 patients who underwent primary
 heart valve replacement at the Cleveland Clinic. Follow-up is in months.
 Besides death the data carry three other endpoints (prosthetic valve
 endocarditis, reoperation, and reoperation for bioprosthesis degeneration),
@@ -698,8 +703,8 @@ ggplot(gof, aes(time)) +
 
 # A late phase: coronary artery bypass grafting {#sec-late}
 
-The valve series is too short to show a late phase. The `cabgkul` data in
-the package record 5,880 patients after primary isolated coronary artery
+The valve series is too short to show a late phase. The `cabgkul` data, also
+from HAZARD's example data, record 5,880 patients after primary isolated coronary artery
 bypass grafting at KU Leuven, followed for up to
 `r data("cabgkul", package = "TemporalHazard"); round(max(cabgkul$int_dead) / 12, 1)`
 years. The cumulative hazard reading flags a late rise, and a three-phase
