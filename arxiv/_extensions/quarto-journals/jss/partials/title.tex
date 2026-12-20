@@ -2,7 +2,11 @@
 
 %% Author information
 \author{$for(by-author)$$_print-author.tex()$$endfor$}
+$if(author-plain)$
+\Plainauthor{$author-plain$}
+$else$
 \Plainauthor{$for(by-author)$$it.name.literal$$sep$, $endfor$} %% comma-separated
+$endif$
 
 \title{$title$}
 $if(title-plain)$

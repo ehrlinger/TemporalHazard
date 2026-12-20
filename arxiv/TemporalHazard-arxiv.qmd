@@ -2,6 +2,7 @@
 title: "[TemporalHazard]{.pkg}: Multiphase Parametric Hazard Analysis in \\proglang{R}"
 title-plain: "TemporalHazard: Multiphase Parametric Hazard Analysis in R"
 short-title: "TemporalHazard: Multiphase Hazard Analysis in R"
+author-plain: "J. Ehrlinger and E. H. Blackstone"
 format:
   jss-pdf:
     keep-tex: true
