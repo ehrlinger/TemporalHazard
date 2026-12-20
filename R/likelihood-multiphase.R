@@ -3146,6 +3146,16 @@
         if (warned_no_numderiv) next
         warned_no_numderiv <- TRUE
       }
+      # Under CoE the search's Hessian holds the conserved log_mu fixed, and
+      # its vcov is always discarded below: replaced by the full-information
+      # recompute, or by none (#652). Its .hzr_safe_solve() warnings describe
+      # that discarded matrix, not the returned fit, so they are dropped; the
+      # recompute's own inversion warns about the Hessian that is kept (#843).
+      if (use_conserve && !is.null(fixmu_pos) &&
+          any(grepl("hzr_safe_solve", deparse(conditionCall(w)),
+                    fixed = TRUE))) {
+        next
+      }
       warning(w)
     }
 

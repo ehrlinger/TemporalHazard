@@ -2,9 +2,12 @@
 % Please edit documentation in R/diagnostics.R
 \name{print.hzr_gof}
 \alias{print.hzr_gof}
+\alias{[.hzr_gof}
 \title{Print method for hzr_gof}
 \usage{
 \method{print}{hzr_gof}(x, digits = 3, ...)
+
+\method{[}{hzr_gof}(x, ...)
 }
 \arguments{
 \item{x}{An \code{hzr_gof} object.}
@@ -31,5 +34,7 @@ A \code{"summary"} attribute contains scalar diagnostics:
 says so.
 }
 \description{
-Print method for hzr_gof
+The totals describe the whole table, so a subset of it, such as
+\code{head(gof)} or \code{gof[gof$time < 12, ]}, is returned as a plain data frame
+and prints its rows (#842).
 }

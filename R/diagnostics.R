@@ -550,6 +550,16 @@ print.hzr_deciles <- function(x, digits = 3, ...) {
 #' log-normal models carry no such identity, and for them E/O is a check of
 #' calibration in total.
 #'
+#' Only the totals compare.  Before the last time, `cum_expected` is not the
+#' number of events the model expects by that time: it counts a patient only
+#' once they leave follow-up, so the patients still at risk add nothing to
+#' it.  It therefore trails `cum_observed` through follow-up and meets it only
+#' at the end, however well the model fits.  The expected number of events by
+#' time \eqn{t} is \eqn{\sum_i H_i(\min(t, T_i))} over every patient, those
+#' still at risk included, where \eqn{T_i} is patient \eqn{i}'s exit time;
+#' the examples compute it with [predict.hazard()].  That is the curve to plot
+#' against `cum_observed`.
+#'
 #' The parametric curve is a different quantity.  For a model with
 #' covariates it belongs to one "mean patient" with average covariates, and
 #' the mean patient's cumulative hazard is not the average of the patients'
@@ -619,7 +629,9 @@ print.hzr_deciles <- function(x, digits = 3, ...) {
 #'     cumulative hazard at exit minus that at entry, weighted by the case
 #'     weights for a weighted fit.  With \code{time_windows}, both cumulative
 #'     hazards use the patient's covariate window at exit, as the likelihood
-#'     does.}
+#'     does.  Patients still at risk are not counted, so before the last
+#'     time this is not the expected number of events by that time (see
+#'     Details).}
 #'   \item{residual}{Expected minus observed
 #'     (\code{cum_expected - cum_observed}).}
 #' }
@@ -652,12 +664,21 @@ print.hzr_deciles <- function(x, digits = 3, ...) {
 #' c(hzr_gof = attr(gof, "summary")$total_expected,
 #'   predict = sum(predict(fit, newdata = nd, type = "cumulative_hazard")))
 #'
-#' # Plot observed vs expected events
+#' # cum_expected counts a patient only when they leave follow-up, so it
+#' # trails cum_observed until the end.  The deaths the model expects by
+#' # time t also count the patients still at risk: each patient's own
+#' # cumulative hazard at the earlier of t and their follow-up time.
+#' expected_by_time <- vapply(gof$time, function(t) {
+#'   nd$time <- pmin(t, avc$int_dead)
+#'   sum(predict(fit, newdata = nd, type = "cumulative_hazard"))
+#' }, numeric(1))
+#'
+#' # Plot observed vs expected deaths over time
 #' if (requireNamespace("ggplot2", quietly = TRUE)) {
 #'   library(ggplot2)
-#'   ggplot(gof, aes(x = time)) +
+#'   ggplot(cbind(gof, expected_by_time), aes(x = time)) +
 #'     geom_line(aes(y = cum_observed), colour = "#D55E00") +
-#'     geom_line(aes(y = cum_expected), colour = "#0072B2") +
+#'     geom_line(aes(y = expected_by_time), colour = "#0072B2") +
 #'     labs(x = "Time", y = "Cumulative events") +
 #'     theme_minimal()
 #' }
@@ -994,6 +1015,10 @@ hzr_gof <- function(object, time_grid = NULL) {
 
 #' Print method for hzr_gof
 #'
+#' The totals describe the whole table, so a subset of it, such as
+#' `head(gof)` or `gof[gof$time < 12, ]`, is returned as a plain data frame
+#' and prints its rows (#842).
+#'
 #' @param x An `hzr_gof` object.
 #' @param digits Number of decimal places for formatting.
 #' @param ... Additional arguments (ignored).
@@ -1015,6 +1040,12 @@ hzr_gof <- function(object, time_grid = NULL) {
 #' @export
 print.hzr_gof <- function(x, digits = 3, ...) {
   s <- attr(x, "summary")
+  # head(), `[` and subset() keep the class but drop the "summary" attribute,
+  # so a subset has no totals to report: print its rows (#842).
+  if (is.null(s)) {
+    print(as.data.frame(x), digits = digits)
+    return(invisible(x))
+  }
   cat("Goodness-of-fit: observed vs. expected events\n")
   cat("Distribution:", s$dist, " | n =", s$n, "\n\n")
   cat("Total observed events:", s$total_observed, "\n")
@@ -1030,6 +1061,19 @@ print.hzr_gof <- function(x, digits = 3, ...) {
   cat("\nUse plot columns: time, km_surv, par_surv, cum_observed,",
       "cum_expected, residual\n")
   invisible(x)
+}
+
+#' @rdname print.hzr_gof
+#' @export
+`[.hzr_gof` <- function(x, ...) {
+  out <- NextMethod()
+  # `[.data.frame` keeps the class and the "summary" attribute, so a subset
+  # used to print the whole table's totals and none of its rows (#842).
+  if (is.data.frame(out)) {
+    attr(out, "summary") <- NULL
+    class(out) <- setdiff(class(out), "hzr_gof")
+  }
+  out
 }
 
 
