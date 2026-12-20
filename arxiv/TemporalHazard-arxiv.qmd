@@ -422,8 +422,8 @@ compiled code without changing the interface.
 
 @tbl-parity sets two of HAZARD's example jobs beside the same models fitted
 by `hazard()`. The first is step 0 of the multivariable valve job
-`hm.deadp.VALVES`: an early phase in Case 2L ($\nu = 0$, $m = -2.156$, half-life
-held) plus a constant phase, on all 1,533 patients. The second is the
+`hm.deadp.VALVES`: an early phase in Case 2L with its whole shape held ($t_{1/2} = 0.678$,
+$\nu = 0$, $m = -2.156$) plus a constant phase, on all 1,533 patients. The second is the
 three-phase job `hz.deadp.KUL` on the coronary bypass data of @sec-late,
 with every shape held and the three scales estimated. The HAZARD columns are
 copied from the listings distributed with the program. Estimates and
@@ -529,8 +529,8 @@ The ten candidate risk factors are listed in @tbl-candidates. With
 `r sum(vlv$dead)` deaths there are about
 `r round(sum(vlv$dead) / length(cand_names))` events per candidate, and
 about half that, `r round(sum(vlv$dead) / (2 * length(cand_names)))`, if each
-is offered to both phases of the model. Rules of thumb for a fixed model ask
-for 10 to 20 [@Peduzzi:1996]; a stepwise search spends more than that, so
+is offered to both phases of the model. A fixed proportional hazards model is
+usually given at least 10 [@Peduzzi:1995]; a stepwise search spends more than that, so
 the selected model below is a screen, not a confirmatory one.
 
 ```{r}
@@ -700,7 +700,13 @@ quiet_starts <- function(expr) {
       invokeRestart("muffleWarning")
     }
   })
-  if (!isTRUE(fit$fit$pd))
+  # Release what was held if the kept fit itself has a Hessian problem: not
+  # positive definite, ill-conditioned at the package's own threshold, or
+  # weakly identified.
+  bad_fit <- !isTRUE(fit$fit$pd) ||
+    isTRUE(fit$fit$rcond < sqrt(.Machine$double.eps)) ||
+    any(startsWith(held, "weakly identified"))
+  if (bad_fit)
     for (msg in unique(held)) warning(msg, call. = FALSE)
   fit
 }
@@ -735,8 +741,8 @@ console once per start, worded as if they described the fit, although the
 fit's own Hessian, computed afterwards on all its parameters, is positive
 definite (package issue #843). `quiet_starts()` holds back those
 Hessian messages and nothing else. If the kept fit's own Hessian is not
-positive definite, it releases them, so it cannot hide a problem with the
-fit it returns. The last line checks what they would have warned about: the
+positive definite, is ill-conditioned, or is weakly identified, it releases
+them, so it cannot hide a problem with the fit it returns. The last line checks what they would have warned about: the
 Hessian of every fit kept is positive definite (`pd`). The free fit's two
 warnings are left visible. They are about the fit that is kept, and the
 summary below explains them.

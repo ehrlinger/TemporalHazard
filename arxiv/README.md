@@ -25,6 +25,13 @@ of it the stepwise selection and the CABGKUL three-phase fit; `cache: true`
 keeps later renders short. The cache is keyed on a checksum of the installed
 package's code, so reinstalling TemporalHazard refits the cached chunks.
 
+## Local change to the vendored JSS extension
+
+`_extensions/quarto-journals/jss/partials/title.tex` carries one local edit:
+an `author-plain` field that sets `\Plainauthor` (the running author header
+and the PDF's Author metadata), falling back to the full names. `quarto
+update` would silently revert it; reapply it after any update.
+
 ## arXiv upload
 
 arXiv takes LaTeX, not Quarto. Upload the kept `TemporalHazard-arxiv.tex`,
