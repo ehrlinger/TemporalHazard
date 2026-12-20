@@ -375,10 +375,10 @@ compiled code without changing the interface.
 The `valves` data in the package come from the example data distributed with
 HAZARD [@HAZARD:software]. They record 1,533 patients who underwent primary
 heart valve replacement at the Cleveland Clinic. Follow-up is in months.
-Besides death the data carry three other endpoints (prosthetic valve
-endocarditis, reoperation, and reoperation for bioprosthesis degeneration),
-but with 54, 75 and fewer events they are too few for a risk-factor model, so
-we analyse death. Ten patients are missing their NYHA functional class; we
+Besides death the data carry three other endpoints: prosthetic valve
+endocarditis (54 events), reoperation (75), and reoperation for
+bioprosthesis degeneration (13). Each has too few events for a risk-factor
+model, so we analyse death. Ten patients are missing their NYHA functional class; we
 set them aside so that every fit below uses the same patients.
 
 ```{r}
