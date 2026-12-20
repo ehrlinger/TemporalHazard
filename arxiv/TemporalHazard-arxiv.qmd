@@ -909,7 +909,9 @@ ph_long <- rbind(
   data.frame(time = ph$time, phase = "Total", hazard = ph$total),
   data.frame(time = ph$time, phase = "Early", hazard = ph$early),
   data.frame(time = ph$time, phase = "Constant", hazard = ph$constant))
-ph_long <- subset(ph_long, hazard > 0)
+# Drop values below the plot's floor, so a falling curve ends at the axis
+# instead of running past it.
+ph_long <- subset(ph_long, 1200 * hazard >= 0.5)
 ggplot(ph_long, aes(time, 1200 * hazard, linetype = phase, colour = phase)) +
   geom_line() + scale_x_log10() + scale_y_log10() +
   coord_cartesian(ylim = c(0.5, max(1200 * ph$total))) +
@@ -1044,6 +1046,7 @@ cph_long <- do.call(rbind, lapply(c("total", "early", "constant", "late"),
 cph_long$phase <- factor(cph_long$phase,
                          levels = c("total", "early", "constant", "late"),
                          labels = c("Total", "Early", "Constant", "Late"))
+cph_long <- subset(cph_long, 1200 * hazard >= 0.1)
 ggplot(cph_long, aes(time, 1200 * hazard, linetype = phase, colour = phase)) +
   geom_line() + scale_y_log10() + scale_colour_manual(values = col_phase) +
   coord_cartesian(ylim = c(0.1, max(1200 * cph$total))) +
