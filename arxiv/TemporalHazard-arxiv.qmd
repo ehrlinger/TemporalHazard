@@ -116,8 +116,8 @@ working method of cardiac surgery outcomes research at the University of
 Alabama at Birmingham and the Cleveland Clinic since the 1980s, fitted with
 HAZARD, a program Blackstone and colleagues wrote first in
 \proglang{Fortran} and later converted to \proglang{C}, and the
-\proglang{SAS} procedures and macros around it [@HAZARD:software]. The program's source is openly licensed,
-and it runs alongside \proglang{SAS}, where the data and the rest of the
+\proglang{SAS} procedures and macros around it [@HAZARD:software]. The program and its example data have
+long been distributed publicly, and it runs alongside \proglang{SAS}, where the data and the rest of the
 analysis live.
 
 \pkg{TemporalHazard} [@TemporalHazard:software] is the successor to that
