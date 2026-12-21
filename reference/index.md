@@ -128,6 +128,7 @@
 - [`hzr_gof()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_gof.md)
   : Goodness-of-fit: observed vs. predicted events
 - [`print(`*`<hzr_gof>`*`)`](https://ehrlinger.github.io/TemporalHazard/reference/print.hzr_gof.md)
+  [`` `[`( ``*`<hzr_gof>`*`)`](https://ehrlinger.github.io/TemporalHazard/reference/print.hzr_gof.md)
   : Print method for hzr_gof
 - [`hzr_kaplan()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_kaplan.md)
   : Kaplan-Meier survival with exact logit confidence limits

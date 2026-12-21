@@ -608,15 +608,16 @@ CONSTANT INC_SURG=1.375285, ORIFICE=3.11765, STATUS=1.054988;</code></pre>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="../reference/hzr_gof.html">hzr_gof</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span>, <span class="fl">4</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Goodness-of-fit: observed vs. expected events</span></span>
-<span><span class="co">#&gt; Distribution: weibull  | n = 305 </span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Total observed events: 68 </span></span>
-<span><span class="co">#&gt; Total expected events: 68 </span></span>
-<span><span class="co">#&gt; Final residual (E - O): 0 </span></span>
-<span><span class="co">#&gt; Conservation ratio (E/O): 1 </span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Use plot columns: time, km_surv, par_surv, cum_observed, cum_expected, residual</span></span></code></pre></div>
+<span><span class="co">#&gt;          time n_risk n_event n_censor   km_surv  km_cumhaz  par_surv par_cumhaz</span></span>
+<span><span class="co">#&gt; 1 0.001368954    305       5        0 0.9836066 0.01652930 0.9830223 0.01712347</span></span>
+<span><span class="co">#&gt; 2 0.002737907    300       2        0 0.9770492 0.02321829 0.9800234 0.02017886</span></span>
+<span><span class="co">#&gt; 3 0.008213721    298       2        0 0.9704918 0.02995232 0.9741631 0.02617653</span></span>
+<span><span class="co">#&gt; 4 0.016427440    296       5        0 0.9540984 0.04698851 0.9696236 0.03084728</span></span>
+<span><span class="co">#&gt;   cum_observed cum_expected   residual</span></span>
+<span><span class="co">#&gt; 1            5    0.2646510  -4.735349</span></span>
+<span><span class="co">#&gt; 2            7    0.4330034  -6.566997</span></span>
+<span><span class="co">#&gt; 3            9    0.6293886  -8.370611</span></span>
+<span><span class="co">#&gt; 4           14    1.1900706 -12.809929</span></span></code></pre></div>
 </div>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb18"><pre class="downlit sourceCode r">

@@ -101,16 +101,6 @@ fit <- hazard(
   ),
   fit = TRUE, control = list(n_starts = 5, maxit = 1000)
 )
-#> Warning: Hessian is not positive-definite at the optimum; standard errors may be unreliable
-#> Warning: Non-positive variance estimates; the optimum may not be a proper maximum
-#> Warning: Hessian is not positive-definite at the optimum; standard errors may be unreliable
-#> Warning: Non-positive variance estimates; the optimum may not be a proper maximum
-#> Warning: Hessian is not positive-definite at the optimum; standard errors may be unreliable
-#> Warning: Non-positive variance estimates; the optimum may not be a proper maximum
-#> Warning: Hessian is not positive-definite at the optimum; standard errors may be unreliable
-#> Warning: Non-positive variance estimates; the optimum may not be a proper maximum
-#> Warning: Hessian is not positive-definite at the optimum; standard errors may be unreliable
-#> Warning: Non-positive variance estimates; the optimum may not be a proper maximum
 summary(fit)
 #> Multiphase hazard model (2 phases)
 #>   observations: 305 

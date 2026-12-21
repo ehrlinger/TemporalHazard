@@ -73,8 +73,6 @@ fit <- hazard(
   ),
   fit = TRUE, control = list(n_starts = 1)
 )
-#> Warning: Hessian is not positive-definite at the optimum; standard errors may be unreliable
-#> Warning: Non-positive variance estimates; the optimum may not be a proper maximum
 hzr_conserve_info(fit)
 #> $fixmu_phase
 #> [1] "constant"

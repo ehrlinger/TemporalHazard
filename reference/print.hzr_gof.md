@@ -1,12 +1,17 @@
 # Print method for hzr_gof
 
-Print method for hzr_gof
+The totals describe the whole table, so a subset of it, such as
+`head(gof)` or `gof[gof$time < 12, ]`, is returned as a plain data frame
+and prints its rows (#842).
 
 ## Usage
 
 ``` r
 # S3 method for class 'hzr_gof'
 print(x, digits = 3, ...)
+
+# S3 method for class 'hzr_gof'
+x[...]
 ```
 
 ## Arguments

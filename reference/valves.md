@@ -1,9 +1,9 @@
 # Valves: Primary Heart Valve Replacement
 
-Data for 1,533 patients who underwent primary heart valve replacement.
-The largest multivariable example dataset with multiple endpoints
-including death, prosthetic valve endocarditis (PVE), bioprosthesis
-degeneration, and reoperation.
+Data for 1,533 patients who underwent primary heart valve replacement
+between 1975 and July 1979. The largest multivariable example dataset
+with multiple endpoints including death, prosthetic valve endocarditis
+(PVE), bioprosthesis degeneration, and reoperation.
 
 ## Usage
 
@@ -21,7 +21,7 @@ A data frame with 1533 rows and 19 variables:
 
 - nyha:
 
-  NYHA functional class (1–4)
+  Augmented NYHA functional class (1–5)
 
 - mitral:
 
@@ -93,7 +93,8 @@ A data frame with 1533 rows and 19 variables:
 
 ## Source
 
-Cleveland Clinic Foundation heart valve replacement registry.
+The example data distributed with the SAS/C HAZARD program
+(`examples/data/valves`).
 
 ## See also
 

@@ -421,15 +421,16 @@ head(nel, 4)
 ``` r
 
 head(hzr_gof(fit), 4)
-#> Goodness-of-fit: observed vs. expected events
-#> Distribution: weibull  | n = 305 
-#> 
-#> Total observed events: 68 
-#> Total expected events: 68 
-#> Final residual (E - O): 0 
-#> Conservation ratio (E/O): 1 
-#> 
-#> Use plot columns: time, km_surv, par_surv, cum_observed, cum_expected, residual
+#>          time n_risk n_event n_censor   km_surv  km_cumhaz  par_surv par_cumhaz
+#> 1 0.001368954    305       5        0 0.9836066 0.01652930 0.9830223 0.01712347
+#> 2 0.002737907    300       2        0 0.9770492 0.02321829 0.9800234 0.02017886
+#> 3 0.008213721    298       2        0 0.9704918 0.02995232 0.9741631 0.02617653
+#> 4 0.016427440    296       5        0 0.9540984 0.04698851 0.9696236 0.03084728
+#>   cum_observed cum_expected   residual
+#> 1            5    0.2646510  -4.735349
+#> 2            7    0.4330034  -6.566997
+#> 3            9    0.6293886  -8.370611
+#> 4           14    1.1900706 -12.809929
 ```
 
 ``` r
