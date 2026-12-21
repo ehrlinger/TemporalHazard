@@ -1,9 +1,10 @@
 # Regenerates inst/extdata/vignette-fit-step.rds, the stepwise fit the
 # clinical-analysis-walkthrough vignette loads instead of refitting.
 #
-# The fit costs about 26 s on a fast Mac and several times that on CRAN's
-# Windows machines, which pushed the overall check past CRAN's 10-minute
-# limit. The vignette loads this file when it is present and refits when it
+# The fit, a score-criterion selection over ten candidates in each of two
+# phases on the valves data, costs about 2 minutes (measured 2026-12-21 in a
+# 4-core Linux container), far more than CRAN's 10-minute check limit
+# allows a vignette to spend. The vignette loads this file when it is present and refits when it
 # is not; tests/testthat/test-vignette-fit-step.R refits and compares, so a
 # stale file fails CI.
 #

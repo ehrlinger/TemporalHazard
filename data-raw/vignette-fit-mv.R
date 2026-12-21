@@ -1,9 +1,10 @@
 # Regenerates inst/extdata/vignette-fit-mv.rds, the multivariable fit the
 # clinical-analysis-walkthrough vignette loads instead of refitting.
 #
-# The fit (n_starts = 5) was the most expensive chunk left in the vignettes
-# after vignette-fit-step.rds: about 8 s on a fast Mac, 39% of all vignette
-# compute, and several times that on CRAN's Windows machines. The vignette
+# The fit refits the stepwise selection's model with the early phase's
+# shape free. It needs the stepwise fit, which the vignette loads from
+# vignette-fit-step.rds, so regenerate that file and reinstall the package
+# first. The vignette
 # loads this file when it is present and refits when it is not;
 # tests/testthat/test-vignette-fit-step.R refits and compares, so a stale
 # file fails CI.
