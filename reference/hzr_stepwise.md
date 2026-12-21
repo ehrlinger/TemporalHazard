@@ -15,7 +15,7 @@ hzr_stepwise(
   direction = c("both", "forward", "backward"),
   criterion = c("score", "wald", "aic"),
   slentry = 0.3,
-  slstay = 0.2,
+  slstay = NULL,
   max_steps = 50L,
   max_move = 4L,
   force_in = character(),
@@ -132,8 +132,10 @@ as.data.frame(x, ...)
 
 - slstay:
 
-  Retention p-value threshold for the score / Wald criteria. Default
-  `0.20` matches SAS `SLSTAY`.
+  Retention p-value threshold for the score / Wald criteria. The
+  default, `NULL`, takes PROC HAZARD's `SLSTAY` default for the
+  direction: `0.20` for `"both"` and `"forward"`, `0.05` for
+  `"backward"`.
 
 - max_steps:
 

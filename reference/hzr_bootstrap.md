@@ -18,7 +18,7 @@ hzr_bootstrap(
   direction = c("both", "forward", "backward"),
   criterion = c("score", "wald", "aic"),
   slentry = 0.3,
-  slstay = 0.2,
+  slstay = NULL,
   max_steps = 50L,
   max_move = 4L,
   force_in = character(),
