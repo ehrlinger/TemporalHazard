@@ -68,35 +68,47 @@ This corresponds to the SAS programs `ac.*` → `hz.*` → `lg.*` →
 the section structure should feel familiar; if not, treat this as
 the canonical analytical sequence to follow on any new dataset.
 
-We use the **AVC** dataset (310 patients, atrioventricular canal
-repair) which has rich covariates and two identifiable hazard
-phases. That is fewer phases than the 3-phase CABG example you've seen in
-other vignettes, but AVC has the covariate complexity needed to
-exercise the screening, multivariable-fit, and validation steps.
+We use the **valves** dataset: 1,533 patients who had a primary heart
+valve replacement between 1975 and July 1979, from the example data
+distributed with the SAS HAZARD program. We model death. Its hazard has
+two phases you can see in the data, a steep early risk after the
+operation and a steady attrition after it, and ten candidate risk
+factors give the screening, selection and validation steps something to
+work with.
 
 ## Data preparation
 
-Load the package and the AVC dataset, drop incomplete rows so the
-design matrix is rectangular for the multivariable fits to come, and
-inspect the resulting column types and ranges. The `na.omit()` step
-is conservative (losing rows is a real cost), but for a walkthrough
-we want every later fit to use the same patient set so the comparisons
-are apples-to-apples.
+Load the package and the valves data. Ten patients have no NYHA class
+recorded; we set them aside, so that every fit below uses the same
+patients and the comparisons between them are apples-to-apples.
 
 ```{r}
 #| label: setup
 library(TemporalHazard)
 if (has_ggplot2) library(ggplot2)
 
-data(avc)
-avc <- na.omit(avc)
-str(avc)
+data(valves)
+vlv <- valves[!is.na(valves$nyha), ]
+str(vlv)
 ```
 
-The AVC dataset contains `r if (exists("avc", inherits = TRUE)) nrow(avc) else 310` patients after removing incomplete
-cases.  Key covariates include age at repair (`age`, in months), NYHA
-functional class (`status`), presence of malalignment (`mal`), and
-interventricular communication (`com_iv`).
+That leaves `r if (exists("vlv", inherits = TRUE)) nrow(vlv) else 1523`
+patients and `r if (exists("vlv", inherits = TRUE)) sum(vlv$dead) else 335`
+deaths, with follow-up in months. The candidate risk factors are age at
+operation (`age_cop`, in years), augmented NYHA functional class
+(`nyha`, 1 to 5), and eight indicators: mitral valve replacement only
+(`mitral`), double valve replacement (`double_`), pure aortic
+incompetence (`ao_pinc`), Black race (`black`), ischemic mitral pathology
+(`i_path`), native valve endocarditis (`nve`), a mechanical prosthesis
+(`mechvalv`) and male sex (`male`). The data also carry three other
+endpoints (prosthetic valve endocarditis, reoperation, and reoperation
+for degeneration), each with too few events for a risk-factor model.
+
+```{r}
+#| label: candidates
+candidates <- c("age_cop", "nyha", "mitral", "double_", "ao_pinc",
+                "black", "i_path", "nve", "mechvalv", "male")
+```
 
 ## Step 1: Nonparametric baseline
 
@@ -111,7 +123,7 @@ the tails than the default Greenwood intervals.  This matches the SAS
 
 ```{r}
 #| label: km-life-table
-km <- hzr_kaplan(time = avc$int_dead, status = avc$dead)
+km <- hzr_kaplan(time = vlv$int_dead, status = vlv$dead)
 head(km)
 ```
 
@@ -124,7 +136,7 @@ curve and the two confidence limits for the band:
 
 ```{r}
 #| label: fig-km-baseline
-#| fig-cap: "Kaplan-Meier survival estimate for AVC patients (n = 305)"
+#| fig-cap: "Kaplan-Meier survival estimate after valve replacement"
 #| eval: !expr requireNamespace("TemporalHazard", quietly = TRUE) && requireNamespace("ggplot2", quietly = TRUE)
 km_df <- data.frame(
   time     = km$time,
@@ -137,14 +149,15 @@ ggplot(km_df, aes(time, survival)) +
   geom_step(colour = "#D55E00", linewidth = 0.8) +
   geom_ribbon(aes(ymin = lower, ymax = upper),
               stat = "identity", alpha = 0.15, fill = "#D55E00") +
-  labs(x = "Months after AVC repair", y = "Survival (%)") +
+  labs(x = "Months after valve replacement", y = "Survival (%)") +
   coord_cartesian(ylim = c(0, 100)) +
   theme_minimal()
 ```
 
-The KM curve shows a sharp early drop (operative mortality) followed by a
-roughly constant attrition rate.  This two-phase pattern suggests an early
-CDF phase plus a constant phase, with no obvious late rising hazard.
+The curve drops quickly in the first months after the operation and then
+settles into a nearly straight decline. That pattern suggests an early
+phase whose risk dies away, plus a constant phase, with no obvious late
+rising hazard.
 
 ## Step 2: Shape fitting (simple to complex)
 
@@ -161,9 +174,9 @@ exactly where a richer model needs to go.
 #| label: weibull-fit
 fit_weib <- hazard(
   survival::Surv(int_dead, dead) ~ 1,
-  data  = avc,
+  data  = vlv,
   dist  = "weibull",
-  theta = c(mu = 0.05, nu = 0.5),
+  theta = c(mu = 0.01, nu = 1),
   fit   = TRUE
 )
 summary(fit_weib)
@@ -176,7 +189,7 @@ Kaplan-Meier to see where it fits well and where it doesn't.
 #| label: fig-weibull-overlay
 #| fig-cap: "Single Weibull vs. Kaplan-Meier"
 #| eval: !expr requireNamespace("TemporalHazard", quietly = TRUE) && requireNamespace("ggplot2", quietly = TRUE)
-t_grid <- seq(0.01, max(avc$int_dead) * 0.9, length.out = 200)
+t_grid <- seq(0.05, max(vlv$int_dead), length.out = 200)
 surv_weib <- predict(fit_weib,
                      newdata = data.frame(time = t_grid),
                      type = "survival") * 100
@@ -186,48 +199,66 @@ ggplot() +
             colour = "#D55E00", linewidth = 0.6) +
   geom_line(data = data.frame(time = t_grid, survival = surv_weib),
             aes(time, survival), colour = "#0072B2", linewidth = 0.8) +
-  labs(x = "Months after AVC repair", y = "Survival (%)") +
+  labs(x = "Months after valve replacement", y = "Survival (%)") +
   coord_cartesian(ylim = c(0, 100)) +
   theme_minimal()
 ```
 
-The single Weibull typically misses the sharp early drop; it compromises
-between the early and late time frames.
+The single Weibull misses the sharp early drop; it compromises between
+the early and late time frames.
 
 ### 2b. Two-phase model (early CDF + constant)
 
-The KM curve drops steeply in the first few months (operative
-mortality) and then settles into a roughly linear decline. The
-Weibull tried to capture both with one shape and ended up
-compromising. Splitting the hazard into two phases lets each
-mechanism have its own parameterization: a `"cdf"` early phase that
-saturates as operative risk resolves, plus a `"constant"` phase that
-carries the steady background attrition. Two phases is what AVC
-actually needs; CABG with longer follow-up would need a third
-late-rising phase to handle graft deterioration, but the AVC
-follow-up window doesn't extend far enough to identify one.
+The Weibull tried to capture both the early drop and the later decline
+with one shape and ended up compromising. Splitting the hazard into two
+phases lets each mechanism have its own parameterization: a `"cdf"`
+early phase that saturates as the operative risk resolves, plus a
+`"constant"` phase that carries the steady background attrition.
+
+A multiphase fit needs starting values, and the multiphase likelihood
+can have more than one optimum, so they matter. `hzr_cumhaz_starts()`
+reads them off the cumulative hazard the way an analyst does by eye: a
+straight edge laid along the later, nearly straight part of the curve
+meets time zero at the early phase's scale, its slope is the constant
+rate, and the early half-life is where the curve reaches half that
+scale.
+
+```{r}
+#| label: starts
+starts <- hzr_cumhaz_starts(vlv$int_dead, vlv$dead)
+starts
+```
+
+We hold the early phase's `m` at 1 and estimate its half-life and `nu`
+along with the two scales. Conservation of Events (`conserve = TRUE`)
+solves one phase's scale in closed form so that the fit predicts as many
+deaths as were observed.
 
 ```{r}
 #| label: multiphase-fit
 fit_mp <- hazard(
   survival::Surv(int_dead, dead) ~ 1,
-  data   = avc,
+  data   = vlv,
   dist   = "multiphase",
   phases = list(
-    early    = hzr_phase("cdf", t_half = 0.5, nu = 1, m = 1,
-                          fixed = "shapes"),
+    early    = hzr_phase("cdf", t_half = starts$starts[["t_half"]],
+                         nu = 1, m = 1, fixed = "m"),
     constant = hzr_phase("constant")
   ),
   fit     = TRUE,
-  control = list(n_starts = 5, maxit = 1000)
+  control = list(conserve = TRUE)
 )
 summary(fit_mp)
 ```
 
-`fixed = "shapes"` fixes the temporal shape parameters, so we estimate
-only the scale (log_mu) for each phase.  This matches the
-standard HAZARD workflow: shapes are set from clinical knowledge or
-preliminary exploration, then scales and covariates are estimated.
+Freeing `m` as well improves the fit further, at a cost of more time
+than a vignette should spend. Here the two-phase model is already far
+ahead of the Weibull:
+
+```{r}
+#| label: shape-compare
+c(weibull = fit_weib$fit$objective, two_phase = fit_mp$fit$objective)
+```
 
 ```{r}
 #| label: fig-multiphase-overlay
@@ -242,7 +273,7 @@ ggplot() +
             colour = "#D55E00", linewidth = 0.6) +
   geom_line(data = data.frame(time = t_grid, survival = surv_mp),
             aes(time, survival), colour = "#0072B2", linewidth = 0.8) +
-  labs(x = "Months after AVC repair", y = "Survival (%)") +
+  labs(x = "Months after valve replacement", y = "Survival (%)") +
   coord_cartesian(ylim = c(0, 100)) +
   theme_minimal()
 ```
@@ -279,7 +310,7 @@ ggplot(decomp_df, aes(x = time)) +
             linetype = "dashed") +
   geom_line(aes(y = const), linewidth = 0.7, colour = "#56B4E9",
             linetype = "dashed") +
-  labs(x = "Months after AVC repair", y = "Cumulative hazard") +
+  labs(x = "Months after valve replacement", y = "Cumulative hazard") +
   theme_minimal()
 ```
 
@@ -307,19 +338,16 @@ before they enter the formula.
 
 ```{r}
 #| label: screening
-covariates <- c("age", "status", "mal", "com_iv", "orifice",
-                "inc_surg", "opmos")
-
 screen_results <- data.frame(
-  variable = covariates,
-  coef     = numeric(length(covariates)),
-  p_value  = numeric(length(covariates))
+  variable = candidates,
+  coef     = numeric(length(candidates)),
+  p_value  = numeric(length(candidates))
 )
 
-for (i in seq_along(covariates)) {
-  v <- covariates[i]
+for (i in seq_along(candidates)) {
+  v <- candidates[i]
   fml <- as.formula(paste("dead ~", v))
-  lg <- glm(fml, data = avc, family = binomial)
+  lg <- glm(fml, data = vlv, family = binomial)
   s <- summary(lg)$coefficients
   if (nrow(s) >= 2) {
     screen_results$coef[i] <- s[2, 1]
@@ -335,15 +363,15 @@ screen_results
 
 ### 3b. Functional form assessment
 
-For continuous covariates that appear significant, examine whether the
-relationship with outcome is monotone on the logit scale.  `hzr_calibrate()`
-implements the SAS `logit.sas` / `logitgr.sas` macros: bin the continuous
-covariate into quantile groups, compute the observed event rate per bin,
-and transform it to the logit scale.
+For continuous covariates, examine whether the relationship with outcome
+is monotone on the logit scale.  `hzr_calibrate()` implements the SAS
+`logit.sas` / `logitgr.sas` macros: bin the continuous covariate into
+quantile groups, compute the observed event rate per bin, and transform it
+to the logit scale.
 
 ```{r}
 #| label: age-calibrate
-cal_age <- hzr_calibrate(x = avc$age, event = avc$dead,
+cal_age <- hzr_calibrate(x = vlv$age_cop, event = vlv$dead,
                           groups = 10, link = "logit")
 cal_age
 ```
@@ -362,7 +390,7 @@ ggplot(cal_age, aes(mean, link_value)) +
   geom_line(colour = "#0072B2", alpha = 0.4) +
   geom_smooth(method = "lm", formula = y ~ x, se = FALSE,
               colour = "#D55E00", linetype = "dashed") +
-  labs(x = "Age at repair (months, decile midpoint)",
+  labs(x = "Age at operation (years, decile midpoint)",
        y = "logit(P(death))") +
   theme_minimal()
 ```
@@ -373,109 +401,55 @@ warranted.
 
 ## Step 4: Multivariable model
 
-### 4a. Manual specification
+We build the risk-factor model in two stages, as the SAS HAZARD workflow
+does. First the shape is held where Step 2 put it and the covariates are
+selected against it. Then the selected model is refitted with the shape
+free again, so that shape and covariate effects are estimated together.
 
-We've already established the two-phase shape and screened the
-covariates; the multivariable model is the synthesis. Drop the
-covariates that passed screening onto the right-hand side of the
-formula and refit. The shape parameters stay fixed (we've earned
-that decision from §2); the optimizer estimates the two phase
-scales and one coefficient per covariate, jointly. This is the
-working model you'd report from this analysis.
+### 4a. Stepwise selection
 
-```{r}
-#| label: multivariable-fit
-#| eval: false
-fit_mv <- hazard(
-  survival::Surv(int_dead, dead) ~ age + status + mal + com_iv,
-  data   = avc,
-  dist   = "multiphase",
-  phases = list(
-    early    = hzr_phase("cdf", t_half = 0.5, nu = 1, m = 1,
-                          fixed = "shapes"),
-    constant = hzr_phase("constant")
-  ),
-  fit     = TRUE,
-  control = list(n_starts = 5, maxit = 1000)
-)
-```
+`hzr_stepwise()` runs forward, backward, or two-way selection against
+an existing `hazard` fit, scoring candidates with the score statistic,
+Wald p-values or delta-AIC.  For a multiphase model the scope is a named
+list of one-sided formulas keyed by phase, and stepping operates per
+`(variable, phase)` pair, so a covariate can enter one phase and not
+another. We offer all ten candidates to both phases.
 
-```{r}
-#| label: multivariable-fit-load
-#| include: false
-#| eval: !expr requireNamespace("TemporalHazard", quietly = TRUE)
-# As with fit_step below: data-raw/vignette-fit-mv.R stores this fit to keep
-# R CMD check inside CRAN's time limit, and test-vignette-fit-step.R refits
-# and compares. Without the file, refit.
-stored <- system.file("extdata", "vignette-fit-mv.rds",
-                      package = "TemporalHazard")
-if (nzchar(stored)) {
-  fit_mv <- readRDS(stored)
-} else {
-  eval(parse(text = knitr::knit_code$get("multivariable-fit")))
-}
-```
-
-```{r}
-#| eval: !expr requireNamespace("TemporalHazard", quietly = TRUE)
-summary(fit_mv)
-```
-
-The coefficient table shows phase-specific covariate effects.  A positive
-coefficient means higher hazard (worse prognosis).  Interpretation:
-covariates scale the phase-specific hazard multiplicatively via
-exp(x * beta).
-
-### 4b. Automated stepwise selection
-
-The manual approach works when screening has already narrowed the
-candidate pool, but with a larger pool it helps to let the model
-choose.  `hzr_stepwise()` runs forward, backward, or two-way
-selection against an existing `hazard` fit, scoring candidates with
-the score statistic, Wald p-values or delta-AIC.  Defaults match SAS `PROC HAZARD`
-(`SLENTRY = 0.30`, `SLSTAY = 0.20`).
-
-We start from a baseline with no covariates, offer the same screened
-candidate pool, and let the algorithm decide.  For multiphase models
-the scope is a named list of one-sided formulas keyed by phase, so
-each phase can advertise its own candidate set; stepping operates
-per `(variable, phase)` pair, letting a covariate enter one phase
-and not another.  Single-distribution models accept either a flat
-one-sided formula or a character vector of names.
-
-`hzr_stepwise()` defaults to `criterion = "score"`, which reproduces
-SAS's `SELECTION` Q statistic by testing each candidate at the current
-estimates without a per-candidate refit.  Here we pass `criterion = "wald"`
-deliberately, so the `$steps` table below reports the refit-based Wald
-p-values.
+The default criterion, `"score"`, reproduces SAS's `SELECTION` Q
+statistic: each candidate is tested at the current estimates without a
+refit, and only an accepted step is refitted. We set both the entry and
+the stay thresholds to 0.05, stricter than the PROC HAZARD defaults that
+`hzr_stepwise()` uses unless told otherwise.
 
 ```{r}
 #| label: stepwise-forward
 #| eval: false
+held <- list(
+  early    = hzr_phase("cdf",
+                       t_half = exp(coef(fit_mp)[["early.log_t_half"]]),
+                       nu = coef(fit_mp)[["early.nu"]], m = 1,
+                       fixed = "shapes"),
+  constant = hzr_phase("constant")
+)
 base_mp <- hazard(
   survival::Surv(int_dead, dead) ~ 1,
-  data   = avc,
+  data   = vlv,
   dist   = "multiphase",
-  phases = list(
-    early    = hzr_phase("cdf", t_half = 0.5, nu = 1, m = 1,
-                          fixed = "shapes"),
-    constant = hzr_phase("constant")
-  ),
-  fit     = TRUE,
-  control = list(n_starts = 3, maxit = 500)
+  phases = held,
+  fit    = TRUE
 )
 
+scope <- reformulate(candidates)
 fit_step <- hzr_stepwise(
   base_mp,
-  scope     = list(
-    early    = ~ age + status + mal + com_iv,
-    constant = ~ age + status + mal + com_iv
-  ),
-  data      = avc,
+  scope     = list(early = scope, constant = scope),
+  data      = vlv,
   direction = "both",
-  criterion = "wald",
+  criterion = "score",
+  slentry   = 0.05,
+  slstay    = 0.05,
   trace     = FALSE,
-  control   = list(n_starts = 2, maxit = 500)
+  control   = list(n_starts = 1)
 )
 ```
 
@@ -500,52 +474,91 @@ if (nzchar(stored)) {
 fit_step
 ```
 
-The `$steps` table records every accepted action with its Wald
-statistic and p-value:
+The `$steps` table records every accepted action with its p-value:
 
 ```{r}
 #| eval: !expr requireNamespace("TemporalHazard", quietly = TRUE)
 fit_step$steps[, c("step_num", "action", "variable", "phase",
-                   "p_value", "aic")]
+                   "p_value")]
 ```
 
-The final model is the fit at the top of the object, reachable
-through the usual hazard accessors.  AIC counts only the estimated
-parameters.  Both models hold the early phase's three shape parameters
-fixed (`fixed = "shapes"`), and `fit$fit$fixed_mask` flags them, so we
-leave them out of the count, as the `Final model` line of `fit_step`
-does:
+A covariate can enter one phase and not the other, and the two phases
+need not select the same risk factors. The selected terms are in the
+final fit's phase formulas:
 
 ```{r}
 #| eval: !expr requireNamespace("TemporalHazard", quietly = TRUE)
-logLik_manual <- fit_mv$fit$objective
-logLik_step   <- fit_step$fit$objective
-n_free <- function(fit) sum(!fit$fit$fixed_mask)
-c(manual = logLik_manual, stepwise = logLik_step,
-  free_manual = n_free(fit_mv), free_step = n_free(fit_step),
-  aic_manual = 2 * n_free(fit_mv) - 2 * logLik_manual,
-  aic_step   = 2 * n_free(fit_step) - 2 * logLik_step)
+lapply(fit_step$fit$phases, `[[`, "formula")
 ```
 
-The two models need not agree.  Here stepwise enters `status` in both
-phases but `age`, `mal` and `com_iv` in the early phase only, so it
-carries fewer free parameters than the manual fit (`free_step` against
-`free_manual` above).  Its log-likelihood is lower and its AIC is lower
-too (`aic_step` against `aic_manual`), because the dropped constant-phase
-coefficients cost more in parameters than they bought in fit.  Even on
-an identical covariate set the two log-likelihoods can differ, since
-the fits use different `n_starts` and the multiphase likelihood can
-have more than one optimum.  For an AIC-driven run use `criterion = "aic"`; for a
-forward-only sweep `direction = "forward"`.  See `?hzr_stepwise` for
-the full argument surface including `force_in`, `force_out`, and the
-`max_move` oscillation guard.
+### 4b. Refit with the shape free
+
+Now release the early phase's half-life and `nu` and refit the selected
+model, starting from the stepwise estimates. This is the working model
+you'd report from this analysis.
+
+```{r}
+#| label: multivariable-fit
+#| eval: false
+sel <- fit_step$fit$phases
+fit_mv <- hazard(
+  survival::Surv(int_dead, dead) ~ 1,
+  data   = vlv,
+  dist   = "multiphase",
+  phases = list(
+    early    = hzr_phase("cdf", t_half = sel$early$t_half,
+                         nu = sel$early$nu, m = 1, fixed = "m",
+                         formula = sel$early$formula),
+    constant = hzr_phase("constant", formula = sel$constant$formula)
+  ),
+  theta = coef(fit_step),
+  fit   = TRUE
+)
+```
+
+```{r}
+#| label: multivariable-fit-load
+#| include: false
+#| eval: !expr requireNamespace("TemporalHazard", quietly = TRUE)
+# As with fit_step above: data-raw/vignette-fit-mv.R stores this fit to keep
+# R CMD check inside CRAN's time limit, and test-vignette-fit-step.R refits
+# and compares. Without the file, refit.
+stored <- system.file("extdata", "vignette-fit-mv.rds",
+                      package = "TemporalHazard")
+if (nzchar(stored)) {
+  fit_mv <- readRDS(stored)
+} else {
+  eval(parse(text = knitr::knit_code$get("multivariable-fit")))
+}
+```
+
+```{r}
+#| eval: !expr requireNamespace("TemporalHazard", quietly = TRUE)
+summary(fit_mv)
+```
+
+The coefficient table shows phase-specific covariate effects.  A positive
+coefficient means higher hazard (worse prognosis).  Covariates scale the
+phase-specific hazard multiplicatively via exp(x * beta).
+
+Freeing the shape can only raise the log-likelihood. AIC counts only the
+estimated parameters, so the parameters each model holds fixed, which
+`fit$fit$fixed_mask` flags, are left out:
+
+```{r}
+#| eval: !expr requireNamespace("TemporalHazard", quietly = TRUE)
+n_free <- function(fit) sum(!fit$fit$fixed_mask)
+aic <- function(fit) 2 * n_free(fit) - 2 * fit$fit$objective
+c(logLik_held = fit_step$fit$objective, logLik_free = fit_mv$fit$objective,
+  aic_held = aic(fit_step), aic_free = aic(fit_mv))
+```
 
 ## Step 5: Prediction
 
 ### 5a. Baseline survival curve
 
-Generate the survival curve for a reference patient (median age, NYHA
-class 1, no malalignment, no interventricular communication).
+Generate the survival curve for a reference patient: the median age, the
+median NYHA class, and the more common value of each indicator.
 
 `predict(..., se.fit = TRUE)` adds a delta-method standard error and 95%
 confidence band around every prediction (log(-log) scale for survival so
@@ -557,13 +570,14 @@ uncertainty estimate the nonparametric curve cannot provide.
 #| label: fig-prediction
 #| fig-cap: "Reference patient survival with 95% delta-method CI and KM overlay"
 #| eval: !expr requireNamespace("TemporalHazard", quietly = TRUE) && requireNamespace("ggplot2", quietly = TRUE)
-ref_patient <- data.frame(
-  time   = t_grid,
-  age    = median(avc$age),
-  status = 1,
-  mal    = 0,
-  com_iv = 0
-)
+typical_value <- function(x) {
+  if (length(unique(x)) > 2) return(stats::median(x))
+  as.numeric(names(which.max(table(x))))
+}
+typical <- as.data.frame(lapply(vlv[candidates], typical_value))
+
+ref_patient <- typical[rep(1, length(t_grid)), ]
+ref_patient$time <- t_grid
 
 surv_ref <- predict(fit_mv, newdata = ref_patient,
                     type = "survival", se.fit = TRUE)
@@ -582,7 +596,7 @@ ggplot() +
               fill = "#0072B2", alpha = 0.15) +
   geom_line(data = ref_df, aes(time, survival),
             colour = "#0072B2", linewidth = 0.8) +
-  labs(x = "Months after AVC repair", y = "Survival (%)") +
+  labs(x = "Months after valve replacement", y = "Survival (%)") +
   coord_cartesian(ylim = c(0, 100)) +
   theme_minimal()
 ```
@@ -592,11 +606,11 @@ ggplot() +
 Coefficient tables tell you about effect *direction and magnitude*
 on the log-hazard scale. They don't directly tell a clinician what
 to expect at the bedside. Sensitivity analysis closes that gap by
-scoring two clinically meaningful profiles (a low-risk patient
-drawn from the favorable end of each covariate, and a high-risk
-patient drawn from the unfavorable end) through the fitted model
+scoring two clinically meaningful profiles through the fitted model
 and plotting the resulting survival curves with delta-method
-confidence bands. The vertical and horizontal gaps between the two
+confidence bands. Here the two patients are the reference patient
+with the age and NYHA class moved to the favorable and the
+unfavorable end. The vertical and horizontal gaps between the two
 curves are the model's clinical-impact statement, in the units
 (survival probability and time) that the audience actually
 recognizes.
@@ -605,21 +619,13 @@ recognizes.
 #| label: fig-sensitivity
 #| fig-cap: "Survival by risk profile: low-risk (blue) vs. high-risk (orange)"
 #| eval: !expr requireNamespace("TemporalHazard", quietly = TRUE) && requireNamespace("ggplot2", quietly = TRUE)
-low_risk <- data.frame(
-  time   = t_grid,
-  age    = quantile(avc$age, 0.25),
-  status = 1,
-  mal    = 0,
-  com_iv = 0
-)
+low_risk <- ref_patient
+low_risk$age_cop <- quantile(vlv$age_cop, 0.25)
+low_risk$nyha    <- 2
 
-high_risk <- data.frame(
-  time   = t_grid,
-  age    = quantile(avc$age, 0.90),
-  status = 4,
-  mal    = 1,
-  com_iv = 1
-)
+high_risk <- ref_patient
+high_risk$age_cop <- quantile(vlv$age_cop, 0.90)
+high_risk$nyha    <- 4
 
 surv_lo <- predict(fit_mv, newdata = low_risk,
                    type = "survival", se.fit = TRUE)
@@ -642,7 +648,7 @@ ggplot(sens_df, aes(time, survival, colour = profile, fill = profile)) +
                                   "High risk" = "#D55E00")) +
   scale_fill_manual(values = c("Low risk" = "#0072B2",
                                 "High risk" = "#D55E00")) +
-  labs(x = "Months after AVC repair", y = "Survival (%)",
+  labs(x = "Months after valve replacement", y = "Survival (%)",
        colour = NULL, fill = NULL) +
   coord_cartesian(ylim = c(0, 100)) +
   theme_minimal() +
@@ -659,13 +665,13 @@ the available sample size.
 Partition patients into deciles by predicted risk and compare observed
 vs. expected event rates.  Good calibration means the two track each
 other.  This implements the workflow of the SAS `deciles.hazard.sas`
-macro.
+macro. We compare them at five years.
 
 ```{r}
 #| label: fig-deciles
 #| fig-cap: "Observed vs. expected event rates by risk decile"
 #| eval: !expr requireNamespace("TemporalHazard", quietly = TRUE) && requireNamespace("ggplot2", quietly = TRUE)
-cal <- hzr_deciles(fit_mv, time = max(avc$int_dead))
+cal <- hzr_deciles(fit_mv, time = 60)
 print(cal)
 ```
 
@@ -710,11 +716,10 @@ gof <- hzr_gof(fit_mv)
 print(gof)
 ```
 
-Expected 68.0 against 68 observed, an E/O of 1, so the fit conserves
-events.  `fit_mv` is a multiphase fit with Conservation of Events
-applied (the default), which holds the total to the event count
-exactly.  A Weibull fit gets there at its maximum, to within the
-optimizer's tolerance.
+`fit_mv` is a multiphase fit with Conservation of Events applied (the
+default), which holds the expected total to the observed count. A
+Weibull fit gets there at its maximum, to within the optimizer's
+tolerance.
 
 ```{r}
 #| label: fig-gof-survival
@@ -723,56 +728,54 @@ optimizer's tolerance.
 ggplot(gof, aes(x = time)) +
   geom_step(aes(y = km_surv * 100), colour = "#D55E00", linewidth = 0.6) +
   geom_line(aes(y = par_surv * 100), colour = "#0072B2", linewidth = 0.8) +
-  labs(x = "Months after AVC repair", y = "Survival (%)") +
+  labs(x = "Months after valve replacement", y = "Survival (%)") +
   coord_cartesian(ylim = c(0, 100)) +
   theme_minimal()
 ```
 
+This plot is the one place the mean patient appears.  It sets the
+survival curve for a patient with average covariates against the
+Kaplan-Meier estimate for the whole cohort.  The two need not agree,
+because the mean patient's cumulative hazard is not the average of the
+patients' cumulative hazards.  That is why `hzr_gof()` builds its
+expected count patient by patient rather than from this curve.
+
+The `cum_expected` column adds a patient's expected count only when they
+leave follow-up, so it leaves out everyone still at risk and trails
+`cum_observed` until the last patient leaves, however good the fit.  To
+compare the two over time, count the deaths the model expects by each
+time from every patient: each one's own cumulative hazard at the earlier
+of that time and their follow-up time.
+
+```{r}
+#| label: gof-expected-by-time
+#| eval: !expr requireNamespace("TemporalHazard", quietly = TRUE)
+nd <- vlv[candidates]
+expected_by_time <- vapply(gof$time, function(t) {
+  nd$time <- pmin(t, vlv$int_dead)
+  sum(predict(fit_mv, newdata = nd, type = "cumulative_hazard"))
+}, numeric(1))
+gof$expected_by_time <- expected_by_time
+max(abs(gof$expected_by_time - gof$cum_observed))
+```
+
 ```{r}
 #| label: fig-gof-events
-#| fig-cap: "Cumulative observed (orange) vs. expected (blue) events"
+#| fig-cap: "Cumulative observed deaths (orange) vs. deaths expected by each time (blue)"
 #| eval: !expr requireNamespace("TemporalHazard", quietly = TRUE) && requireNamespace("ggplot2", quietly = TRUE)
 ggplot(gof, aes(x = time)) +
-  geom_line(aes(y = cum_observed), colour = "#D55E00", linewidth = 0.8) +
-  geom_line(aes(y = cum_expected), colour = "#0072B2",
+  geom_step(aes(y = cum_observed), colour = "#D55E00", linewidth = 0.8) +
+  geom_line(aes(y = expected_by_time), colour = "#0072B2",
             linewidth = 0.8, linetype = "dashed") +
-  labs(x = "Months after AVC repair", y = "Cumulative events") +
+  labs(x = "Months after valve replacement", y = "Cumulative deaths") +
   theme_minimal()
 ```
 
-```{r}
-#| label: fig-gof-residual
-#| fig-cap: "Conservation-of-events residual (expected minus observed) over time"
-#| eval: !expr requireNamespace("TemporalHazard", quietly = TRUE) && requireNamespace("ggplot2", quietly = TRUE)
-ggplot(gof, aes(x = time, y = residual)) +
-  geom_line(linewidth = 0.7, colour = "grey30") +
-  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey60") +
-  labs(x = "Months after AVC repair",
-       y = "Residual (expected - observed)") +
-  theme_minimal()
-```
-
-The first plot is the one place the mean patient appears.  It sets the
-survival curve for a patient with average covariates against the
-Kaplan-Meier estimate for the whole cohort, and that curve runs above
-it from the first weeks on.  The mean patient fares better than the
-cohort, because the mean patient's cumulative hazard is not the average
-of the patients' cumulative hazards.  That is why `hzr_gof()` builds
-its expected count patient by patient rather than from this curve.
-
-The other two plots tally events as patients leave follow-up.  A
-patient adds their expected count when they leave, by death or
-censoring, and that count is the hazard they built up over their whole
-follow-up.  Most deaths come in the first weeks, to patients who had
-little time to build up hazard: 47 deaths in the first half month
-against about 4.8 expected.  The residual bottoms out near -47.5 at
-about two months.  The patients followed longest, most of them
-censored, carry the rest of the expected count, and it arrives only as
-they leave follow-up years later, so the residual climbs back and ends
-at zero.  Read the shape of the curve as a record of when deaths and
-follow-up happen in this cohort, not as a month-by-month calibration
-check.  The end point is the conservation-of-events identity, and the
-decile table above is the calibration check.
+The two curves meet at the end, by conservation of events. Before that,
+the gap between them is the model's error in the number of deaths by
+each time, which is a check on the shape of the hazard over follow-up,
+not only on its total. The decile table above is the check on the risk
+factors.
 
 ## Why not Cox regression?
 
@@ -802,7 +805,7 @@ The complete analytical workflow follows a disciplined sequence:
 1. **Kaplan-Meier baseline**: establish the empirical survival pattern
 2. **Shape fitting**: match the temporal shape, simple to complex
 3. **Variable screening**: logistic screening, decile-logit functional form
-4. **Multivariable model**: enter covariates with fixed shapes
+4. **Multivariable model**: select covariates with the shape held, then refit with it free
 5. **Prediction**: reference curves, sensitivity analysis
 6. **Validation**: decile calibration, conservation-of-events check
 
