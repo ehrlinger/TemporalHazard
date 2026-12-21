@@ -106,67 +106,78 @@
 <strong>Validation</strong>: decile-of-risk calibration to verify the model is honest across the risk spectrum, not just on average.</li>
 </ol>
 <p>This corresponds to the SAS programs <code>ac.*</code> → <code>hz.*</code> → <code>lg.*</code> → <code>hm.*</code> → <code>hp.*</code> → <code>hs.*</code>. If you’re familiar with the SAS workflow, the section structure should feel familiar; if not, treat this as the canonical analytical sequence to follow on any new dataset.</p>
-<p>We use the <strong>AVC</strong> dataset (310 patients, atrioventricular canal repair) which has rich covariates and two identifiable hazard phases. That is fewer phases than the 3-phase CABG example you’ve seen in other vignettes, but AVC has the covariate complexity needed to exercise the screening, multivariable-fit, and validation steps.</p>
+<p>We use the <strong>valves</strong> dataset: 1,533 patients who had a primary heart valve replacement between 1975 and July 1979, from the example data distributed with the SAS HAZARD program. We model death. Its hazard has two phases you can see in the data, a steep early risk after the operation and a steady attrition after it, and ten candidate risk factors give the screening, selection and validation steps something to work with.</p>
 <section class="level2" data-number="1"><h2 data-number="1" id="data-preparation">
 <span class="header-section-number">1</span> Data preparation<a class="anchor" aria-label="anchor" href="#data-preparation"></a>
 </h2>
-<p>Load the package and the AVC dataset, drop incomplete rows so the design matrix is rectangular for the multivariable fits to come, and inspect the resulting column types and ranges. The <code><a href="https://rdrr.io/r/stats/na.fail.html" class="external-link">na.omit()</a></code> step is conservative (losing rows is a real cost), but for a walkthrough we want every later fit to use the same patient set so the comparisons are apples-to-apples.</p>
+<p>Load the package and the valves data. Ten patients have no NYHA class recorded; we set them aside, so that every fit below uses the same patients and the comparisons between them are apples-to-apples.</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://ehrlinger.github.io/TemporalHazard/">TemporalHazard</a></span><span class="op">)</span></span>
 <span><span class="kw">if</span> <span class="op">(</span><span class="va">has_ggplot2</span><span class="op">)</span> <span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://ggplot2.tidyverse.org" class="external-link">ggplot2</a></span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/utils/data.html" class="external-link">data</a></span><span class="op">(</span><span class="va">avc</span><span class="op">)</span></span>
-<span><span class="va">avc</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/na.fail.html" class="external-link">na.omit</a></span><span class="op">(</span><span class="va">avc</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/utils/str.html" class="external-link">str</a></span><span class="op">(</span><span class="va">avc</span><span class="op">)</span></span>
-<span><span class="co">#&gt; 'data.frame':    305 obs. of  11 variables:</span></span>
-<span><span class="co">#&gt;  $ study   : chr  "001C" "002C" "004C" "005C" ...</span></span>
-<span><span class="co">#&gt;  $ status  : int  3 3 1 2 2 3 1 1 3 3 ...</span></span>
-<span><span class="co">#&gt;  $ inc_surg: int  4 3 2 3 1 2 3 2 3 3 ...</span></span>
-<span><span class="co">#&gt;  $ opmos   : num  9.46 34.07 51.58 55 60.65 ...</span></span>
-<span><span class="co">#&gt;  $ age     : num  69.2 53.7 286.1 154.6 48.4 ...</span></span>
-<span><span class="co">#&gt;  $ mal     : int  0 0 0 1 0 0 0 0 0 0 ...</span></span>
-<span><span class="co">#&gt;  $ com_iv  : int  1 1 1 1 1 1 1 1 1 1 ...</span></span>
-<span><span class="co">#&gt;  $ orifice : int  0 0 0 0 0 0 0 0 0 0 ...</span></span>
-<span><span class="co">#&gt;  $ dead    : int  1 1 0 0 0 0 0 0 0 1 ...</span></span>
-<span><span class="co">#&gt;  $ int_dead: num  0.0534 0.3778 91.5337 111.608 106.8112 ...</span></span>
-<span><span class="co">#&gt;  $ op_age  : num  654 1828 14759 8505 2933 ...</span></span>
-<span><span class="co">#&gt;  - attr(*, "na.action")= 'omit' Named int [1:5] 12 90 138 144 146</span></span>
-<span><span class="co">#&gt;   ..- attr(*, "names")= chr [1:5] "12" "90" "138" "144" ...</span></span></code></pre></div>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/data.html" class="external-link">data</a></span><span class="op">(</span><span class="va">valves</span><span class="op">)</span></span>
+<span><span class="va">vlv</span> <span class="op">&lt;-</span> <span class="va">valves</span><span class="op">[</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">valves</span><span class="op">$</span><span class="va">nyha</span><span class="op">)</span>, <span class="op">]</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/str.html" class="external-link">str</a></span><span class="op">(</span><span class="va">vlv</span><span class="op">)</span></span>
+<span><span class="co">#&gt; 'data.frame':    1523 obs. of  19 variables:</span></span>
+<span><span class="co">#&gt;  $ age_cop : num  49.2 63.4 48 42.2 74.9 ...</span></span>
+<span><span class="co">#&gt;  $ nyha    : int  3 2 3 3 3 3 1 4 3 3 ...</span></span>
+<span><span class="co">#&gt;  $ mitral  : int  0 0 0 0 0 0 0 0 0 0 ...</span></span>
+<span><span class="co">#&gt;  $ double_ : int  0 0 0 0 0 0 0 0 0 0 ...</span></span>
+<span><span class="co">#&gt;  $ ao_pinc : int  0 0 1 1 1 0 1 0 0 0 ...</span></span>
+<span><span class="co">#&gt;  $ black   : int  0 0 0 1 0 0 0 0 0 0 ...</span></span>
+<span><span class="co">#&gt;  $ i_path  : int  0 0 0 0 0 0 0 0 0 0 ...</span></span>
+<span><span class="co">#&gt;  $ nve     : int  0 0 0 0 0 0 0 0 0 0 ...</span></span>
+<span><span class="co">#&gt;  $ mechvalv: int  1 1 0 0 0 1 1 0 1 0 ...</span></span>
+<span><span class="co">#&gt;  $ male    : int  0 0 1 0 1 0 1 0 1 1 ...</span></span>
+<span><span class="co">#&gt;  $ int_dead: num  68.3 39.4 59 33.3 12.9 ...</span></span>
+<span><span class="co">#&gt;  $ dead    : int  0 0 0 0 1 0 0 0 0 0 ...</span></span>
+<span><span class="co">#&gt;  $ int_pve : num  68.3 39.4 59 33.3 12.9 ...</span></span>
+<span><span class="co">#&gt;  $ pve     : int  0 0 0 0 0 0 0 0 0 0 ...</span></span>
+<span><span class="co">#&gt;  $ bio     : int  0 0 1 1 1 0 0 1 0 1 ...</span></span>
+<span><span class="co">#&gt;  $ int_rdg : num  68.3 39.4 59 33.3 12.9 ...</span></span>
+<span><span class="co">#&gt;  $ reop_dg : int  0 0 0 0 0 0 0 0 0 0 ...</span></span>
+<span><span class="co">#&gt;  $ int_reop: num  68.3 39.4 59 33.3 12.9 ...</span></span>
+<span><span class="co">#&gt;  $ reop    : int  0 0 0 0 0 0 0 0 0 0 ...</span></span></code></pre></div>
 </div>
-<p>The AVC dataset contains 305 patients after removing incomplete cases. Key covariates include age at repair (<code>age</code>, in months), NYHA functional class (<code>status</code>), presence of malalignment (<code>mal</code>), and interventricular communication (<code>com_iv</code>).</p>
+<p>That leaves 1523 patients and 335 deaths, with follow-up in months. The candidate risk factors are age at operation (<code>age_cop</code>, in years), augmented NYHA functional class (<code>nyha</code>, 1 to 5), and eight indicators: mitral valve replacement only (<code>mitral</code>), double valve replacement (<code>double_</code>), pure aortic incompetence (<code>ao_pinc</code>), Black race (<code>black</code>), ischemic mitral pathology (<code>i_path</code>), native valve endocarditis (<code>nve</code>), a mechanical prosthesis (<code>mechvalv</code>) and male sex (<code>male</code>). The data also carry three other endpoints (prosthetic valve endocarditis, reoperation, and reoperation for degeneration), each with too few events for a risk-factor model.</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">candidates</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"age_cop"</span>, <span class="st">"nyha"</span>, <span class="st">"mitral"</span>, <span class="st">"double_"</span>, <span class="st">"ao_pinc"</span>,</span>
+<span>                <span class="st">"black"</span>, <span class="st">"i_path"</span>, <span class="st">"nve"</span>, <span class="st">"mechvalv"</span>, <span class="st">"male"</span><span class="op">)</span></span></code></pre></div>
+</div>
 </section><section class="level2" data-number="2"><h2 data-number="2" id="step-1-nonparametric-baseline">
 <span class="header-section-number">2</span> Step 1: Nonparametric baseline<a class="anchor" aria-label="anchor" href="#step-1-nonparametric-baseline"></a>
 </h2>
 <p>Before fitting any parametric model, establish the empirical survival curve using the Kaplan-Meier estimator. This is the benchmark against which all parametric fits will be compared.</p>
 <p><code><a href="../reference/hzr_kaplan.html">hzr_kaplan()</a></code> wraps <code><a href="https://rdrr.io/pkg/survival/man/survfit.html" class="external-link">survival::survfit()</a></code> and adds logit-transformed exact confidence limits that respect the <code>[0, 1]</code> boundary and are more accurate in the tails than the default Greenwood intervals. This matches the SAS <code>kaplan.sas</code> macro output structure.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">km</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hzr_kaplan.html">hzr_kaplan</a></span><span class="op">(</span>time <span class="op">=</span> <span class="va">avc</span><span class="op">$</span><span class="va">int_dead</span>, status <span class="op">=</span> <span class="va">avc</span><span class="op">$</span><span class="va">dead</span><span class="op">)</span></span>
+<div class="sourceCode cell-code" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">km</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hzr_kaplan.html">hzr_kaplan</a></span><span class="op">(</span>time <span class="op">=</span> <span class="va">vlv</span><span class="op">$</span><span class="va">int_dead</span>, status <span class="op">=</span> <span class="va">vlv</span><span class="op">$</span><span class="va">dead</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">km</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Kaplan-Meier estimate with logit confidence limits</span></span>
-<span><span class="co">#&gt; Events: 18  | Time points: 6 </span></span>
-<span><span class="co">#&gt; Survival range: 0.941 to 0.9836 </span></span>
-<span><span class="co">#&gt; RMST at last event: 0.0472 </span></span>
+<span><span class="co">#&gt; Events: 17  | Time points: 6 </span></span>
+<span><span class="co">#&gt; Survival range: 0.9888 to 0.9993 </span></span>
+<span><span class="co">#&gt; RMST at last event: 0.0041 </span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt;         time n_risk n_event n_censor survival std_err cl_lower cl_upper cumhaz</span></span>
-<span><span class="co">#&gt;  0.001368954    305       5        0   0.9836  0.0073   0.9612   0.9932 0.0165</span></span>
-<span><span class="co">#&gt;  0.002737907    300       2        0   0.9770  0.0086   0.9527   0.9890 0.0232</span></span>
-<span><span class="co">#&gt;  0.008213721    298       2        0   0.9705  0.0097   0.9443   0.9846 0.0300</span></span>
-<span><span class="co">#&gt;  0.016427440    296       5        0   0.9541  0.0120   0.9240   0.9726 0.0470</span></span>
-<span><span class="co">#&gt;  0.032854880    291       3        0   0.9443  0.0131   0.9122   0.9651 0.0574</span></span>
-<span><span class="co">#&gt;  0.049282330    288       1        0   0.9410  0.0135   0.9083   0.9625 0.0608</span></span>
-<span><span class="co">#&gt;   hazard density   life</span></span>
-<span><span class="co">#&gt;  12.0744 11.9752 0.0014</span></span>
-<span><span class="co">#&gt;   4.8862  4.7901 0.0027</span></span>
-<span><span class="co">#&gt;   1.2298  1.1975 0.0081</span></span>
-<span><span class="co">#&gt;   2.0741  1.9959 0.0160</span></span>
-<span><span class="co">#&gt;   0.6308  0.5988 0.0317</span></span>
-<span><span class="co">#&gt;   0.2117  0.1996 0.0472</span></span></code></pre></div>
+<span><span class="co">#&gt;     time n_risk n_event n_censor survival std_err cl_lower cl_upper cumhaz</span></span>
+<span><span class="co">#&gt;  0.00068   1523       1        0   0.9993  0.0007   0.9954   0.9999 0.0007</span></span>
+<span><span class="co">#&gt;  0.00137   1522       4        0   0.9967  0.0015   0.9921   0.9986 0.0033</span></span>
+<span><span class="co">#&gt;  0.00171   1518       1        0   0.9961  0.0016   0.9913   0.9982 0.0039</span></span>
+<span><span class="co">#&gt;  0.00205   1517       3        0   0.9941  0.0020   0.9887   0.9969 0.0059</span></span>
+<span><span class="co">#&gt;  0.00274   1514       4        0   0.9915  0.0024   0.9854   0.9950 0.0086</span></span>
+<span><span class="co">#&gt;  0.00411   1510       4        0   0.9888  0.0027   0.9821   0.9930 0.0112</span></span>
+<span><span class="co">#&gt;  hazard density   life</span></span>
+<span><span class="co">#&gt;  0.9659  0.9656 0.0007</span></span>
+<span><span class="co">#&gt;  3.8139  3.8064 0.0014</span></span>
+<span><span class="co">#&gt;  1.9382  1.9312 0.0017</span></span>
+<span><span class="co">#&gt;  5.8222  5.7935 0.0020</span></span>
+<span><span class="co">#&gt;  3.8341  3.8064 0.0027</span></span>
+<span><span class="co">#&gt;  1.9361  1.9171 0.0041</span></span></code></pre></div>
 </div>
 <p>The returned data frame is the life table: one row per event time with <code>n_risk</code>, <code>n_event</code>, <code>survival</code>, logit-transformed 95% CLs (<code>cl_lower</code> / <code>cl_upper</code>), and a KM-based cumulative hazard (<code>-log(survival)</code>; use <code><a href="../reference/hzr_nelson.html">hzr_nelson()</a></code> if you need the Nelson-Aalen estimator instead). The plot uses the survival column for the step curve and the two confidence limits for the band:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb3"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">km_df</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>  time     <span class="op">=</span> <span class="va">km</span><span class="op">$</span><span class="va">time</span>,</span>
 <span>  survival <span class="op">=</span> <span class="va">km</span><span class="op">$</span><span class="va">survival</span> <span class="op">*</span> <span class="fl">100</span>,</span>
@@ -178,7 +189,7 @@
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_step</a></span><span class="op">(</span>colour <span class="op">=</span> <span class="st">"#D55E00"</span>, linewidth <span class="op">=</span> <span class="fl">0.8</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_ribbon</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>ymin <span class="op">=</span> <span class="va">lower</span>, ymax <span class="op">=</span> <span class="va">upper</span><span class="op">)</span>,</span>
 <span>              stat <span class="op">=</span> <span class="st">"identity"</span>, alpha <span class="op">=</span> <span class="fl">0.15</span>, fill <span class="op">=</span> <span class="st">"#D55E00"</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Months after AVC repair"</span>, y <span class="op">=</span> <span class="st">"Survival (%)"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Months after valve replacement"</span>, y <span class="op">=</span> <span class="st">"Survival (%)"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/coord_cartesian.html" class="external-link">coord_cartesian</a></span><span class="op">(</span>ylim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">100</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 <div class="cell-output-display">
@@ -187,12 +198,12 @@
 <img src="clinical-analysis-walkthrough_files/figure-html/fig-km-baseline-1.png" width="672">
 </div>
 <figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-km-baseline-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-Figure 1: Kaplan-Meier survival estimate for AVC patients (n = 305)
+Figure 1: Kaplan-Meier survival estimate after valve replacement
 </figcaption></figure>
 </div>
 </div>
 </div>
-<p>The KM curve shows a sharp early drop (operative mortality) followed by a roughly constant attrition rate. This two-phase pattern suggests an early CDF phase plus a constant phase, with no obvious late rising hazard.</p>
+<p>The curve drops quickly in the first months after the operation and then settles into a nearly straight decline. That pattern suggests an early phase whose risk dies away, plus a constant phase, with no obvious late rising hazard.</p>
 </section><section class="level2" data-number="3"><h2 data-number="3" id="step-2-shape-fitting-simple-to-complex">
 <span class="header-section-number">3</span> Step 2: Shape fitting (simple to complex)<a class="anchor" aria-label="anchor" href="#step-2-shape-fitting-simple-to-complex"></a>
 </h2>
@@ -201,37 +212,37 @@ Figure 1: Kaplan-Meier survival estimate for AVC patients (n = 305)
 </h3>
 <p>The discipline here is to start with the simplest parametric model and earn any added complexity. A single-distribution Weibull intercept-only fit gives us a smooth two-parameter curve to compare against the KM baseline. If the Weibull tracks the KM step function reasonably well, we may be done; if it can’t, the gap tells us exactly where a richer model needs to go.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb4"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit_weib</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hazard.html">hazard</a></span><span class="op">(</span></span>
 <span>  <span class="fu">survival</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/survival/man/Surv.html" class="external-link">Surv</a></span><span class="op">(</span><span class="va">int_dead</span>, <span class="va">dead</span><span class="op">)</span> <span class="op">~</span> <span class="fl">1</span>,</span>
-<span>  data  <span class="op">=</span> <span class="va">avc</span>,</span>
+<span>  data  <span class="op">=</span> <span class="va">vlv</span>,</span>
 <span>  dist  <span class="op">=</span> <span class="st">"weibull"</span>,</span>
-<span>  theta <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>mu <span class="op">=</span> <span class="fl">0.05</span>, nu <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span>,</span>
+<span>  theta <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>mu <span class="op">=</span> <span class="fl">0.01</span>, nu <span class="op">=</span> <span class="fl">1</span><span class="op">)</span>,</span>
 <span>  fit   <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit_weib</span><span class="op">)</span></span>
 <span><span class="co">#&gt; hazard model summary</span></span>
-<span><span class="co">#&gt;   observations: 305 </span></span>
+<span><span class="co">#&gt;   observations: 1523 </span></span>
 <span><span class="co">#&gt;   predictors:   0 </span></span>
 <span><span class="co">#&gt;   dist:         weibull </span></span>
 <span><span class="co">#&gt;   engine:       native-r-m2 </span></span>
 <span><span class="co">#&gt;   converged:    TRUE </span></span>
-<span><span class="co">#&gt;   gradient:     relative 2.99e-06 (SAS/C requires &lt;= 6.06e-06; met, nlm code 1)</span></span>
-<span><span class="co">#&gt;   log-lik:      -234.774 </span></span>
+<span><span class="co">#&gt;   gradient:     relative 5.78e-06 (SAS/C requires &lt;= 6.06e-06; met, nlm code 1)</span></span>
+<span><span class="co">#&gt;   log-lik:      -1862.37 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   Not done in this run: none</span></span>
-<span><span class="co">#&gt;   evaluations: fn=34, gr=9</span></span>
-<span><span class="co">#&gt;   message:      continued with nlm() for 4 iterations (code 1) </span></span>
+<span><span class="co">#&gt;   evaluations: fn=46, gr=9</span></span>
+<span><span class="co">#&gt;   message:      continued with nlm() for 3 iterations (code 1) </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Coefficients:</span></span>
-<span><span class="co">#&gt;        estimate    std_error   z_stat      p_value</span></span>
-<span><span class="co">#&gt; mu 3.509006e-05 3.463678e-05 1.013087 3.110187e-01</span></span>
-<span><span class="co">#&gt; nu 2.043723e-01 2.332197e-02 8.763081 1.899849e-18</span></span></code></pre></div>
+<span><span class="co">#&gt;        estimate    std_error    z_stat      p_value</span></span>
+<span><span class="co">#&gt; mu 0.0008674798 0.0001918307  4.522111 6.122591e-06</span></span>
+<span><span class="co">#&gt; nu 0.4208920719 0.0220381811 19.098313 2.607796e-81</span></span></code></pre></div>
 </div>
 <p>The Weibull forces a monotone hazard shape. Let’s overlay it on the Kaplan-Meier to see where it fits well and where it doesn’t.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">t_grid</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0.01</span>, <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">avc</span><span class="op">$</span><span class="va">int_dead</span><span class="op">)</span> <span class="op">*</span> <span class="fl">0.9</span>, length.out <span class="op">=</span> <span class="fl">200</span><span class="op">)</span></span>
+<div class="sourceCode cell-code" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">t_grid</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0.05</span>, <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">vlv</span><span class="op">$</span><span class="va">int_dead</span><span class="op">)</span>, length.out <span class="op">=</span> <span class="fl">200</span><span class="op">)</span></span>
 <span><span class="va">surv_weib</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_weib</span>,</span>
 <span>                     newdata <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>time <span class="op">=</span> <span class="va">t_grid</span><span class="op">)</span>,</span>
 <span>                     type <span class="op">=</span> <span class="st">"survival"</span><span class="op">)</span> <span class="op">*</span> <span class="fl">100</span></span>
@@ -241,7 +252,7 @@ Figure 1: Kaplan-Meier survival estimate for AVC patients (n = 305)
 <span>            colour <span class="op">=</span> <span class="st">"#D55E00"</span>, linewidth <span class="op">=</span> <span class="fl">0.6</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span>data <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>time <span class="op">=</span> <span class="va">t_grid</span>, survival <span class="op">=</span> <span class="va">surv_weib</span><span class="op">)</span>,</span>
 <span>            <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">time</span>, <span class="va">survival</span><span class="op">)</span>, colour <span class="op">=</span> <span class="st">"#0072B2"</span>, linewidth <span class="op">=</span> <span class="fl">0.8</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Months after AVC repair"</span>, y <span class="op">=</span> <span class="st">"Survival (%)"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Months after valve replacement"</span>, y <span class="op">=</span> <span class="st">"Survival (%)"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/coord_cartesian.html" class="external-link">coord_cartesian</a></span><span class="op">(</span>ylim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">100</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 <div class="cell-output-display">
@@ -255,59 +266,75 @@ Figure 2: Single Weibull vs. Kaplan-Meier
 </div>
 </div>
 </div>
-<p>The single Weibull typically misses the sharp early drop; it compromises between the early and late time frames.</p>
+<p>The single Weibull misses the sharp early drop; it compromises between the early and late time frames.</p>
 </section><section class="level3" data-number="3.2"><h3 data-number="3.2" id="b--two-phase-model-early-cdf-constant">
 <span class="header-section-number">3.2</span> 2b. Two-phase model (early CDF + constant)<a class="anchor" aria-label="anchor" href="#b--two-phase-model-early-cdf-constant"></a>
 </h3>
-<p>The KM curve drops steeply in the first few months (operative mortality) and then settles into a roughly linear decline. The Weibull tried to capture both with one shape and ended up compromising. Splitting the hazard into two phases lets each mechanism have its own parameterization: a <code>"cdf"</code> early phase that saturates as operative risk resolves, plus a <code>"constant"</code> phase that carries the steady background attrition. Two phases is what AVC actually needs; CABG with longer follow-up would need a third late-rising phase to handle graft deterioration, but the AVC follow-up window doesn’t extend far enough to identify one.</p>
+<p>The Weibull tried to capture both the early drop and the later decline with one shape and ended up compromising. Splitting the hazard into two phases lets each mechanism have its own parameterization: a <code>"cdf"</code> early phase that saturates as the operative risk resolves, plus a <code>"constant"</code> phase that carries the steady background attrition.</p>
+<p>A multiphase fit needs starting values, and the multiphase likelihood can have more than one optimum, so they matter. <code><a href="../reference/hzr_cumhaz_starts.html">hzr_cumhaz_starts()</a></code> reads them off the cumulative hazard the way an analyst does by eye: a straight edge laid along the later, nearly straight part of the curve meets time zero at the early phase’s scale, its slope is the constant rate, and the early half-life is where the curve reaches half that scale.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">starts</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hzr_cumhaz_starts.html">hzr_cumhaz_starts</a></span><span class="op">(</span><span class="va">vlv</span><span class="op">$</span><span class="va">int_dead</span>, <span class="va">vlv</span><span class="op">$</span><span class="va">dead</span><span class="op">)</span></span>
+<span><span class="va">starts</span></span>
+<span><span class="co">#&gt; Starting values read off the cumulative hazard</span></span>
+<span><span class="co">#&gt;   early mu    (edge intercept): 0.1161</span></span>
+<span><span class="co">#&gt;   early t_half                : 1.059</span></span>
+<span><span class="co">#&gt;   constant mu (edge slope)    : 0.002181</span></span></code></pre></div>
+</div>
+<p>We hold the early phase’s <code>m</code> at 1 and estimate its half-life and <code>nu</code> along with the two scales. Conservation of Events (<code>conserve = TRUE</code>) solves one phase’s scale in closed form so that the fit predicts as many deaths as were observed.</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit_mp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hazard.html">hazard</a></span><span class="op">(</span></span>
 <span>  <span class="fu">survival</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/survival/man/Surv.html" class="external-link">Surv</a></span><span class="op">(</span><span class="va">int_dead</span>, <span class="va">dead</span><span class="op">)</span> <span class="op">~</span> <span class="fl">1</span>,</span>
-<span>  data   <span class="op">=</span> <span class="va">avc</span>,</span>
+<span>  data   <span class="op">=</span> <span class="va">vlv</span>,</span>
 <span>  dist   <span class="op">=</span> <span class="st">"multiphase"</span>,</span>
 <span>  phases <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
-<span>    early    <span class="op">=</span> <span class="fu"><a href="../reference/hzr_phase.html">hzr_phase</a></span><span class="op">(</span><span class="st">"cdf"</span>, t_half <span class="op">=</span> <span class="fl">0.5</span>, nu <span class="op">=</span> <span class="fl">1</span>, m <span class="op">=</span> <span class="fl">1</span>,</span>
-<span>                          fixed <span class="op">=</span> <span class="st">"shapes"</span><span class="op">)</span>,</span>
+<span>    early    <span class="op">=</span> <span class="fu"><a href="../reference/hzr_phase.html">hzr_phase</a></span><span class="op">(</span><span class="st">"cdf"</span>, t_half <span class="op">=</span> <span class="va">starts</span><span class="op">$</span><span class="va">starts</span><span class="op">[[</span><span class="st">"t_half"</span><span class="op">]</span><span class="op">]</span>,</span>
+<span>                         nu <span class="op">=</span> <span class="fl">1</span>, m <span class="op">=</span> <span class="fl">1</span>, fixed <span class="op">=</span> <span class="st">"m"</span><span class="op">)</span>,</span>
 <span>    constant <span class="op">=</span> <span class="fu"><a href="../reference/hzr_phase.html">hzr_phase</a></span><span class="op">(</span><span class="st">"constant"</span><span class="op">)</span></span>
 <span>  <span class="op">)</span>,</span>
 <span>  fit     <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>n_starts <span class="op">=</span> <span class="fl">5</span>, maxit <span class="op">=</span> <span class="fl">1000</span><span class="op">)</span></span>
+<span>  control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>conserve <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit_mp</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Multiphase hazard model (2 phases)</span></span>
-<span><span class="co">#&gt;   observations: 305 </span></span>
+<span><span class="co">#&gt;   observations: 1523 </span></span>
 <span><span class="co">#&gt;   predictors:   0 </span></span>
 <span><span class="co">#&gt;   dist:         multiphase </span></span>
 <span><span class="co">#&gt;   phase 1:      early - cdf (early risk)</span></span>
 <span><span class="co">#&gt;   phase 2:      constant - constant (flat rate)</span></span>
 <span><span class="co">#&gt;   engine:       native-r-m2 </span></span>
 <span><span class="co">#&gt;   converged:    TRUE </span></span>
-<span><span class="co">#&gt;   gradient:     relative 1.27e-09 (SAS/C requires &lt;= 6.06e-06; met, nlm code 1)</span></span>
-<span><span class="co">#&gt;   log-lik:      -228.029 </span></span>
+<span><span class="co">#&gt;   gradient:     relative 2.55e-06 (SAS/C requires &lt;= 6.06e-06; met)</span></span>
+<span><span class="co">#&gt;   log-lik:      -1851.8 </span></span>
 <span><span class="co">#&gt;   Limit check: none found</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   Not done in this run: none</span></span>
-<span><span class="co">#&gt;   evaluations: fn=26, gr=3</span></span>
-<span><span class="co">#&gt;   message:      continued with nlm() for 1 iterations (code 1) </span></span>
+<span><span class="co">#&gt;   evaluations: fn=5, gr=1</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Coefficients (internal scale):</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   Phase: early (cdf)</span></span>
-<span><span class="co">#&gt;                estimate std_error    z_stat     p_value</span></span>
-<span><span class="co">#&gt;   log_mu     -1.4132735 0.1290435 -10.95192 6.50568e-28</span></span>
-<span><span class="co">#&gt;   log_t_half -0.6931472        NA        NA          NA</span></span>
-<span><span class="co">#&gt;   nu          1.0000000        NA        NA          NA</span></span>
-<span><span class="co">#&gt;   m           1.0000000        NA        NA          NA</span></span>
+<span><span class="co">#&gt;                estimate std_error     z_stat      p_value</span></span>
+<span><span class="co">#&gt;   log_mu     -1.9254502 0.1878593 -10.249426 1.190488e-24</span></span>
+<span><span class="co">#&gt;   log_t_half  0.8954297 0.6818467   1.313242 1.891015e-01</span></span>
+<span><span class="co">#&gt;   nu          1.8684346 0.2259789   8.268180 1.360191e-16</span></span>
+<span><span class="co">#&gt;   m           1.0000000        NA         NA           NA</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   Phase: constant (constant)</span></span>
-<span><span class="co">#&gt;           estimate std_error    z_stat      p_value</span></span>
-<span><span class="co">#&gt;   log_mu -7.609476 0.4495826 -16.92564 2.911456e-64</span></span></code></pre></div>
+<span><span class="co">#&gt;           estimate std_error    z_stat p_value</span></span>
+<span><span class="co">#&gt;   log_mu -5.825056  0.116434 -50.02882       0</span></span></code></pre></div>
 </div>
-<p><code>fixed = "shapes"</code> fixes the temporal shape parameters, so we estimate only the scale (log_mu) for each phase. This matches the standard HAZARD workflow: shapes are set from clinical knowledge or preliminary exploration, then scales and covariates are estimated.</p>
+<p>Freeing <code>m</code> as well improves the fit further, at a cost of more time than a vignette should spend. Here the two-phase model is already far ahead of the Weibull:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>weibull <span class="op">=</span> <span class="va">fit_weib</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">objective</span>, two_phase <span class="op">=</span> <span class="va">fit_mp</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">objective</span><span class="op">)</span></span>
+<span><span class="co">#&gt;   weibull two_phase </span></span>
+<span><span class="co">#&gt; -1862.373 -1851.799</span></span></code></pre></div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">surv_mp</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_mp</span>,</span>
 <span>                   newdata <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>time <span class="op">=</span> <span class="va">t_grid</span><span class="op">)</span>,</span>
 <span>                   type <span class="op">=</span> <span class="st">"survival"</span><span class="op">)</span> <span class="op">*</span> <span class="fl">100</span></span>
@@ -317,7 +344,7 @@ Figure 2: Single Weibull vs. Kaplan-Meier
 <span>            colour <span class="op">=</span> <span class="st">"#D55E00"</span>, linewidth <span class="op">=</span> <span class="fl">0.6</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span>data <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>time <span class="op">=</span> <span class="va">t_grid</span>, survival <span class="op">=</span> <span class="va">surv_mp</span><span class="op">)</span>,</span>
 <span>            <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">time</span>, <span class="va">survival</span><span class="op">)</span>, colour <span class="op">=</span> <span class="st">"#0072B2"</span>, linewidth <span class="op">=</span> <span class="fl">0.8</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Months after AVC repair"</span>, y <span class="op">=</span> <span class="st">"Survival (%)"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Months after valve replacement"</span>, y <span class="op">=</span> <span class="st">"Survival (%)"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/coord_cartesian.html" class="external-link">coord_cartesian</a></span><span class="op">(</span>ylim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">100</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 <div class="cell-output-display">
@@ -336,7 +363,7 @@ Figure 3: Two-phase parametric model vs. Kaplan-Meier
 </h3>
 <p>The overlay plot shows the <em>total</em> fit tracks KM well, but it doesn’t show whether each phase is doing the job we asked of it. Decomposing the cumulative hazard into per-phase contributions is the diagnostic that answers that question: the early phase should account for most of the steep early drop, the constant phase should carry the rest, and neither phase should be doing implausible work in the wrong time window.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">decomp</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_mp</span>,</span>
 <span>                  newdata <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>time <span class="op">=</span> <span class="va">t_grid</span><span class="op">)</span>,</span>
 <span>                  type <span class="op">=</span> <span class="st">"cumulative_hazard"</span>,</span>
@@ -355,7 +382,7 @@ Figure 3: Two-phase parametric model vs. Kaplan-Meier
 <span>            linetype <span class="op">=</span> <span class="st">"dashed"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">const</span><span class="op">)</span>, linewidth <span class="op">=</span> <span class="fl">0.7</span>, colour <span class="op">=</span> <span class="st">"#56B4E9"</span>,</span>
 <span>            linetype <span class="op">=</span> <span class="st">"dashed"</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Months after AVC repair"</span>, y <span class="op">=</span> <span class="st">"Cumulative hazard"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Months after valve replacement"</span>, y <span class="op">=</span> <span class="st">"Cumulative hazard"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 <div class="cell-output-display">
 <div id="fig-decomposed" class="quarto-float quarto-figure quarto-figure-center">
@@ -378,20 +405,17 @@ Figure 4: Phase decomposition of cumulative hazard
 </h3>
 <p>The cheapest screening tool we have is a univariable logistic regression of the event indicator on each covariate. It throws away the time-to-event structure but it answers a binary question quickly: does this covariate have <em>any</em> association with mortality at all? Covariates whose univariable p-value is huge can be deprioritized, but not discarded outright, because adjusting for other covariates can reveal an association the univariable test misses. Covariates with small univariable p-values deserve closer functional-form inspection before they enter the formula.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb9"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">covariates</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"age"</span>, <span class="st">"status"</span>, <span class="st">"mal"</span>, <span class="st">"com_iv"</span>, <span class="st">"orifice"</span>,</span>
-<span>                <span class="st">"inc_surg"</span>, <span class="st">"opmos"</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">screen_results</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  variable <span class="op">=</span> <span class="va">covariates</span>,</span>
-<span>  coef     <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">numeric</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">covariates</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>  p_value  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">numeric</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">covariates</span><span class="op">)</span><span class="op">)</span></span>
+<div class="sourceCode cell-code" id="cb12"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">screen_results</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
+<span>  variable <span class="op">=</span> <span class="va">candidates</span>,</span>
+<span>  coef     <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">numeric</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">candidates</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>  p_value  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">numeric</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">candidates</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span></span>
-<span><span class="kw">for</span> <span class="op">(</span><span class="va">i</span> <span class="kw">in</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_along</a></span><span class="op">(</span><span class="va">covariates</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="va">v</span> <span class="op">&lt;-</span> <span class="va">covariates</span><span class="op">[</span><span class="va">i</span><span class="op">]</span></span>
+<span><span class="kw">for</span> <span class="op">(</span><span class="va">i</span> <span class="kw">in</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_along</a></span><span class="op">(</span><span class="va">candidates</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">v</span> <span class="op">&lt;-</span> <span class="va">candidates</span><span class="op">[</span><span class="va">i</span><span class="op">]</span></span>
 <span>  <span class="va">fml</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/formula.html" class="external-link">as.formula</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="st">"dead ~"</span>, <span class="va">v</span><span class="op">)</span><span class="op">)</span></span>
-<span>  <span class="va">lg</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm</a></span><span class="op">(</span><span class="va">fml</span>, data <span class="op">=</span> <span class="va">avc</span>, family <span class="op">=</span> <span class="va">binomial</span><span class="op">)</span></span>
+<span>  <span class="va">lg</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm</a></span><span class="op">(</span><span class="va">fml</span>, data <span class="op">=</span> <span class="va">vlv</span>, family <span class="op">=</span> <span class="va">binomial</span><span class="op">)</span></span>
 <span>  <span class="va">s</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">lg</span><span class="op">)</span><span class="op">$</span><span class="va">coefficients</span></span>
 <span>  <span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">s</span><span class="op">)</span> <span class="op">&gt;=</span> <span class="fl">2</span><span class="op">)</span> <span class="op">{</span></span>
 <span>    <span class="va">screen_results</span><span class="op">$</span><span class="va">coef</span><span class="op">[</span><span class="va">i</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="va">s</span><span class="op">[</span><span class="fl">2</span>, <span class="fl">1</span><span class="op">]</span></span>
@@ -403,47 +427,50 @@ Figure 4: Phase decomposition of cumulative hazard
 <span><span class="va">screen_results</span><span class="op">$</span><span class="va">significant</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">screen_results</span><span class="op">$</span><span class="va">p_value</span> <span class="op">&lt;</span> <span class="fl">0.05</span>,</span>
 <span>                                      <span class="st">"*"</span>, <span class="st">""</span><span class="op">)</span></span>
 <span><span class="va">screen_results</span></span>
-<span><span class="co">#&gt;   variable         coef      p_value significant</span></span>
-<span><span class="co">#&gt; 2   status  0.965232352 2.538365e-08           *</span></span>
-<span><span class="co">#&gt; 4   com_iv  1.413423027 4.916970e-06           *</span></span>
-<span><span class="co">#&gt; 3      mal  1.027084963 6.478986e-04           *</span></span>
-<span><span class="co">#&gt; 1      age -0.004914258 1.683468e-03           *</span></span>
-<span><span class="co">#&gt; 5  orifice  1.635755221 3.440489e-03           *</span></span>
-<span><span class="co">#&gt; 6 inc_surg  0.293339962 1.144172e-02           *</span></span>
-<span><span class="co">#&gt; 7    opmos  0.001458721 6.552347e-01</span></span></code></pre></div>
+<span><span class="co">#&gt;    variable       coef      p_value significant</span></span>
+<span><span class="co">#&gt; 2      nyha 0.77741620 3.998138e-16           *</span></span>
+<span><span class="co">#&gt; 7    i_path 1.65439910 1.512590e-06           *</span></span>
+<span><span class="co">#&gt; 6     black 0.67131071 1.077723e-04           *</span></span>
+<span><span class="co">#&gt; 1   age_cop 0.01742593 2.657841e-04           *</span></span>
+<span><span class="co">#&gt; 8       nve 0.78866681 2.474447e-03           *</span></span>
+<span><span class="co">#&gt; 5   ao_pinc 0.35520327 1.072737e-02           *</span></span>
+<span><span class="co">#&gt; 3    mitral 0.29481197 2.364754e-02           *</span></span>
+<span><span class="co">#&gt; 4   double_ 0.21806791 2.029704e-01            </span></span>
+<span><span class="co">#&gt; 9  mechvalv 0.15573150 2.626849e-01            </span></span>
+<span><span class="co">#&gt; 10     male 0.01650271 8.969756e-01</span></span></code></pre></div>
 </div>
 </section><section class="level3" data-number="4.2"><h3 data-number="4.2" id="b--functional-form-assessment">
 <span class="header-section-number">4.2</span> 3b. Functional form assessment<a class="anchor" aria-label="anchor" href="#b--functional-form-assessment"></a>
 </h3>
-<p>For continuous covariates that appear significant, examine whether the relationship with outcome is monotone on the logit scale. <code><a href="../reference/hzr_calibrate.html">hzr_calibrate()</a></code> implements the SAS <code>logit.sas</code> / <code>logitgr.sas</code> macros: bin the continuous covariate into quantile groups, compute the observed event rate per bin, and transform it to the logit scale.</p>
+<p>For continuous covariates, examine whether the relationship with outcome is monotone on the logit scale. <code><a href="../reference/hzr_calibrate.html">hzr_calibrate()</a></code> implements the SAS <code>logit.sas</code> / <code>logitgr.sas</code> macros: bin the continuous covariate into quantile groups, compute the observed event rate per bin, and transform it to the logit scale.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb10"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">cal_age</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hzr_calibrate.html">hzr_calibrate</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">avc</span><span class="op">$</span><span class="va">age</span>, event <span class="op">=</span> <span class="va">avc</span><span class="op">$</span><span class="va">dead</span>,</span>
+<div class="sourceCode cell-code" id="cb13"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">cal_age</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hzr_calibrate.html">hzr_calibrate</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">vlv</span><span class="op">$</span><span class="va">age_cop</span>, event <span class="op">=</span> <span class="va">vlv</span><span class="op">$</span><span class="va">dead</span>,</span>
 <span>                          groups <span class="op">=</span> <span class="fl">10</span>, link <span class="op">=</span> <span class="st">"logit"</span><span class="op">)</span></span>
 <span><span class="va">cal_age</span></span>
 <span><span class="co">#&gt; Variable calibration (logit link, 10 groups)</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt;  group  n events    mean     min     max  prob link_value</span></span>
-<span><span class="co">#&gt;      1 30     11   3.519   1.051   5.388 0.367     -0.547</span></span>
-<span><span class="co">#&gt;      2 31     11   8.665   5.421  11.532 0.355     -0.598</span></span>
-<span><span class="co">#&gt;      3 30     13  15.194  11.631  18.497 0.433     -0.268</span></span>
-<span><span class="co">#&gt;      4 31     11  23.077  18.990  27.828 0.355     -0.598</span></span>
-<span><span class="co">#&gt;      5 30      7  43.544  28.124  57.167 0.233     -1.190</span></span>
-<span><span class="co">#&gt;      6 31      3  72.066  59.730  86.408 0.097     -2.234</span></span>
-<span><span class="co">#&gt;      7 30      2 101.154  86.507 117.522 0.067     -2.639</span></span>
-<span><span class="co">#&gt;      8 31      3 162.739 121.169 203.733 0.097     -2.234</span></span>
-<span><span class="co">#&gt;      9 30      4 247.051 205.343 297.140 0.133     -1.872</span></span>
-<span><span class="co">#&gt;     10 31      3 530.623 324.573 790.981 0.097     -2.234</span></span></code></pre></div>
+<span><span class="co">#&gt;  group   n events   mean    min    max  prob link_value</span></span>
+<span><span class="co">#&gt;      1 152     26 26.383  8.233 35.311 0.171     -1.578</span></span>
+<span><span class="co">#&gt;      2 152     22 40.266 35.382 43.656 0.145     -1.776</span></span>
+<span><span class="co">#&gt;      3 152     28 46.686 43.670 49.159 0.184     -1.488</span></span>
+<span><span class="co">#&gt;      4 153     27 51.261 49.165 53.376 0.176     -1.540</span></span>
+<span><span class="co">#&gt;      5 152     33 54.925 53.378 56.727 0.217     -1.283</span></span>
+<span><span class="co">#&gt;      6 152     39 58.693 56.768 60.294 0.257     -1.064</span></span>
+<span><span class="co">#&gt;      7 153     38 61.747 60.297 63.237 0.248     -1.107</span></span>
+<span><span class="co">#&gt;      8 152     42 64.909 63.287 66.917 0.276     -0.963</span></span>
+<span><span class="co">#&gt;      9 152     38 68.739 66.917 70.665 0.250     -1.099</span></span>
+<span><span class="co">#&gt;     10 153     42 74.286 70.693 84.692 0.275     -0.972</span></span></code></pre></div>
 </div>
 <p>Plot the logit-transformed event rate against the bin centre (<code>mean</code> column). A straight line means the covariate can enter the model untransformed; monotone-but-curved shapes suggest a log or square-root transform; U-shapes call for a quadratic term.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">cal_age</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">mean</span>, <span class="va">link_value</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>size <span class="op">=</span> <span class="fl">3</span>, colour <span class="op">=</span> <span class="st">"#0072B2"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span>colour <span class="op">=</span> <span class="st">"#0072B2"</span>, alpha <span class="op">=</span> <span class="fl">0.4</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_smooth.html" class="external-link">geom_smooth</a></span><span class="op">(</span>method <span class="op">=</span> <span class="st">"lm"</span>, formula <span class="op">=</span> <span class="va">y</span> <span class="op">~</span> <span class="va">x</span>, se <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>              colour <span class="op">=</span> <span class="st">"#D55E00"</span>, linetype <span class="op">=</span> <span class="st">"dashed"</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Age at repair (months, decile midpoint)"</span>,</span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Age at operation (years, decile midpoint)"</span>,</span>
 <span>       y <span class="op">=</span> <span class="st">"logit(P(death))"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 <div class="cell-output-display">
@@ -461,159 +488,181 @@ Figure 5: Decile calibration: age vs. logit(P(death))
 </section></section><section class="level2" data-number="5"><h2 data-number="5" id="step-4-multivariable-model">
 <span class="header-section-number">5</span> Step 4: Multivariable model<a class="anchor" aria-label="anchor" href="#step-4-multivariable-model"></a>
 </h2>
-<section class="level3" data-number="5.1"><h3 data-number="5.1" id="a--manual-specification">
-<span class="header-section-number">5.1</span> 4a. Manual specification<a class="anchor" aria-label="anchor" href="#a--manual-specification"></a>
+<p>We build the risk-factor model in two stages, as the SAS HAZARD workflow does. First the shape is held where Step 2 put it and the covariates are selected against it. Then the selected model is refitted with the shape free again, so that shape and covariate effects are estimated together.</p>
+<section class="level3" data-number="5.1"><h3 data-number="5.1" id="a--stepwise-selection">
+<span class="header-section-number">5.1</span> 4a. Stepwise selection<a class="anchor" aria-label="anchor" href="#a--stepwise-selection"></a>
 </h3>
-<p>We’ve already established the two-phase shape and screened the covariates; the multivariable model is the synthesis. Drop the covariates that passed screening onto the right-hand side of the formula and refit. The shape parameters stay fixed (we’ve earned that decision from §2); the optimizer estimates the two phase scales and one coefficient per covariate, jointly. This is the working model you’d report from this analysis.</p>
+<p><code><a href="../reference/hzr_stepwise.html">hzr_stepwise()</a></code> runs forward, backward, or two-way selection against an existing <code>hazard</code> fit, scoring candidates with the score statistic, Wald p-values or delta-AIC. For a multiphase model the scope is a named list of one-sided formulas keyed by phase, and stepping operates per <code>(variable, phase)</code> pair, so a covariate can enter one phase and not another. We offer all ten candidates to both phases.</p>
+<p>The default criterion, <code>"score"</code>, reproduces SAS’s <code>SELECTION</code> Q statistic: each candidate is tested at the current estimates without a refit, and only an accepted step is refitted. We set both the entry and the stay thresholds to 0.05, stricter than the PROC HAZARD defaults that <code><a href="../reference/hzr_stepwise.html">hzr_stepwise()</a></code> uses unless told otherwise.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb12"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">fit_mv</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hazard.html">hazard</a></span><span class="op">(</span></span>
-<span>  <span class="fu">survival</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/survival/man/Surv.html" class="external-link">Surv</a></span><span class="op">(</span><span class="va">int_dead</span>, <span class="va">dead</span><span class="op">)</span> <span class="op">~</span> <span class="va">age</span> <span class="op">+</span> <span class="va">status</span> <span class="op">+</span> <span class="va">mal</span> <span class="op">+</span> <span class="va">com_iv</span>,</span>
-<span>  data   <span class="op">=</span> <span class="va">avc</span>,</span>
+<div class="sourceCode cell-code" id="cb15"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">held</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
+<span>  early    <span class="op">=</span> <span class="fu"><a href="../reference/hzr_phase.html">hzr_phase</a></span><span class="op">(</span><span class="st">"cdf"</span>,</span>
+<span>                       t_half <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit_mp</span><span class="op">)</span><span class="op">[[</span><span class="st">"early.log_t_half"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span>,</span>
+<span>                       nu <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit_mp</span><span class="op">)</span><span class="op">[[</span><span class="st">"early.nu"</span><span class="op">]</span><span class="op">]</span>, m <span class="op">=</span> <span class="fl">1</span>,</span>
+<span>                       fixed <span class="op">=</span> <span class="st">"shapes"</span><span class="op">)</span>,</span>
+<span>  constant <span class="op">=</span> <span class="fu"><a href="../reference/hzr_phase.html">hzr_phase</a></span><span class="op">(</span><span class="st">"constant"</span><span class="op">)</span></span>
+<span><span class="op">)</span></span>
+<span><span class="va">base_mp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hazard.html">hazard</a></span><span class="op">(</span></span>
+<span>  <span class="fu">survival</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/survival/man/Surv.html" class="external-link">Surv</a></span><span class="op">(</span><span class="va">int_dead</span>, <span class="va">dead</span><span class="op">)</span> <span class="op">~</span> <span class="fl">1</span>,</span>
+<span>  data   <span class="op">=</span> <span class="va">vlv</span>,</span>
 <span>  dist   <span class="op">=</span> <span class="st">"multiphase"</span>,</span>
-<span>  phases <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
-<span>    early    <span class="op">=</span> <span class="fu"><a href="../reference/hzr_phase.html">hzr_phase</a></span><span class="op">(</span><span class="st">"cdf"</span>, t_half <span class="op">=</span> <span class="fl">0.5</span>, nu <span class="op">=</span> <span class="fl">1</span>, m <span class="op">=</span> <span class="fl">1</span>,</span>
-<span>                          fixed <span class="op">=</span> <span class="st">"shapes"</span><span class="op">)</span>,</span>
-<span>    constant <span class="op">=</span> <span class="fu"><a href="../reference/hzr_phase.html">hzr_phase</a></span><span class="op">(</span><span class="st">"constant"</span><span class="op">)</span></span>
-<span>  <span class="op">)</span>,</span>
-<span>  fit     <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>n_starts <span class="op">=</span> <span class="fl">5</span>, maxit <span class="op">=</span> <span class="fl">1000</span><span class="op">)</span></span>
+<span>  phases <span class="op">=</span> <span class="va">held</span>,</span>
+<span>  fit    <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">scope</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/delete.response.html" class="external-link">reformulate</a></span><span class="op">(</span><span class="va">candidates</span><span class="op">)</span></span>
+<span><span class="va">fit_step</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hzr_stepwise.html">hzr_stepwise</a></span><span class="op">(</span></span>
+<span>  <span class="va">base_mp</span>,</span>
+<span>  scope     <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>early <span class="op">=</span> <span class="va">scope</span>, constant <span class="op">=</span> <span class="va">scope</span><span class="op">)</span>,</span>
+<span>  data      <span class="op">=</span> <span class="va">vlv</span>,</span>
+<span>  direction <span class="op">=</span> <span class="st">"both"</span>,</span>
+<span>  criterion <span class="op">=</span> <span class="st">"score"</span>,</span>
+<span>  slentry   <span class="op">=</span> <span class="fl">0.05</span>,</span>
+<span>  slstay    <span class="op">=</span> <span class="fl">0.05</span>,</span>
+<span>  trace     <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  control   <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>n_starts <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb13"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb16"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">fit_step</span></span>
+<span><span class="co">#&gt; Stepwise selection (direction = both, criterion = score, slentry = 0.05, slstay = 0.05)</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; Step 1: ENTER  i_path  into  early   (p = 0.000)</span></span>
+<span><span class="co">#&gt; Step 2: ENTER  nyha  into  early   (p = 0.000)</span></span>
+<span><span class="co">#&gt; Step 3: ENTER  black  into  constant   (p = 0.000)</span></span>
+<span><span class="co">#&gt; Step 4: ENTER  double_  into  early   (p = 0.002)</span></span>
+<span><span class="co">#&gt; Step 5: ENTER  mitral  into  early   (p = 0.002)</span></span>
+<span><span class="co">#&gt; Step 6: ENTER  age_cop  into  early   (p = 0.002)</span></span>
+<span><span class="co">#&gt; Step 7: ENTER  i_path  into  constant   (p = 0.005)</span></span>
+<span><span class="co">#&gt; Step 8: DROP   i_path  from  early   (p = 0.180)</span></span>
+<span><span class="co">#&gt; Step 9: ENTER  ao_pinc  into  early   (p = 0.011)</span></span>
+<span><span class="co">#&gt; Step 10: ENTER  age_cop  into  constant   (p = 0.038)</span></span>
+<span><span class="co">#&gt; (no further action after 10 steps)</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; Final model: 8 covariates, logLik = -1775.38, AIC = 3570.76</span></span></code></pre></div>
+</div>
+<p>The <code>$steps</code> table records every accepted action with its p-value:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb17"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">fit_step</span><span class="op">$</span><span class="va">steps</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"step_num"</span>, <span class="st">"action"</span>, <span class="st">"variable"</span>, <span class="st">"phase"</span>,</span>
+<span>                   <span class="st">"p_value"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt;    step_num action variable    phase      p_value</span></span>
+<span><span class="co">#&gt; 1         1  enter   i_path    early 8.743824e-45</span></span>
+<span><span class="co">#&gt; 2         2  enter     nyha    early 1.014299e-20</span></span>
+<span><span class="co">#&gt; 3         3  enter    black constant 6.190650e-07</span></span>
+<span><span class="co">#&gt; 4         4  enter  double_    early 2.212047e-03</span></span>
+<span><span class="co">#&gt; 5         5  enter   mitral    early 2.018676e-03</span></span>
+<span><span class="co">#&gt; 6         6  enter  age_cop    early 1.604923e-03</span></span>
+<span><span class="co">#&gt; 7         7  enter   i_path constant 5.355422e-03</span></span>
+<span><span class="co">#&gt; 8         8   drop   i_path    early 1.802737e-01</span></span>
+<span><span class="co">#&gt; 9         9  enter  ao_pinc    early 1.063226e-02</span></span>
+<span><span class="co">#&gt; 10       10  enter  age_cop constant 3.816021e-02</span></span></code></pre></div>
+</div>
+<p>A covariate can enter one phase and not the other, and the two phases need not select the same risk factors. The selected terms are in the final fit’s phase formulas:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb18"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="va">fit_step</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">phases</span>, <span class="va">`[[`</span>, <span class="st">"formula"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; $early</span></span>
+<span><span class="co">#&gt; ~nyha + double_ + mitral + age_cop + ao_pinc</span></span>
+<span><span class="co">#&gt; &lt;environment: 0x55aa31ab1b80&gt;</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; $constant</span></span>
+<span><span class="co">#&gt; ~black + i_path + age_cop</span></span>
+<span><span class="co">#&gt; &lt;environment: 0x55aa31a06928&gt;</span></span></code></pre></div>
+</div>
+</section><section class="level3" data-number="5.2"><h3 data-number="5.2" id="b--refit-with-the-shape-free">
+<span class="header-section-number">5.2</span> 4b. Refit with the shape free<a class="anchor" aria-label="anchor" href="#b--refit-with-the-shape-free"></a>
+</h3>
+<p>Now release the early phase’s half-life and <code>nu</code> and refit the selected model, starting from the stepwise estimates. This is the working model you’d report from this analysis.</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb19"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">sel</span> <span class="op">&lt;-</span> <span class="va">fit_step</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">phases</span></span>
+<span><span class="va">fit_mv</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hazard.html">hazard</a></span><span class="op">(</span></span>
+<span>  <span class="fu">survival</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/survival/man/Surv.html" class="external-link">Surv</a></span><span class="op">(</span><span class="va">int_dead</span>, <span class="va">dead</span><span class="op">)</span> <span class="op">~</span> <span class="fl">1</span>,</span>
+<span>  data   <span class="op">=</span> <span class="va">vlv</span>,</span>
+<span>  dist   <span class="op">=</span> <span class="st">"multiphase"</span>,</span>
+<span>  phases <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
+<span>    early    <span class="op">=</span> <span class="fu"><a href="../reference/hzr_phase.html">hzr_phase</a></span><span class="op">(</span><span class="st">"cdf"</span>, t_half <span class="op">=</span> <span class="va">sel</span><span class="op">$</span><span class="va">early</span><span class="op">$</span><span class="va">t_half</span>,</span>
+<span>                         nu <span class="op">=</span> <span class="va">sel</span><span class="op">$</span><span class="va">early</span><span class="op">$</span><span class="va">nu</span>, m <span class="op">=</span> <span class="fl">1</span>, fixed <span class="op">=</span> <span class="st">"m"</span>,</span>
+<span>                         formula <span class="op">=</span> <span class="va">sel</span><span class="op">$</span><span class="va">early</span><span class="op">$</span><span class="va">formula</span><span class="op">)</span>,</span>
+<span>    constant <span class="op">=</span> <span class="fu"><a href="../reference/hzr_phase.html">hzr_phase</a></span><span class="op">(</span><span class="st">"constant"</span>, formula <span class="op">=</span> <span class="va">sel</span><span class="op">$</span><span class="va">constant</span><span class="op">$</span><span class="va">formula</span><span class="op">)</span></span>
+<span>  <span class="op">)</span>,</span>
+<span>  theta <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit_step</span><span class="op">)</span>,</span>
+<span>  fit   <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb20"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit_mv</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Multiphase hazard model (2 phases)</span></span>
-<span><span class="co">#&gt;   observations: 305 </span></span>
-<span><span class="co">#&gt;   predictors:   4 </span></span>
+<span><span class="co">#&gt;   observations: 1523 </span></span>
+<span><span class="co">#&gt;   predictors:   0 </span></span>
 <span><span class="co">#&gt;   dist:         multiphase </span></span>
 <span><span class="co">#&gt;   phase 1:      early - cdf (early risk)</span></span>
 <span><span class="co">#&gt;   phase 2:      constant - constant (flat rate)</span></span>
 <span><span class="co">#&gt;   engine:       native-r-m2 </span></span>
 <span><span class="co">#&gt;   converged:    TRUE </span></span>
-<span><span class="co">#&gt;   gradient:     relative 2.17e-06 (SAS/C requires &lt;= 6.06e-06; met, nlm code 1)</span></span>
-<span><span class="co">#&gt;   log-lik:      -189.702 </span></span>
-<span><span class="co">#&gt;   Note: Hessian ill-conditioned (rcond = 1.43e-11); standard errors may be unreliable.</span></span>
+<span><span class="co">#&gt;   gradient:     relative 3.9e-07 (SAS/C requires &lt;= 6.06e-06; met, nlm code 1)</span></span>
+<span><span class="co">#&gt;   log-lik:      -1775.19 </span></span>
 <span><span class="co">#&gt;   Limit check: none found</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   Not done in this run: none</span></span>
-<span><span class="co">#&gt;   evaluations: fn=10, gr=1</span></span>
-<span><span class="co">#&gt;   message:      continued with nlm() for 139 iterations (code 1) </span></span>
+<span><span class="co">#&gt;   evaluations: fn=125, gr=33</span></span>
+<span><span class="co">#&gt;   message:      continued with nlm() for 153 iterations (code 1) </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Coefficients (internal scale):</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   Phase: early (cdf)</span></span>
-<span><span class="co">#&gt;                  estimate   std_error    z_stat      p_value</span></span>
-<span><span class="co">#&gt;   log_mu     -3.662542611 0.563739726 -6.496868 8.200933e-11</span></span>
-<span><span class="co">#&gt;   log_t_half -0.693147181          NA        NA           NA</span></span>
-<span><span class="co">#&gt;   nu          1.000000000          NA        NA           NA</span></span>
-<span><span class="co">#&gt;   m           1.000000000          NA        NA           NA</span></span>
-<span><span class="co">#&gt;   age        -0.002761438 0.001880896 -1.468150 1.420634e-01</span></span>
-<span><span class="co">#&gt;   status      0.617748642 0.152523571  4.050185 5.117721e-05</span></span>
-<span><span class="co">#&gt;   mal         0.486986741 0.271636473  1.792788 7.300675e-02</span></span>
-<span><span class="co">#&gt;   com_iv      1.220199927 0.401483273  3.039230 2.371839e-03</span></span>
+<span><span class="co">#&gt;                 estimate   std_error     z_stat      p_value</span></span>
+<span><span class="co">#&gt;   log_mu     -7.43487555 0.734339011 -10.124582 4.298112e-24</span></span>
+<span><span class="co">#&gt;   log_t_half  1.33879613 0.794915287   1.684200 9.214307e-02</span></span>
+<span><span class="co">#&gt;   nu          1.96467673 0.239974348   8.187028 2.677556e-16</span></span>
+<span><span class="co">#&gt;   m           1.00000000          NA         NA           NA</span></span>
+<span><span class="co">#&gt;   nyha        1.05810614 0.141790630   7.462455 8.492528e-14</span></span>
+<span><span class="co">#&gt;   double_     1.03014395 0.249858675   4.122906 3.741216e-05</span></span>
+<span><span class="co">#&gt;   mitral      1.08683845 0.252512036   4.304106 1.676617e-05</span></span>
+<span><span class="co">#&gt;   age_cop     0.02536578 0.007988222   3.175397 1.496314e-03</span></span>
+<span><span class="co">#&gt;   ao_pinc     0.64682699 0.252410219   2.562602 1.038910e-02</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   Phase: constant (constant)</span></span>
-<span><span class="co">#&gt;               estimate    std_error      z_stat      p_value</span></span>
-<span><span class="co">#&gt;   log_mu  -9.382415139 1.320326e+00 -7.10613545 1.193373e-12</span></span>
-<span><span class="co">#&gt;   age     -0.001650775 2.498765e-03 -0.66063641 5.088455e-01</span></span>
-<span><span class="co">#&gt;   status   1.068010078 4.075660e-01  2.62045931 8.781141e-03</span></span>
-<span><span class="co">#&gt;   mal      0.583277928 1.140547e+00  0.51140204 6.090696e-01</span></span>
-<span><span class="co">#&gt;   com_iv -20.367309539 1.395747e+04 -0.00145924 9.988357e-01</span></span></code></pre></div>
+<span><span class="co">#&gt;              estimate  std_error     z_stat      p_value</span></span>
+<span><span class="co">#&gt;   log_mu  -6.71581593 0.40407680 -16.620147 4.980995e-62</span></span>
+<span><span class="co">#&gt;   black    0.92864677 0.21928659   4.234854 2.287000e-05</span></span>
+<span><span class="co">#&gt;   i_path   1.47234143 0.38662579   3.808182 1.399921e-04</span></span>
+<span><span class="co">#&gt;   age_cop  0.01318237 0.00695704   1.894825 5.811561e-02</span></span></code></pre></div>
 </div>
-<p>The coefficient table shows phase-specific covariate effects. A positive coefficient means higher hazard (worse prognosis). Interpretation: covariates scale the phase-specific hazard multiplicatively via exp(x * beta).</p>
-</section><section class="level3" data-number="5.2"><h3 data-number="5.2" id="b--automated-stepwise-selection">
-<span class="header-section-number">5.2</span> 4b. Automated stepwise selection<a class="anchor" aria-label="anchor" href="#b--automated-stepwise-selection"></a>
-</h3>
-<p>The manual approach works when screening has already narrowed the candidate pool, but with a larger pool it helps to let the model choose. <code><a href="../reference/hzr_stepwise.html">hzr_stepwise()</a></code> runs forward, backward, or two-way selection against an existing <code>hazard</code> fit, scoring candidates with the score statistic, Wald p-values or delta-AIC. Defaults match SAS <code>PROC HAZARD</code> (<code>SLENTRY = 0.30</code>, <code>SLSTAY = 0.20</code>).</p>
-<p>We start from a baseline with no covariates, offer the same screened candidate pool, and let the algorithm decide. For multiphase models the scope is a named list of one-sided formulas keyed by phase, so each phase can advertise its own candidate set; stepping operates per <code>(variable, phase)</code> pair, letting a covariate enter one phase and not another. Single-distribution models accept either a flat one-sided formula or a character vector of names.</p>
-<p><code><a href="../reference/hzr_stepwise.html">hzr_stepwise()</a></code> defaults to <code>criterion = "score"</code>, which reproduces SAS’s <code>SELECTION</code> Q statistic by testing each candidate at the current estimates without a per-candidate refit. Here we pass <code>criterion = "wald"</code> deliberately, so the <code>$steps</code> table below reports the refit-based Wald p-values.</p>
+<p>The coefficient table shows phase-specific covariate effects. A positive coefficient means higher hazard (worse prognosis). Covariates scale the phase-specific hazard multiplicatively via exp(x * beta).</p>
+<p>Freeing the shape can only raise the log-likelihood. AIC counts only the estimated parameters, so the parameters each model holds fixed, which <code>fit$fit$fixed_mask</code> flags, are left out:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb14"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">base_mp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hazard.html">hazard</a></span><span class="op">(</span></span>
-<span>  <span class="fu">survival</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/survival/man/Surv.html" class="external-link">Surv</a></span><span class="op">(</span><span class="va">int_dead</span>, <span class="va">dead</span><span class="op">)</span> <span class="op">~</span> <span class="fl">1</span>,</span>
-<span>  data   <span class="op">=</span> <span class="va">avc</span>,</span>
-<span>  dist   <span class="op">=</span> <span class="st">"multiphase"</span>,</span>
-<span>  phases <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
-<span>    early    <span class="op">=</span> <span class="fu"><a href="../reference/hzr_phase.html">hzr_phase</a></span><span class="op">(</span><span class="st">"cdf"</span>, t_half <span class="op">=</span> <span class="fl">0.5</span>, nu <span class="op">=</span> <span class="fl">1</span>, m <span class="op">=</span> <span class="fl">1</span>,</span>
-<span>                          fixed <span class="op">=</span> <span class="st">"shapes"</span><span class="op">)</span>,</span>
-<span>    constant <span class="op">=</span> <span class="fu"><a href="../reference/hzr_phase.html">hzr_phase</a></span><span class="op">(</span><span class="st">"constant"</span><span class="op">)</span></span>
-<span>  <span class="op">)</span>,</span>
-<span>  fit     <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>n_starts <span class="op">=</span> <span class="fl">3</span>, maxit <span class="op">=</span> <span class="fl">500</span><span class="op">)</span></span>
-<span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">fit_step</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hzr_stepwise.html">hzr_stepwise</a></span><span class="op">(</span></span>
-<span>  <span class="va">base_mp</span>,</span>
-<span>  scope     <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
-<span>    early    <span class="op">=</span> <span class="op">~</span> <span class="va">age</span> <span class="op">+</span> <span class="va">status</span> <span class="op">+</span> <span class="va">mal</span> <span class="op">+</span> <span class="va">com_iv</span>,</span>
-<span>    constant <span class="op">=</span> <span class="op">~</span> <span class="va">age</span> <span class="op">+</span> <span class="va">status</span> <span class="op">+</span> <span class="va">mal</span> <span class="op">+</span> <span class="va">com_iv</span></span>
-<span>  <span class="op">)</span>,</span>
-<span>  data      <span class="op">=</span> <span class="va">avc</span>,</span>
-<span>  direction <span class="op">=</span> <span class="st">"both"</span>,</span>
-<span>  criterion <span class="op">=</span> <span class="st">"wald"</span>,</span>
-<span>  trace     <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  control   <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>n_starts <span class="op">=</span> <span class="fl">2</span>, maxit <span class="op">=</span> <span class="fl">500</span><span class="op">)</span></span>
-<span><span class="op">)</span></span></code></pre></div>
+<div class="sourceCode cell-code" id="cb21"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">n_free</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">fit</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="op">!</span><span class="va">fit</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">fixed_mask</span><span class="op">)</span></span>
+<span><span class="va">aic</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">fit</span><span class="op">)</span> <span class="fl">2</span> <span class="op">*</span> <span class="fu">n_free</span><span class="op">(</span><span class="va">fit</span><span class="op">)</span> <span class="op">-</span> <span class="fl">2</span> <span class="op">*</span> <span class="va">fit</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">objective</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>logLik_held <span class="op">=</span> <span class="va">fit_step</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">objective</span>, logLik_free <span class="op">=</span> <span class="va">fit_mv</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">objective</span>,</span>
+<span>  aic_held <span class="op">=</span> <span class="fu">aic</span><span class="op">(</span><span class="va">fit_step</span><span class="op">)</span>, aic_free <span class="op">=</span> <span class="fu">aic</span><span class="op">(</span><span class="va">fit_mv</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; logLik_held logLik_free    aic_held    aic_free </span></span>
+<span><span class="co">#&gt;   -1775.380   -1775.189    3570.759    3574.378</span></span></code></pre></div>
 </div>
-<div class="cell">
-<div class="sourceCode cell-code" id="cb15"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">fit_step</span></span>
-<span><span class="co">#&gt; Stepwise selection (direction = both, criterion = wald, slentry = 0.30, slstay = 0.20)</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Step 1: ENTER  status  into  early   (p = 0.000)</span></span>
-<span><span class="co">#&gt; Step 2: ENTER  com_iv  into  early   (p = 0.000)</span></span>
-<span><span class="co">#&gt; Step 3: ENTER  status  into  constant   (p = 0.065)</span></span>
-<span><span class="co">#&gt; Step 4: ENTER  mal  into  early   (p = 0.109)</span></span>
-<span><span class="co">#&gt; Step 5: ENTER  age  into  early   (p = 0.117)</span></span>
-<span><span class="co">#&gt; (no further action after 5 steps)</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Final model: 5 covariates, logLik = -192.10, AIC = 398.21</span></span></code></pre></div>
-</div>
-<p>The <code>$steps</code> table records every accepted action with its Wald statistic and p-value:</p>
-<div class="cell">
-<div class="sourceCode cell-code" id="cb16"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">fit_step</span><span class="op">$</span><span class="va">steps</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"step_num"</span>, <span class="st">"action"</span>, <span class="st">"variable"</span>, <span class="st">"phase"</span>,</span>
-<span>                   <span class="st">"p_value"</span>, <span class="st">"aic"</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt;   step_num action variable    phase      p_value      aic</span></span>
-<span><span class="co">#&gt; 1        1  enter   status    early 1.967175e-09 424.9675</span></span>
-<span><span class="co">#&gt; 2        2  enter   com_iv    early 1.260360e-05 401.5605</span></span>
-<span><span class="co">#&gt; 3        3  enter   status constant 6.500216e-02 400.3834</span></span>
-<span><span class="co">#&gt; 4        4  enter      mal    early 1.094162e-01 399.8823</span></span>
-<span><span class="co">#&gt; 5        5  enter      age    early 1.174822e-01 398.2062</span></span></code></pre></div>
-</div>
-<p>The final model is the fit at the top of the object, reachable through the usual hazard accessors. AIC counts only the estimated parameters. Both models hold the early phase’s three shape parameters fixed (<code>fixed = "shapes"</code>), and <code>fit$fit$fixed_mask</code> flags them, so we leave them out of the count, as the <code>Final model</code> line of <code>fit_step</code> does:</p>
-<div class="cell">
-<div class="sourceCode cell-code" id="cb17"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">logLik_manual</span> <span class="op">&lt;-</span> <span class="va">fit_mv</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">objective</span></span>
-<span><span class="va">logLik_step</span>   <span class="op">&lt;-</span> <span class="va">fit_step</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">objective</span></span>
-<span><span class="va">n_free</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">fit</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="op">!</span><span class="va">fit</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">fixed_mask</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>manual <span class="op">=</span> <span class="va">logLik_manual</span>, stepwise <span class="op">=</span> <span class="va">logLik_step</span>,</span>
-<span>  free_manual <span class="op">=</span> <span class="fu">n_free</span><span class="op">(</span><span class="va">fit_mv</span><span class="op">)</span>, free_step <span class="op">=</span> <span class="fu">n_free</span><span class="op">(</span><span class="va">fit_step</span><span class="op">)</span>,</span>
-<span>  aic_manual <span class="op">=</span> <span class="fl">2</span> <span class="op">*</span> <span class="fu">n_free</span><span class="op">(</span><span class="va">fit_mv</span><span class="op">)</span> <span class="op">-</span> <span class="fl">2</span> <span class="op">*</span> <span class="va">logLik_manual</span>,</span>
-<span>  aic_step   <span class="op">=</span> <span class="fl">2</span> <span class="op">*</span> <span class="fu">n_free</span><span class="op">(</span><span class="va">fit_step</span><span class="op">)</span> <span class="op">-</span> <span class="fl">2</span> <span class="op">*</span> <span class="va">logLik_step</span><span class="op">)</span></span>
-<span><span class="co">#&gt;      manual    stepwise free_manual   free_step  aic_manual    aic_step </span></span>
-<span><span class="co">#&gt;   -189.7023   -192.1031     10.0000      7.0000    399.4047    398.2062</span></span></code></pre></div>
-</div>
-<p>The two models need not agree. Here stepwise enters <code>status</code> in both phases but <code>age</code>, <code>mal</code> and <code>com_iv</code> in the early phase only, so it carries fewer free parameters than the manual fit (<code>free_step</code> against <code>free_manual</code> above). Its log-likelihood is lower and its AIC is lower too (<code>aic_step</code> against <code>aic_manual</code>), because the dropped constant-phase coefficients cost more in parameters than they bought in fit. Even on an identical covariate set the two log-likelihoods can differ, since the fits use different <code>n_starts</code> and the multiphase likelihood can have more than one optimum. For an AIC-driven run use <code>criterion = "aic"</code>; for a forward-only sweep <code>direction = "forward"</code>. See <code><a href="../reference/hzr_stepwise.html">?hzr_stepwise</a></code> for the full argument surface including <code>force_in</code>, <code>force_out</code>, and the <code>max_move</code> oscillation guard.</p>
 </section></section><section class="level2" data-number="6"><h2 data-number="6" id="step-5-prediction">
 <span class="header-section-number">6</span> Step 5: Prediction<a class="anchor" aria-label="anchor" href="#step-5-prediction"></a>
 </h2>
 <section class="level3" data-number="6.1"><h3 data-number="6.1" id="a--baseline-survival-curve">
 <span class="header-section-number">6.1</span> 5a. Baseline survival curve<a class="anchor" aria-label="anchor" href="#a--baseline-survival-curve"></a>
 </h3>
-<p>Generate the survival curve for a reference patient (median age, NYHA class 1, no malalignment, no interventricular communication).</p>
+<p>Generate the survival curve for a reference patient: the median age, the median NYHA class, and the more common value of each indicator.</p>
 <p><code>predict(..., se.fit = TRUE)</code> adds a delta-method standard error and 95% confidence band around every prediction (log(-log) scale for survival so the band is guaranteed to lie in <code>[0, 1]</code>). This is the parametric analogue of the KM confidence limits from Step 1, a patient-specific uncertainty estimate the nonparametric curve cannot provide.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb18"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">ref_patient</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  time   <span class="op">=</span> <span class="va">t_grid</span>,</span>
-<span>  age    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">avc</span><span class="op">$</span><span class="va">age</span><span class="op">)</span>,</span>
-<span>  status <span class="op">=</span> <span class="fl">1</span>,</span>
-<span>  mal    <span class="op">=</span> <span class="fl">0</span>,</span>
-<span>  com_iv <span class="op">=</span> <span class="fl">0</span></span>
-<span><span class="op">)</span></span>
+<div class="sourceCode cell-code" id="cb22"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">typical_value</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/unique.html" class="external-link">unique</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span> <span class="op">&gt;</span> <span class="fl">2</span><span class="op">)</span> <span class="kw"><a href="https://rdrr.io/r/base/function.html" class="external-link">return</a></span><span class="op">(</span><span class="fu">stats</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">as.numeric</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/which.min.html" class="external-link">which.max</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span><span class="va">typical</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="va">vlv</span><span class="op">[</span><span class="va">candidates</span><span class="op">]</span>, <span class="va">typical_value</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">ref_patient</span> <span class="op">&lt;-</span> <span class="va">typical</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">t_grid</span><span class="op">)</span><span class="op">)</span>, <span class="op">]</span></span>
+<span><span class="va">ref_patient</span><span class="op">$</span><span class="va">time</span> <span class="op">&lt;-</span> <span class="va">t_grid</span></span>
 <span></span>
 <span><span class="va">surv_ref</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_mv</span>, newdata <span class="op">=</span> <span class="va">ref_patient</span>,</span>
 <span>                    type <span class="op">=</span> <span class="st">"survival"</span>, se.fit <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
@@ -632,7 +681,7 @@ Figure 5: Decile calibration: age vs. logit(P(death))
 <span>              fill <span class="op">=</span> <span class="st">"#0072B2"</span>, alpha <span class="op">=</span> <span class="fl">0.15</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span>data <span class="op">=</span> <span class="va">ref_df</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">time</span>, <span class="va">survival</span><span class="op">)</span>,</span>
 <span>            colour <span class="op">=</span> <span class="st">"#0072B2"</span>, linewidth <span class="op">=</span> <span class="fl">0.8</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Months after AVC repair"</span>, y <span class="op">=</span> <span class="st">"Survival (%)"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Months after valve replacement"</span>, y <span class="op">=</span> <span class="st">"Survival (%)"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/coord_cartesian.html" class="external-link">coord_cartesian</a></span><span class="op">(</span>ylim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">100</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 <div class="cell-output-display">
@@ -649,28 +698,16 @@ Figure 6: Reference patient survival with 95% delta-method CI and KM overlay
 </section><section class="level3" data-number="6.2"><h3 data-number="6.2" id="b--sensitivity-analysis-risk-factor-comparison">
 <span class="header-section-number">6.2</span> 5b. Sensitivity analysis (risk factor comparison)<a class="anchor" aria-label="anchor" href="#b--sensitivity-analysis-risk-factor-comparison"></a>
 </h3>
-<p>Coefficient tables tell you about effect <em>direction and magnitude</em> on the log-hazard scale. They don’t directly tell a clinician what to expect at the bedside. Sensitivity analysis closes that gap by scoring two clinically meaningful profiles (a low-risk patient drawn from the favorable end of each covariate, and a high-risk patient drawn from the unfavorable end) through the fitted model and plotting the resulting survival curves with delta-method confidence bands. The vertical and horizontal gaps between the two curves are the model’s clinical-impact statement, in the units (survival probability and time) that the audience actually recognizes.</p>
+<p>Coefficient tables tell you about effect <em>direction and magnitude</em> on the log-hazard scale. They don’t directly tell a clinician what to expect at the bedside. Sensitivity analysis closes that gap by scoring two clinically meaningful profiles through the fitted model and plotting the resulting survival curves with delta-method confidence bands. Here the two patients are the reference patient with the age and NYHA class moved to the favorable and the unfavorable end. The vertical and horizontal gaps between the two curves are the model’s clinical-impact statement, in the units (survival probability and time) that the audience actually recognizes.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb19"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">low_risk</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  time   <span class="op">=</span> <span class="va">t_grid</span>,</span>
-<span>  age    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/quantile.html" class="external-link">quantile</a></span><span class="op">(</span><span class="va">avc</span><span class="op">$</span><span class="va">age</span>, <span class="fl">0.25</span><span class="op">)</span>,</span>
-<span>  status <span class="op">=</span> <span class="fl">1</span>,</span>
-<span>  mal    <span class="op">=</span> <span class="fl">0</span>,</span>
-<span>  com_iv <span class="op">=</span> <span class="fl">0</span></span>
-<span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning in data.frame(time = t_grid, age = quantile(avc$age, 0.25), status = 1,</span></span>
-<span><span class="co">#&gt; : row names were found from a short variable and have been discarded</span></span>
+<div class="sourceCode cell-code" id="cb23"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">low_risk</span> <span class="op">&lt;-</span> <span class="va">ref_patient</span></span>
+<span><span class="va">low_risk</span><span class="op">$</span><span class="va">age_cop</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/quantile.html" class="external-link">quantile</a></span><span class="op">(</span><span class="va">vlv</span><span class="op">$</span><span class="va">age_cop</span>, <span class="fl">0.25</span><span class="op">)</span></span>
+<span><span class="va">low_risk</span><span class="op">$</span><span class="va">nyha</span>    <span class="op">&lt;-</span> <span class="fl">2</span></span>
 <span></span>
-<span><span class="va">high_risk</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  time   <span class="op">=</span> <span class="va">t_grid</span>,</span>
-<span>  age    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/quantile.html" class="external-link">quantile</a></span><span class="op">(</span><span class="va">avc</span><span class="op">$</span><span class="va">age</span>, <span class="fl">0.90</span><span class="op">)</span>,</span>
-<span>  status <span class="op">=</span> <span class="fl">4</span>,</span>
-<span>  mal    <span class="op">=</span> <span class="fl">1</span>,</span>
-<span>  com_iv <span class="op">=</span> <span class="fl">1</span></span>
-<span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning in data.frame(time = t_grid, age = quantile(avc$age, 0.9), status = 4,</span></span>
-<span><span class="co">#&gt; : row names were found from a short variable and have been discarded</span></span>
+<span><span class="va">high_risk</span> <span class="op">&lt;-</span> <span class="va">ref_patient</span></span>
+<span><span class="va">high_risk</span><span class="op">$</span><span class="va">age_cop</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/quantile.html" class="external-link">quantile</a></span><span class="op">(</span><span class="va">vlv</span><span class="op">$</span><span class="va">age_cop</span>, <span class="fl">0.90</span><span class="op">)</span></span>
+<span><span class="va">high_risk</span><span class="op">$</span><span class="va">nyha</span>    <span class="op">&lt;-</span> <span class="fl">4</span></span>
 <span></span>
 <span><span class="va">surv_lo</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_mv</span>, newdata <span class="op">=</span> <span class="va">low_risk</span>,</span>
 <span>                   type <span class="op">=</span> <span class="st">"survival"</span>, se.fit <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
@@ -693,7 +730,7 @@ Figure 6: Reference patient survival with 95% delta-method CI and KM overlay
 <span>                                  <span class="st">"High risk"</span> <span class="op">=</span> <span class="st">"#D55E00"</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_manual.html" class="external-link">scale_fill_manual</a></span><span class="op">(</span>values <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Low risk"</span> <span class="op">=</span> <span class="st">"#0072B2"</span>,</span>
 <span>                                <span class="st">"High risk"</span> <span class="op">=</span> <span class="st">"#D55E00"</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Months after AVC repair"</span>, y <span class="op">=</span> <span class="st">"Survival (%)"</span>,</span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Months after valve replacement"</span>, y <span class="op">=</span> <span class="st">"Survival (%)"</span>,</span>
 <span>       colour <span class="op">=</span> <span class="cn">NULL</span>, fill <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/coord_cartesian.html" class="external-link">coord_cartesian</a></span><span class="op">(</span>ylim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">100</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span></span>
@@ -713,42 +750,42 @@ Figure 7: Survival by risk profile: low-risk (blue) vs. high-risk (orange)
 </section></section><section class="level2" data-number="7"><h2 data-number="7" id="step-6-validation-decile-of-risk-calibration">
 <span class="header-section-number">7</span> Step 6: Validation (decile-of-risk calibration)<a class="anchor" aria-label="anchor" href="#step-6-validation-decile-of-risk-calibration"></a>
 </h2>
-<p>Partition patients into deciles by predicted risk and compare observed vs. expected event rates. Good calibration means the two track each other. This implements the workflow of the SAS <code>deciles.hazard.sas</code> macro.</p>
+<p>Partition patients into deciles by predicted risk and compare observed vs. expected event rates. Good calibration means the two track each other. This implements the workflow of the SAS <code>deciles.hazard.sas</code> macro. We compare them at five years.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb20"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">cal</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hzr_deciles.html">hzr_deciles</a></span><span class="op">(</span><span class="va">fit_mv</span>, time <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">avc</span><span class="op">$</span><span class="va">int_dead</span><span class="op">)</span><span class="op">)</span></span>
+<div class="sourceCode cell-code" id="cb24"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">cal</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hzr_deciles.html">hzr_deciles</a></span><span class="op">(</span><span class="va">fit_mv</span>, time <span class="op">=</span> <span class="fl">60</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">cal</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Decile-of-risk calibration (risk grouped at time = 170.5826 )</span></span>
-<span><span class="co">#&gt; 305 subjects, all included.</span></span>
-<span><span class="co">#&gt; 10 groups, 68 observed events, 68 expected</span></span>
+<span><span class="co">#&gt; Decile-of-risk calibration (risk grouped at time = 60 )</span></span>
+<span><span class="co">#&gt; 1523 subjects, all included.</span></span>
+<span><span class="co">#&gt; 10 groups, 335 observed events, 335 expected</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt;  group  n events expected observed_rate expected_rate  chi_sq  p_value</span></span>
-<span><span class="co">#&gt;      1 31      0     1.23        0.0000        0.0397  1.2300 0.267000</span></span>
-<span><span class="co">#&gt;      2 30      0     1.57        0.0000        0.0525  1.5700 0.210000</span></span>
-<span><span class="co">#&gt;      3 31      2     2.58        0.0645        0.0832  0.1300 0.718000</span></span>
-<span><span class="co">#&gt;      4 30      3     3.30        0.1000        0.1100  0.0275 0.868000</span></span>
-<span><span class="co">#&gt;      5 31      3     5.20        0.0968        0.1680  0.9280 0.335000</span></span>
-<span><span class="co">#&gt;      6 30      6     6.74        0.2000        0.2250  0.0817 0.775000</span></span>
-<span><span class="co">#&gt;      7 31     13     7.55        0.4190        0.2430  3.9400 0.047100</span></span>
-<span><span class="co">#&gt;      8 30     17     7.26        0.5670        0.2420 13.1000 0.000303</span></span>
-<span><span class="co">#&gt;      9 31     12    13.30        0.3870        0.4290  0.1290 0.720000</span></span>
-<span><span class="co">#&gt;     10 30     12    19.30        0.4000        0.6420  2.7300 0.098200</span></span>
+<span><span class="co">#&gt;  group   n events expected observed_rate expected_rate chi_sq p_value</span></span>
+<span><span class="co">#&gt;      1 153     17     15.3         0.111         0.100 0.1800   0.672</span></span>
+<span><span class="co">#&gt;      2 152     20     19.5         0.132         0.128 0.0153   0.902</span></span>
+<span><span class="co">#&gt;      3 152     20     22.4         0.132         0.148 0.2640   0.608</span></span>
+<span><span class="co">#&gt;      4 153     21     26.0         0.137         0.170 0.9450   0.331</span></span>
+<span><span class="co">#&gt;      5 152     23     27.8         0.151         0.183 0.8430   0.358</span></span>
+<span><span class="co">#&gt;      6 152     34     28.9         0.224         0.190 0.8960   0.344</span></span>
+<span><span class="co">#&gt;      7 153     31     34.5         0.203         0.226 0.3560   0.551</span></span>
+<span><span class="co">#&gt;      8 152     37     37.6         0.243         0.248 0.0104   0.919</span></span>
+<span><span class="co">#&gt;      9 152     51     47.2         0.336         0.310 0.3090   0.578</span></span>
+<span><span class="co">#&gt;     10 152     81     75.8         0.533         0.498 0.3630   0.547</span></span>
 <span><span class="co">#&gt;  mean_survival mean_cumhaz</span></span>
-<span><span class="co">#&gt;          0.943      0.0397</span></span>
-<span><span class="co">#&gt;          0.923      0.0525</span></span>
-<span><span class="co">#&gt;          0.881      0.0832</span></span>
-<span><span class="co">#&gt;          0.849      0.1100</span></span>
-<span><span class="co">#&gt;          0.793      0.1680</span></span>
-<span><span class="co">#&gt;          0.750      0.2250</span></span>
-<span><span class="co">#&gt;          0.673      0.2430</span></span>
-<span><span class="co">#&gt;          0.605      0.2420</span></span>
-<span><span class="co">#&gt;          0.525      0.4290</span></span>
-<span><span class="co">#&gt;          0.308      0.6420</span></span>
+<span><span class="co">#&gt;          0.873       0.100</span></span>
+<span><span class="co">#&gt;          0.840       0.128</span></span>
+<span><span class="co">#&gt;          0.821       0.148</span></span>
+<span><span class="co">#&gt;          0.803       0.170</span></span>
+<span><span class="co">#&gt;          0.785       0.183</span></span>
+<span><span class="co">#&gt;          0.766       0.190</span></span>
+<span><span class="co">#&gt;          0.737       0.226</span></span>
+<span><span class="co">#&gt;          0.697       0.248</span></span>
+<span><span class="co">#&gt;          0.630       0.310</span></span>
+<span><span class="co">#&gt;          0.428       0.498</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Overall: chi-sq = 23.8 on 9 df, p = 0.00459</span></span></code></pre></div>
+<span><span class="co">#&gt; Overall: chi-sq = 4.18 on 9 df, p = 0.899</span></span></code></pre></div>
 </div>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb21"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb25"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">cal</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">group</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">geom_col</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">observed_rate</span><span class="op">)</span>, fill <span class="op">=</span> <span class="st">"#56B4E9"</span>, alpha <span class="op">=</span> <span class="fl">0.7</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">expected_rate</span><span class="op">)</span>, colour <span class="op">=</span> <span class="st">"#D55E00"</span>, size <span class="op">=</span> <span class="fl">3</span><span class="op">)</span> <span class="op">+</span></span>
@@ -778,26 +815,26 @@ Figure 8: Decile calibration: observed (bars) vs. expected (points) event rate
 </h3>
 <p>The conservation-of-events principle says a model fit by maximum likelihood predicts as many events as were observed: add up every patient’s cumulative hazard at the end of their follow-up and you get the event count back. <code><a href="../reference/hzr_gof.html">hzr_gof()</a></code> is the R version of the SAS <code>hazplot</code> display, a running tally of observed and expected events over time. Each patient’s expected count is their own cumulative hazard, from their own covariates, at the time they leave follow-up.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb22"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb26"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">gof</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hzr_gof.html">hzr_gof</a></span><span class="op">(</span><span class="va">fit_mv</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">gof</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Goodness-of-fit: observed vs. expected events</span></span>
-<span><span class="co">#&gt; Distribution: multiphase  | n = 305 </span></span>
+<span><span class="co">#&gt; Distribution: multiphase  | n = 1523 </span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Total observed events: 68 </span></span>
-<span><span class="co">#&gt; Total expected events: 68 </span></span>
+<span><span class="co">#&gt; Total observed events: 335 </span></span>
+<span><span class="co">#&gt; Total expected events: 335 </span></span>
 <span><span class="co">#&gt; Final residual (E - O): 0 </span></span>
 <span><span class="co">#&gt; Conservation ratio (E/O): 1 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Use plot columns: time, km_surv, par_surv, cum_observed, cum_expected, residual</span></span></code></pre></div>
 </div>
-<p>Expected 68.0 against 68 observed, an E/O of 1, so the fit conserves events. <code>fit_mv</code> is a multiphase fit with Conservation of Events applied (the default), which holds the total to the event count exactly. A Weibull fit gets there at its maximum, to within the optimizer’s tolerance.</p>
+<p><code>fit_mv</code> is a multiphase fit with Conservation of Events applied (the default), which holds the expected total to the observed count. A Weibull fit gets there at its maximum, to within the optimizer’s tolerance.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb23"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb27"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">gof</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">time</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_step</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">km_surv</span> <span class="op">*</span> <span class="fl">100</span><span class="op">)</span>, colour <span class="op">=</span> <span class="st">"#D55E00"</span>, linewidth <span class="op">=</span> <span class="fl">0.6</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">par_surv</span> <span class="op">*</span> <span class="fl">100</span><span class="op">)</span>, colour <span class="op">=</span> <span class="st">"#0072B2"</span>, linewidth <span class="op">=</span> <span class="fl">0.8</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Months after AVC repair"</span>, y <span class="op">=</span> <span class="st">"Survival (%)"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Months after valve replacement"</span>, y <span class="op">=</span> <span class="st">"Survival (%)"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/coord_cartesian.html" class="external-link">coord_cartesian</a></span><span class="op">(</span>ylim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">100</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 <div class="cell-output-display">
@@ -811,13 +848,26 @@ Figure 9: Parametric survival at the covariate means (blue) vs. Kaplan-Meier (
 </div>
 </div>
 </div>
+<p>This plot is the one place the mean patient appears. It sets the survival curve for a patient with average covariates against the Kaplan-Meier estimate for the whole cohort. The two need not agree, because the mean patient’s cumulative hazard is not the average of the patients’ cumulative hazards. That is why <code><a href="../reference/hzr_gof.html">hzr_gof()</a></code> builds its expected count patient by patient rather than from this curve.</p>
+<p>The <code>cum_expected</code> column adds a patient’s expected count only when they leave follow-up, so it leaves out everyone still at risk and trails <code>cum_observed</code> until the last patient leaves, however good the fit. To compare the two over time, count the deaths the model expects by each time from every patient: each one’s own cumulative hazard at the earlier of that time and their follow-up time.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb24"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb28"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">nd</span> <span class="op">&lt;-</span> <span class="va">vlv</span><span class="op">[</span><span class="va">candidates</span><span class="op">]</span></span>
+<span><span class="va">expected_by_time</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">gof</span><span class="op">$</span><span class="va">time</span>, <span class="kw">function</span><span class="op">(</span><span class="va">t</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">nd</span><span class="op">$</span><span class="va">time</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">pmin</a></span><span class="op">(</span><span class="va">t</span>, <span class="va">vlv</span><span class="op">$</span><span class="va">int_dead</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_mv</span>, newdata <span class="op">=</span> <span class="va">nd</span>, type <span class="op">=</span> <span class="st">"cumulative_hazard"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">}</span>, <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">numeric</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">gof</span><span class="op">$</span><span class="va">expected_by_time</span> <span class="op">&lt;-</span> <span class="va">expected_by_time</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">gof</span><span class="op">$</span><span class="va">expected_by_time</span> <span class="op">-</span> <span class="va">gof</span><span class="op">$</span><span class="va">cum_observed</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] 20.29373</span></span></code></pre></div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb29"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">gof</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">time</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">cum_observed</span><span class="op">)</span>, colour <span class="op">=</span> <span class="st">"#D55E00"</span>, linewidth <span class="op">=</span> <span class="fl">0.8</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">cum_expected</span><span class="op">)</span>, colour <span class="op">=</span> <span class="st">"#0072B2"</span>,</span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_step</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">cum_observed</span><span class="op">)</span>, colour <span class="op">=</span> <span class="st">"#D55E00"</span>, linewidth <span class="op">=</span> <span class="fl">0.8</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">expected_by_time</span><span class="op">)</span>, colour <span class="op">=</span> <span class="st">"#0072B2"</span>,</span>
 <span>            linewidth <span class="op">=</span> <span class="fl">0.8</span>, linetype <span class="op">=</span> <span class="st">"dashed"</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Months after AVC repair"</span>, y <span class="op">=</span> <span class="st">"Cumulative events"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Months after valve replacement"</span>, y <span class="op">=</span> <span class="st">"Cumulative deaths"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 <div class="cell-output-display">
 <div id="fig-gof-events" class="quarto-float quarto-figure quarto-figure-center">
@@ -825,32 +875,12 @@ Figure 9: Parametric survival at the covariate means (blue) vs. Kaplan-Meier (
 <img src="clinical-analysis-walkthrough_files/figure-html/fig-gof-events-1.png" width="672">
 </div>
 <figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-gof-events-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-Figure 10: Cumulative observed (orange) vs. expected (blue) events
+Figure 10: Cumulative observed deaths (orange) vs. deaths expected by each time (blue)
 </figcaption></figure>
 </div>
 </div>
 </div>
-<div class="cell">
-<div class="sourceCode cell-code" id="cb25"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">gof</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">time</span>, y <span class="op">=</span> <span class="va">residual</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span>linewidth <span class="op">=</span> <span class="fl">0.7</span>, colour <span class="op">=</span> <span class="st">"grey30"</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_abline.html" class="external-link">geom_hline</a></span><span class="op">(</span>yintercept <span class="op">=</span> <span class="fl">0</span>, linetype <span class="op">=</span> <span class="st">"dashed"</span>, colour <span class="op">=</span> <span class="st">"grey60"</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Months after AVC repair"</span>,</span>
-<span>       y <span class="op">=</span> <span class="st">"Residual (expected - observed)"</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
-<div class="cell-output-display">
-<div id="fig-gof-residual" class="quarto-float quarto-figure quarto-figure-center">
-<figure class="quarto-float quarto-float-fig"><div aria-describedby="fig-gof-residual-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-<img src="clinical-analysis-walkthrough_files/figure-html/fig-gof-residual-1.png" width="672">
-</div>
-<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-gof-residual-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-Figure 11: Conservation-of-events residual (expected minus observed) over time
-</figcaption></figure>
-</div>
-</div>
-</div>
-<p>The first plot is the one place the mean patient appears. It sets the survival curve for a patient with average covariates against the Kaplan-Meier estimate for the whole cohort, and that curve runs above it from the first weeks on. The mean patient fares better than the cohort, because the mean patient’s cumulative hazard is not the average of the patients’ cumulative hazards. That is why <code><a href="../reference/hzr_gof.html">hzr_gof()</a></code> builds its expected count patient by patient rather than from this curve.</p>
-<p>The other two plots tally events as patients leave follow-up. A patient adds their expected count when they leave, by death or censoring, and that count is the hazard they built up over their whole follow-up. Most deaths come in the first weeks, to patients who had little time to build up hazard: 47 deaths in the first half month against about 4.8 expected. The residual bottoms out near -47.5 at about two months. The patients followed longest, most of them censored, carry the rest of the expected count, and it arrives only as they leave follow-up years later, so the residual climbs back and ends at zero. Read the shape of the curve as a record of when deaths and follow-up happen in this cohort, not as a month-by-month calibration check. The end point is the conservation-of-events identity, and the decile table above is the calibration check.</p>
+<p>The two curves meet at the end, by conservation of events. Before that, the gap between them is the model’s error in the number of deaths by each time, which is a check on the shape of the hazard over follow-up, not only on its total. The decile table above is the check on the risk factors.</p>
 </section></section><section class="level2" data-number="8"><h2 data-number="8" id="why-not-cox-regression">
 <span class="header-section-number">8</span> Why not Cox regression?<a class="anchor" aria-label="anchor" href="#why-not-cox-regression"></a>
 </h2>
@@ -917,7 +947,7 @@ Figure 11: Conservation-of-events residual (expected minus observed) over time
 <li>
 <strong>Variable screening</strong>: logistic screening, decile-logit functional form</li>
 <li>
-<strong>Multivariable model</strong>: enter covariates with fixed shapes</li>
+<strong>Multivariable model</strong>: select covariates with the shape held, then refit with it free</li>
 <li>
 <strong>Prediction</strong>: reference curves, sensitivity analysis</li>
 <li>
