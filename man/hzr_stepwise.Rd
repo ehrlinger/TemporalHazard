@@ -15,7 +15,7 @@ hzr_stepwise(
   direction = c("both", "forward", "backward"),
   criterion = c("score", "wald", "aic"),
   slentry = 0.3,
-  slstay = 0.2,
+  slstay = NULL,
   max_steps = 50L,
   max_move = 4L,
   force_in = character(),
@@ -115,7 +115,9 @@ criterion} section.}
 Default \code{0.30} matches SAS \code{SLENTRY}.}
 
 \item{slstay}{Retention p-value threshold for the score / Wald criteria.
-Default \code{0.20} matches SAS \code{SLSTAY}.}
+The default, \code{NULL}, takes PROC HAZARD's \code{SLSTAY} default for the
+direction: \code{0.20} for \code{"both"} and \code{"forward"}, \code{0.05} for
+\code{"backward"}.}
 
 \item{max_steps}{Limit on the accepted entries and drops.  A \code{"frozen"}
 row is not a move and does not count, as PROC HAZARD's \code{MAXSTEPS}

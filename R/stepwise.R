@@ -171,7 +171,9 @@
 #' @param slentry Entry p-value threshold for the score / Wald criteria.
 #'   Default `0.30` matches SAS `SLENTRY`.
 #' @param slstay Retention p-value threshold for the score / Wald criteria.
-#'   Default `0.20` matches SAS `SLSTAY`.
+#'   The default, `NULL`, takes PROC HAZARD's `SLSTAY` default for the
+#'   direction: `0.20` for `"both"` and `"forward"`, `0.05` for
+#'   `"backward"`.
 #' @param max_steps Limit on the accepted entries and drops.  A `"frozen"`
 #'   row is not a move and does not count, as PROC HAZARD's `MAXSTEPS`
 #'   counts moves only.  It is checked before each iteration, so the
@@ -469,7 +471,7 @@ hzr_stepwise <- function(fit,
                          direction = c("both", "forward", "backward"),
                          criterion = c("score", "wald", "aic"),
                          slentry   = 0.30,
-                         slstay    = 0.20,
+                         slstay    = NULL,
                          max_steps = 50L,
                          max_move  = 4L,
                          force_in  = character(),
@@ -478,6 +480,7 @@ hzr_stepwise <- function(fit,
                          ...) {
   direction <- match.arg(direction)
   criterion <- match.arg(criterion)
+  if (is.null(slstay)) slstay <- .hzr_slstay_default(direction)
 
   if (!inherits(fit, "hazard")) {
     stop("`fit` must be a `hazard` object.", call. = FALSE)
@@ -1856,4 +1859,11 @@ stepwise_trace <- function(fit) {
     return(TRUE)
   }
   NULL
+}
+
+
+# PROC HAZARD's SLSTAY default: 0.2 for a forward stepwise screen, 0.05 for a
+# backward one (stmtprc.c:143-149). SLENTRY is 0.3 either way.
+.hzr_slstay_default <- function(direction) {
+  if (identical(direction, "backward")) 0.05 else 0.20
 }

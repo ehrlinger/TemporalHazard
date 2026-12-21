@@ -2456,7 +2456,7 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
                            scope = NULL,
                            direction = c("both", "forward", "backward"),
                            criterion = c("score", "wald", "aic"),
-                           slentry = 0.30, slstay = 0.20,
+                           slentry = 0.30, slstay = NULL,
                            max_steps = 50L, max_move = 4L,
                            force_in = character(), force_out = character(),
                            id = NULL, ...) {
@@ -2499,7 +2499,8 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
     # as.numeric() so a 50L and a 50 compare equal; a caller passing the
     # default's value, however typed, is asking for nothing.
     slentry   = !identical(as.numeric(slentry), 0.30),
-    slstay    = !identical(as.numeric(slstay), 0.20),
+    slstay    = !is.null(slstay) &&
+      !identical(as.numeric(slstay), .hzr_slstay_default(direction)),
     max_steps = !identical(as.numeric(max_steps), 50),
     max_move  = !identical(as.numeric(max_move), 4),
     force_in  = length(force_in) > 0L,
