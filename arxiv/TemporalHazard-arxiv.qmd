@@ -69,7 +69,7 @@ knitr::opts_chunk$set(fig.align = "center", fig.width = 7, fig.height = 4.5,
 options(prompt = "R> ", continue = "+  ", width = 76, digits = 4)
 # The source commit this paper was rendered against. hzr_cumhaz_starts()
 # is not in the 1.4.2 release; stop here rather than part way through.
-th_commit <- "1a1e3590"
+th_commit <- "39a519be"
 if (!exists("hzr_cumhaz_starts", envir = asNamespace("TemporalHazard"))) {
   stop("This paper needs TemporalHazard from commit ", th_commit,
        " or later: the installed version has no hzr_cumhaz_starts().")
@@ -692,29 +692,11 @@ options while a shape is being chosen. We then add a late phase to the best of t
 ```{r}
 #| label: shape-candidates
 surv_vlv <- Surv(int_dead, dead) ~ 1
-quiet_starts <- function(expr) {
-  held <- character()
-  fit <- withCallingHandlers(expr, warning = function(w) {
-    if (grepl("Hessian|variance estimates", conditionMessage(w))) {
-      held <<- c(held, conditionMessage(w))
-      invokeRestart("muffleWarning")
-    }
-  })
-  # Release what was held if the kept fit itself has a Hessian problem: not
-  # positive definite, ill-conditioned at the package's own threshold, or
-  # weakly identified.
-  bad_fit <- !isTRUE(fit$fit$pd) ||
-    isTRUE(fit$fit$rcond < sqrt(.Machine$double.eps)) ||
-    any(startsWith(held, "weakly identified"))
-  if (bad_fit)
-    for (msg in unique(held)) warning(msg, call. = FALSE)
-  fit
-}
 fit_shape <- function(early) {
   phases <- list(early = early, constant = hzr_phase("constant"))
-  quiet_starts(hazard(surv_vlv, data = vlv, dist = "multiphase",
-                      phases = phases, fit = TRUE,
-                      control = list(conserve = TRUE, n_starts = 3)))
+  hazard(surv_vlv, data = vlv, dist = "multiphase",
+         phases = phases, fit = TRUE,
+         control = list(conserve = TRUE, n_starts = 3))
 }
 th <- starts$starts[["t_half"]]
 fits <- list(
@@ -734,18 +716,9 @@ fits <- list(
 sapply(fits, function(f) f$fit$pd)
 ```
 
-With conservation of events, the optimiser works on a smaller problem in
-which one phase's scale is solved from the others, and the Hessian of that
-smaller problem can fail to be positive definite. Its warnings reach the
-console once per start, worded as if they described the fit, although the
-fit's own Hessian, computed afterwards on all its parameters, is positive
-definite (package issue #843). `quiet_starts()` holds back those
-Hessian messages and nothing else. If the kept fit's own Hessian is not
-positive definite, is ill-conditioned, or is weakly identified, it releases
-them, so it cannot hide a problem with the fit it returns. The last line checks what they would have warned about: the
-Hessian of every fit kept is positive definite (`pd`). The free fit's two
-warnings are left visible. They are about the fit that is kept, and the
-summary below explains them.
+The last line checks that the Hessian of every fit kept is positive
+definite (`pd`). The free fit's two warnings are about the fit that is kept,
+and the summary below explains them.
 
 ```{r}
 #| label: tbl-shapes
@@ -855,12 +828,12 @@ that it adds a scale and an exponent, does little:
 
 ```{r}
 #| label: late-check
-fit_late <- quiet_starts(hazard(surv_vlv, data = vlv, dist = "multiphase",
+fit_late <- hazard(surv_vlv, data = vlv, dist = "multiphase",
   phases = c(starts$phases, list(late = hzr_phase("g3", tau = 1, gamma = 2,
     alpha = 1, eta = 1, fixed = c("alpha", "eta")))),
   theta = c(coef(hz), late.log_mu = -8, late.log_tau = 0, late.gamma = 2,
             late.alpha = 1, late.eta = 1),
-  fit = TRUE, control = list(conserve = TRUE)))
+  fit = TRUE, control = list(conserve = TRUE))
 print(c(two_phase = hz$fit$objective, with_late = fit_late$fit$objective),
       digits = 6)
 fit_late$fit$pd
@@ -869,9 +842,7 @@ fit_late$fit$pd
 The late phase gains
 `r f2(fit_late$fit$objective - hz$fit$objective, 1)` log-likelihood units
 for its two parameters, so its AIC is no better than the two-phase model's.
-Because this fit's own Hessian is not positive definite, `quiet_starts()`
-releases the Hessian warnings it held. Together the warnings say the same
-thing from the other side: the late scale, its exponent and the constant rate
+Its warnings say the same thing from the other side: the late scale, its exponent and the constant rate
 are identified only in combination, and the kept fit's own Hessian is not
 positive definite (`pd` is `FALSE`), so we use its log-likelihood and nothing
 else.
@@ -1017,14 +988,14 @@ model.
 #| label: cabg
 data("cabgkul", package = "TemporalHazard")
 hzr_cumhaz_starts(cabgkul$int_dead, cabgkul$dead)
-cabg3 <- quiet_starts(hazard(Surv(int_dead, dead) ~ 1, data = cabgkul,
+cabg3 <- hazard(Surv(int_dead, dead) ~ 1, data = cabgkul,
   dist = "multiphase",
   phases = list(
     early    = hzr_phase("cdf", t_half = 0.17, nu = 1.4, m = 0),
     constant = hzr_phase("constant"),
     late     = hzr_phase("g3", tau = 1, gamma = 3.7, alpha = 1, eta = 1,
                          fixed = c("alpha", "eta"))),
-  fit = TRUE, control = list(n_starts = 3)))
+  fit = TRUE, control = list(n_starts = 3))
 cabgw <- hazard(Surv(int_dead, dead) ~ 1, data = cabgkul, dist = "weibull",
                 theta = c(mu = 0.01, nu = 1), fit = TRUE)
 c(weibull = cabgw$fit$objective, three_phase = cabg3$fit$objective)
@@ -1168,9 +1139,7 @@ the data do not record, such as access to care, and not as a cause.
 ## The final model
 
 The second stage frees the early shape and refits, starting from the first
-stage. As in @sec-shape, `quiet_starts()` hides only the Hessian warnings
-raised on the way to the fit, and `pd` confirms the fit's own Hessian is
-positive definite. @tbl-final gives the estimates. Their $p$-values come from
+stage, and `pd` confirms the fit's own Hessian is positive definite. @tbl-final gives the estimates. Their $p$-values come from
 a model that the same data selected, so they describe this model and are not
 confirmatory tests; `hzr_bootstrap()` reports how stable the selection is.
 
@@ -1183,8 +1152,8 @@ free <- list(
                     formula = reformulate(terms_sel$early)),
   constant = hzr_phase("constant",
                        formula = reformulate(terms_sel$constant)))
-hm <- quiet_starts(hazard(surv_vlv, data = vlv, dist = "multiphase",
-                          phases = free, theta = coef(step), fit = TRUE))
+hm <- hazard(surv_vlv, data = vlv, dist = "multiphase",
+             phases = free, theta = coef(step), fit = TRUE)
 print(c(stage1 = step$fit$objective, stage2 = hm$fit$objective), digits = 6)
 hm$fit$pd
 ```
