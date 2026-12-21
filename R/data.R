@@ -151,7 +151,8 @@ utils::globalVariables("cabgkul")
 
 #' Valves: Primary Heart Valve Replacement
 #'
-#' Data for 1,533 patients who underwent primary heart valve replacement.
+#' Data for 1,533 patients who underwent primary heart valve replacement
+#' between 1975 and July 1979.
 #' The largest multivariable example dataset with multiple endpoints
 #' including death, prosthetic valve endocarditis (PVE), bioprosthesis
 #' degeneration, and reoperation.
@@ -159,7 +160,7 @@ utils::globalVariables("cabgkul")
 #' @format A data frame with 1533 rows and 19 variables:
 #' \describe{
 #'   \item{age_cop}{Age at operation (years)}
-#'   \item{nyha}{NYHA functional class (1--4)}
+#'   \item{nyha}{Augmented NYHA functional class (1--5)}
 #'   \item{mitral}{Mitral valve position indicator (0/1)}
 #'   \item{double_}{Double valve replacement indicator (0/1)}
 #'   \item{ao_pinc}{Aortic position, incompetence (0/1)}
@@ -179,7 +180,8 @@ utils::globalVariables("cabgkul")
 #'   \item{reop}{Reoperation indicator (0/1)}
 #' }
 #'
-#' @source Cleveland Clinic Foundation heart valve replacement registry.
+#' @source The example data distributed with the SAS/C HAZARD program
+#'   (\file{examples/data/valves}).
 #'
 #' @examples
 #' data(valves)

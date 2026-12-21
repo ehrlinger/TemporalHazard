@@ -46,7 +46,9 @@ same patients as \code{cum_observed}), the sum of each patient's own
 cumulative hazard at exit minus that at entry, weighted by the case
 weights for a weighted fit.  With \code{time_windows}, both cumulative
 hazards use the patient's covariate window at exit, as the likelihood
-does.}
+does.  Patients still at risk are not counted, so before the last
+time this is not the expected number of events by that time (see
+Details).}
 \item{residual}{Expected minus observed
 (\code{cum_expected - cum_observed}).}
 }
@@ -102,6 +104,19 @@ far short of the maximum the optimizer stopped.  The log-logistic and
 log-normal models carry no such identity, and for them E/O is a check of
 calibration in total.
 
+Only the totals compare.  Before the last time, \code{cum_expected} is not the
+number of events the model expects by that time: it counts a patient only
+once they leave follow-up, so the patients still at risk add nothing to
+it.  It therefore trails \code{cum_observed} through follow-up and meets it only
+at the end, however well the model fits.  The expected number of events by
+time \eqn{t} is, for an unweighted fit without entry times,
+\eqn{\sum_i H_i(\min(t, T_i))} over every patient, those still at risk
+included, where \eqn{T_i} is patient \eqn{i}'s exit time; the examples
+compute it with \code{\link[=predict.hazard]{predict.hazard()}}.  With case weights \eqn{w_i} or entry
+times \eqn{E_i} it is
+\eqn{\sum_i w_i \{H_i(\min(t, T_i)) - H_i(\min(t, E_i))\}}.  That is the curve to plot
+against \code{cum_observed}.
+
 The parametric curve is a different quantity.  For a model with
 covariates it belongs to one "mean patient" with average covariates, and
 the mean patient's cumulative hazard is not the average of the patients'
@@ -155,12 +170,21 @@ nd$time <- avc$int_dead
 c(hzr_gof = attr(gof, "summary")$total_expected,
   predict = sum(predict(fit, newdata = nd, type = "cumulative_hazard")))
 
-# Plot observed vs expected events
+# cum_expected counts a patient only when they leave follow-up, so it
+# trails cum_observed until the end.  The deaths the model expects by
+# time t also count the patients still at risk: each patient's own
+# cumulative hazard at the earlier of t and their follow-up time.
+expected_by_time <- vapply(gof$time, function(t) {
+  nd$time <- pmin(t, avc$int_dead)
+  sum(predict(fit, newdata = nd, type = "cumulative_hazard"))
+}, numeric(1))
+
+# Plot observed vs expected deaths over time
 if (requireNamespace("ggplot2", quietly = TRUE)) {
   library(ggplot2)
-  ggplot(gof, aes(x = time)) +
+  ggplot(cbind(gof, expected_by_time), aes(x = time)) +
     geom_line(aes(y = cum_observed), colour = "#D55E00") +
-    geom_line(aes(y = cum_expected), colour = "#0072B2") +
+    geom_line(aes(y = expected_by_time), colour = "#0072B2") +
     labs(x = "Time", y = "Cumulative events") +
     theme_minimal()
 }
