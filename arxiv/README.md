@@ -16,7 +16,7 @@ cd arxiv
 quarto render TemporalHazard-arxiv.qmd
 ```
 
-It needs TemporalHazard installed from source at commit `1a1e3590` or later
+It needs TemporalHazard installed from source at commit `39a519be` or later
 (`hzr_cumhaz_starts()` is not in the 1.4.2 release, and the setup chunk stops
 without it), with ggplot2 and gridExtra, and a LaTeX that runs `pdflatex`.
 The commit is recorded as `th_commit` in the setup chunk and printed in the
