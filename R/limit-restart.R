@@ -280,6 +280,7 @@
     v <- tryCatch(suppressWarnings(.hzr_logl_multiphase(
       unname(theta), prep$time, prep$status, time_lower = prep$time_lower,
       time_upper = prep$time_upper, x = prep$x, weights = prep$weights,
+      event_weights = prep$event_weights,
       phases = prep$phases, covariate_counts = prep$covariate_counts,
       x_list = prep$x_list,
       objective = object$spec$objective %||% "likelihood")),
@@ -772,6 +773,7 @@
     v <- tryCatch(suppressWarnings(.hzr_logl_multiphase(
       unname(theta), prep$time, prep$status, time_lower = prep$time_lower,
       time_upper = prep$time_upper, x = prep$x, weights = prep$weights,
+      event_weights = prep$event_weights,
       phases = prep$phases, covariate_counts = prep$covariate_counts,
       x_list = prep$x_list,
       objective = object$spec$objective %||% "likelihood")),

@@ -522,20 +522,8 @@ NULL
 #'   weight, censored rows included, as in [stats::lm()]. Default `NULL` (unit
 #'   weights).
 #'
-#'   This is not the SAS `WEIGHT` statement. `WEIGHT` gives the value of an
-#'   event, such as its severity, and PROC HAZARD multiplies it into event and
-#'   interval-censored rows only: a right-censored row counts 1 whatever its
-#'   `WEIGHT`. Passing the `WEIGHT` variable straight to `weights` therefore
-#'   fits a different model whenever it is not 1 on censored rows, and a
-#'   censored row with weight 0 drops out. The SAS equivalent is
-#'   `weights = ifelse(status == 0, 1, WT)`, times the event count when
-#'   `EVENT` counts more than one event on a row, which is what
-#'   [hzr_translate_sas()] writes. That is the likelihood of HAZARD built
-#'   from its current source (C-Version 4.4.6). The older C-Version 4.3.0
-#'   build differs: it multiplies `WEIGHT` into an event row's log hazard
-#'   only, and leaves every row's cumulative hazard unweighted. A job with a
-#'   `WEIGHT` statement run under 4.3.0 therefore gives estimates that
-#'   `hazard()` does not reproduce (#805). With `data`, a name is looked up
+#'   This is not the SAS `WEIGHT` statement; see `event_weights` for that.
+#'   With `data`, a name is looked up
 #'   among its columns first and then in the calling environment, on both
 #'   interfaces. [stats::lm()] also looks in `data` first, but then in the
 #'   formula's environment rather than the caller's, so a formula built
@@ -555,6 +543,27 @@ NULL
 #'   before fitting, for example to a mean of 1. The point estimates do not
 #'   change; the standard errors do, because they scale with the total
 #'   weight (#513).
+#' @param event_weights Optional numeric vector of event weights
+#'   (non-negative, finite), for `dist = "multiphase"` only. Default `NULL`
+#'   (no event weighting). Each row's log hazard on an exact event, and its
+#'   interval density under `objective = "sas"`, is multiplied by its event
+#'   weight; the cumulative hazard is not. The estimand is a hazard of event
+#'   magnitude per unit of (case-weighted) exposure, so a row with event
+#'   weight 3 counts as three events over one row's follow-up, where a case
+#'   weight of 3 counts the row's follow-up three times as well. The two
+#'   combine: the event term carries `weights * event_weights`, and the
+#'   exposure `weights` alone. Conservation of Events conserves the
+#'   event-weighted count against the case-weighted cumulative hazard.
+#'
+#'   This is the SAS `WEIGHT` statement, as PROC HAZARD C-Version 4.3.0 (the
+#'   production build) and the source after `ehrlinger/hazard#57` apply it:
+#'   \eqn{c_1 w \log h + c_3 w \log \Delta H - (c_1 + c_2 + c_3) \Delta H}.
+#'   The SAS equivalent is `event_weights = ifelse(status == 0, 1, WT)` with
+#'   the event, interval or censoring count as `weights`, which is what
+#'   [hzr_translate_sas()] writes (#840). Interval-censored rows need
+#'   `objective = "sas"`, because the interval probability \eqn{\log(S(l) -
+#'   S(u))} has no separate event term to weight, and left-censored rows are
+#'   refused for the same reason. Evaluated and subset like `weights`.
 #' @param control Named list of control options (see Details).
 #' @param objective Which interval-censored contribution the multiphase
 #'   likelihood accumulates. `"likelihood"` (default) uses the interval
@@ -1134,6 +1143,7 @@ hazard <- function(formula = NULL,
                    weights = NULL,
                    control = list(),
                    objective = c("likelihood", "sas"),
+                   event_weights = NULL,
                    ...) {
 
   # #683: a multiphase fit is checked for a shape parameter at a limit, and
@@ -1159,7 +1169,8 @@ hazard <- function(formula = NULL,
                     status = substitute(status),
                     time_lower = substitute(time_lower),
                     time_upper = substitute(time_upper),
-                    weights = substitute(weights))
+                    weights = substitute(weights),
+                    event_weights = substitute(event_weights))
   # `fit` is read as the body reads it (`if (fit && ...)`), so `fit = 1`
   # fits and is checked, not fitted unchecked.
   if (isTRUE(as.logical(fit)) && identical(unname(dist), "multiphase") &&
@@ -1180,7 +1191,8 @@ hazard <- function(formula = NULL,
                           time_windows = time_windows, theta = theta,
                           dist = dist, phases = phases, fit = fit,
                           weights = weights, control = control,
-                          objective = objective, ...))
+                          objective = objective,
+                          event_weights = event_weights, ...))
     return(.hzr_limit_fit(inner, environment(), inputs, theta, control))
   }
   # The flag marks only this call as the layer's own. Cleared here, a
@@ -1339,10 +1351,11 @@ hazard <- function(formula = NULL,
     # column and in the calling frame silently read the calling frame's
     # vector. stats::lm() also looks in `data` first, but falls back to the
     # formula's environment, not the calling frame.
-    .hzr_warn_masked_ambiguity(arg_exprs["weights"], data,
-                               caller_env, interface = "formula",
+    .hzr_warn_masked_ambiguity(arg_exprs[c("weights", "event_weights")],
+                               data, caller_env, interface = "formula",
                                data_arg = data_arg)
     weights <- .hzr_mask_eval("weights", arg_exprs, data, inputs)
+    event_weights <- .hzr_mask_eval("event_weights", arg_exprs, data, inputs)
   }
 
   # Data masking on the vector path. `data` used to be consulted only by the
@@ -1358,7 +1371,8 @@ hazard <- function(formula = NULL,
       stop("'data' must be a data frame or a list.", call. = FALSE)
     }
     .hzr_warn_masked_ambiguity(
-      arg_exprs[c("time", "status", "time_lower", "time_upper", "weights")],
+      arg_exprs[c("time", "status", "time_lower", "time_upper", "weights",
+                  "event_weights")],
       data, caller_env, data_arg = data_arg
     )
     time <- .hzr_mask_eval("time", arg_exprs, data, inputs)
@@ -1366,6 +1380,7 @@ hazard <- function(formula = NULL,
     time_lower <- .hzr_mask_eval("time_lower", arg_exprs, data, inputs)
     time_upper <- .hzr_mask_eval("time_upper", arg_exprs, data, inputs)
     weights <- .hzr_mask_eval("weights", arg_exprs, data, inputs)
+    event_weights <- .hzr_mask_eval("event_weights", arg_exprs, data, inputs)
   }
 
   # After formula dispatch, require time and status
@@ -1502,6 +1517,7 @@ hazard <- function(formula = NULL,
     time_lower <- subset_rows(time_lower, "time_lower")
     time_upper <- subset_rows(time_upper, "time_upper")
     weights <- subset_rows(weights, "weights")
+    event_weights <- subset_rows(event_weights, "event_weights")
     # On the formula path `x` comes from model.matrix(), which can drop NA
     # rows, and is rebuilt below from the retained `data` anyway; only the
     # vector path's `x` is the caller's and must match.
@@ -1781,6 +1797,16 @@ hazard <- function(formula = NULL,
       stop("'weights' must be non-negative and finite.", call. = FALSE)
     }
   }
+  if (!is.null(event_weights)) {
+    event_weights <- .hzr_numeric_values(event_weights)
+    if (!is.numeric(event_weights) || length(event_weights) != n_obs) {
+      stop("'event_weights' must be a numeric vector of length ", n_obs, ".",
+           call. = FALSE)
+    }
+    if (any(event_weights < 0) || any(!is.finite(event_weights))) {
+      stop("'event_weights' must be non-negative and finite.", call. = FALSE)
+    }
+  }
   # Every likelihood branches on these four codes, and a row with any other
   # code falls through all of them and adds nothing: survival's interval
   # code 3, passed as a plain vector, was silently dropped (#231). NA is left
@@ -1826,6 +1852,20 @@ hazard <- function(formula = NULL,
   if (!is.character(dist) || length(dist) != 1 || is.na(dist) ||
         !nzchar(dist)) {
     stop("'dist' must be a non-empty character scalar.", call. = FALSE)
+  }
+  # Event weights (#840) are PROC HAZARD's WEIGHT: they multiply an event's
+  # log hazard, and the interval density under objective = "sas", while the
+  # exposure keeps `weights`. Only the multiphase likelihood carries them, and
+  # only on rows whose contribution has an event term to weight. Refused
+  # rather than ignored: a fit that dropped them would read as one that used
+  # them.
+  if (!is.null(event_weights)) {
+    if (!identical(unname(dist), "multiphase")) {
+      stop("'event_weights' is supported only for dist = \"multiphase\", ",
+           "the PROC HAZARD model; got dist = \"", dist, "\". Use ",
+           "'weights' for case weights.", call. = FALSE)
+    }
+    .hzr_check_event_weights_rows(event_weights, status, objective)
   }
 
   # Only the multiphase optimizer assembles its own starting values. The
@@ -2034,7 +2074,8 @@ hazard <- function(formula = NULL,
       x = x_fit, theta_start = theta, weights = weights,
       control = control,
       phases = phases, objective = objective,
-      formula_global = formula, data = data
+      formula_global = formula, data = data,
+      event_weights = event_weights
     ))
 
     fit_state$theta <- optim_result$par
@@ -2414,6 +2455,9 @@ hazard <- function(formula = NULL,
       # (formula path; NULL otherwise), so predict(newdata = ) can rebuild it.
       x_design = x_design,
       weights = weights,
+      # Multiplied into the event terms only, on top of `weights` (#840);
+      # NULL for an ordinary fit.
+      event_weights = event_weights,
       # Rows dropped for time = 0 before fitting (#374): every stored vector
       # above, and `frame`, is what remains.
       dropped_time_zero = n_dropped_time_zero,

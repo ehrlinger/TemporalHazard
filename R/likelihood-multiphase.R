@@ -760,6 +760,41 @@
 }
 
 
+#' Refuse event weights on rows with no separate event term
+#'
+#' `event_weights` (#840) multiply the log hazard of an exact event and, under
+#' `objective = "sas"`, the interval-density term. A left-censored row's
+#' `log(1 - exp(-H(u)))`, and an interval row's probability under `"likelihood"`,
+#' have no such term, so there is nothing for the weight to multiply. The
+#' internal guard behind `hazard()`'s own refusal: a direct internal caller
+#' must not get the argument silently ignored.
+#'
+#' @param event_weights `NULL` or a numeric vector the length of `status`.
+#' @param status Status codes.
+#' @param objective `"likelihood"` or `"sas"`.
+#' @return `NULL`, invisibly; stops otherwise.
+#' @keywords internal
+#' @noRd
+.hzr_check_event_weights_rows <- function(event_weights, status, objective) {
+  if (is.null(event_weights)) return(invisible(NULL))
+  if (length(event_weights) != length(status)) {
+    stop("'event_weights' has length ", length(event_weights), ", not ",
+         length(status), ", the number of rows.", call. = FALSE)
+  }
+  if (any(status == -1, na.rm = TRUE)) {
+    stop("'event_weights' cannot be used with left-censored rows: ",
+         "log(1 - exp(-H(u))) has no separate event term to weight.",
+         call. = FALSE)
+  }
+  if (objective == "likelihood" && any(status == 2, na.rm = TRUE)) {
+    stop("'event_weights' with interval-censored rows need objective = ",
+         "\"sas\": the interval probability has no separate event term.",
+         call. = FALSE)
+  }
+  invisible(NULL)
+}
+
+
 #' Interval-censored log-likelihood contribution
 #'
 #' The single place the interval-censored contribution is written.  Both
@@ -780,6 +815,11 @@
 #' @param weights Case weights. In a SAS parity run these are the ICENSOR
 #'   variable, which is a weight (a death count in an aggregated study), not
 #'   merely an indicator.
+#' @param event_weights `NULL`, or event weights for these rows (#840): they
+#'   multiply the interval-density term only, `log(dH / (u - l))`, and leave
+#'   the exposure `-H(u)` weighted by `weights` alone, as PROC HAZARD's
+#'   `WEIGHT` does. Only under `objective = "sas"`, where the two terms
+#'   separate; `hazard()` refuses them with interval rows otherwise.
 #' @param objective `"likelihood"` for the interval probability (the default,
 #'   and the only statistically consistent form) or `"sas"` for the
 #'   interval-mean-hazard density term `PROC HAZARD` accumulates. See
@@ -788,8 +828,16 @@
 #' @keywords internal
 .hzr_logl_interval <- function(cumhaz_lower, cumhaz_upper, lower, upper,
                                weights,
-                               objective = c("likelihood", "sas")) {
+                               objective = c("likelihood", "sas"),
+                               event_weights = NULL) {
   objective <- match.arg(objective)
+  # hazard() refuses this combination; a caller that reaches it anyway must
+  # not get the probability term with the event weights silently dropped.
+  if (!is.null(event_weights) && objective == "likelihood") {
+    stop("event_weights need objective = \"sas\" on interval-censored ",
+         "rows: the interval probability has no separate event term.",
+         call. = FALSE)
+  }
 
   # Data-defect guard, deliberately BEFORE the delta_h guard below.  A row
   # with u <= l almost always also yields delta_h <= 0, so checking
@@ -841,7 +889,14 @@
   # to exactly 0 once Lambda(u) > ~745, and log(0) would take the whole sum to
   # -Inf on a single high-cumulative-hazard row.  The additive form has no
   # such path and costs one fewer exp().
-  sum(weights * (-cumhaz_upper + log(delta_h) - log(upper - lower)))
+  if (is.null(event_weights)) {
+    return(sum(weights * (-cumhaz_upper + log(delta_h) - log(upper - lower))))
+  }
+  # Event weights (#840): the density term carries weights * event_weights,
+  # the exposure -H(u) carries weights only, as setlik.c does since
+  # ehrlinger/hazard#57 and production HAZARD 4.3.0 always did.
+  sum(weights * event_weights * (log(delta_h) - log(upper - lower))) -
+    sum(weights * cumhaz_upper)
 }
 
 
@@ -868,6 +923,11 @@
 #' @param objective Which interval-censored contribution to accumulate;
 #'   see `.hzr_logl_interval()`. Exact-event, right-censored and left-censored
 #'   rows are unaffected.
+#' @param event_weights `NULL`, or a vector the length of `time` (#840):
+#'   multiplied into the event terms only, `log h` on an exact event and the
+#'   interval density under `objective = "sas"`, on top of `weights`. The
+#'   cumulative hazard (exposure) stays weighted by `weights` alone. `NULL`
+#'   leaves every term exactly as before.
 #' @param return_gradient Logical (ignored; gradient via separate function).
 #' @param return_hessian Logical (ignored).
 #' @param ... Ignored.
@@ -876,6 +936,7 @@
 .hzr_logl_multiphase <- function(theta, time, status,
                                   time_lower = NULL, time_upper = NULL,
                                   x = NULL, weights = NULL,
+                                  event_weights = NULL,
                                   phases, covariate_counts, x_list,
                                   objective = c("likelihood", "sas"),
                                   return_gradient = FALSE,
@@ -884,6 +945,7 @@
 
   n <- length(time)
   if (is.null(weights)) weights <- rep(1, n)
+  .hzr_check_event_weights_rows(event_weights, status, objective)
 
   .hzr_check_sas_status(status, objective)
 
@@ -937,9 +999,19 @@
   if (any(idx_event)) {
     haz <- .hzr_multiphase_hazard(time, theta, phases, covariate_counts, x_list)
     if (any(!is.finite(haz[idx_event])) || any(haz[idx_event] <= 0)) return(-Inf)
-    logl <- logl + sum(weights[idx_event] *
-                         (log(haz[idx_event]) -
-                            (cumhaz[idx_event] - cumhaz_start[idx_event])))
+    if (is.null(event_weights)) {
+      logl <- logl + sum(weights[idx_event] *
+                           (log(haz[idx_event]) -
+                              (cumhaz[idx_event] - cumhaz_start[idx_event])))
+    } else {
+      # #840: the event weight multiplies log h only; the exposure keeps the
+      # case weight, as PROC HAZARD's WEIGHT does.
+      logl <- logl +
+        sum(weights[idx_event] * event_weights[idx_event] *
+              log(haz[idx_event])) -
+        sum(weights[idx_event] *
+              (cumhaz[idx_event] - cumhaz_start[idx_event]))
+    }
   }
 
   # Right-censored: w * [-(H(stop) - H(start))]
@@ -972,7 +1044,8 @@
       lower        = lower[idx_interval],
       upper        = upper[idx_interval],
       weights      = weights[idx_interval],
-      objective    = objective
+      objective    = objective,
+      event_weights = event_weights[idx_interval]
     )
   }
 
@@ -1011,6 +1084,7 @@
 .hzr_gradient_multiphase <- function(theta, time, status,
                                       time_lower = NULL, time_upper = NULL,
                                       x = NULL, weights = NULL,
+                                      event_weights = NULL,
                                       phases, covariate_counts, x_list,
                                       objective = c("likelihood", "sas"),
                                       sanitize = TRUE,
@@ -1026,6 +1100,10 @@
   p <- length(theta)
   grad <- numeric(p)
   if (is.null(weights)) weights <- rep(1, n)
+  .hzr_check_event_weights_rows(event_weights, status, objective)
+  # The weight on an event's log h (#840); the exposure terms below keep
+  # `weights`.
+  w_event <- if (is.null(event_weights)) weights else weights * event_weights
 
   # Feasibility check
   theta_split <- .hzr_split_theta(theta, phases, covariate_counts)
@@ -1245,7 +1323,7 @@
   if (length(idx_event) > 0) {
     h_event <- h_t[idx_event]
     h_event <- pmax(h_event, .Machine$double.xmin)
-    inv_h[idx_event] <- weights[idx_event] / h_event
+    inv_h[idx_event] <- w_event[idx_event] / h_event
   }
 
   # -- Assemble gradient per phase -------------------------------------------
@@ -1458,7 +1536,8 @@
         lower        = lower[idx_interval],
         upper        = upper[idx_interval],
         weights      = w_iv,
-        objective    = objective
+        objective    = objective,
+        event_weights = event_weights[idx_interval]
       )
     }
     eps_rel <- sqrt(.Machine$double.eps)
@@ -2257,12 +2336,14 @@
 .hzr_constrained_hessian <- function(theta, time, status,
                                      time_lower = NULL, time_upper = NULL,
                                      x = NULL, weights = NULL,
-                                     phases, covariate_counts, x_list) {
+                                     phases, covariate_counts, x_list,
+                                     event_weights = NULL) {
   H <- .hzr_hessian_multiphase(
     theta, time = time, status = status,
     time_lower = time_lower, time_upper = time_upper,
     x = x, weights = weights,
-    phases = phases, covariate_counts = covariate_counts, x_list = x_list
+    phases = phases, covariate_counts = covariate_counts, x_list = x_list,
+    event_weights = event_weights
   )
   terms <- .hzr_constraint_terms(theta, phases, covariate_counts)
   if (is.null(H) || length(terms) == 0L) return(H)
@@ -2275,7 +2356,7 @@
   score <- .hzr_gradient_multiphase(
     theta = theta, time = time, status = status,
     time_lower = time_lower, time_upper = time_upper, x = x,
-    weights = weights, phases = phases,
+    weights = weights, event_weights = event_weights, phases = phases,
     covariate_counts = covariate_counts, x_list = x_list,
     sanitize = FALSE
   )
@@ -2343,14 +2424,16 @@
 #'
 #' @inheritParams .hzr_optim_multiphase
 #' @return A list with the row-aligned `time`, `status`, `time_lower`,
-#'   `time_upper`, `x` and `weights`, plus `x_list` (per-phase designs,
+#'   `time_upper`, `x`, `weights` and `event_weights`, plus `x_list`
+#'   (per-phase designs,
 #'   carrying the `from_formula` attribute), `covariate_counts` and
 #'   `x_design`.
 #' @keywords internal
 #' @noRd
 .hzr_multiphase_designs <- function(time, status, time_lower = NULL,
                                     time_upper = NULL, x = NULL,
-                                    weights = NULL, phases, data = NULL) {
+                                    weights = NULL, phases, data = NULL,
+                                    event_weights = NULL) {
   # --- Resolve per-phase design matrices and covariate counts ----------------
   # Build phase-specific design matrices with na.action = na.pass so that
   # rows with NA covariates are preserved (not silently dropped).  We then
@@ -2407,6 +2490,7 @@
     if (!is.null(time_lower)) time_lower <- time_lower[keep]
     if (!is.null(time_upper)) time_upper <- time_upper[keep]
     if (!is.null(weights))    weights    <- weights[keep]
+    if (!is.null(event_weights)) event_weights <- event_weights[keep]
     if (!is.null(x))          x          <- x[keep, , drop = FALSE]
     for (nm in names(phases)) {
       if (!is.null(x_list[[nm]])) {
@@ -2424,6 +2508,7 @@
   }, logical(1))
   list(time = time, status = status, time_lower = time_lower,
        time_upper = time_upper, x = x, weights = weights,
+       event_weights = event_weights,
        x_list = x_list, covariate_counts = covariate_counts,
        x_design = x_design, rows_used = !drop_rows)
 }
@@ -2451,6 +2536,8 @@
 #'   formula evaluation).
 #' @param objective Which interval-censored contribution to accumulate;
 #'   see `.hzr_logl_interval()`.
+#' @param event_weights `NULL`, or event weights (#840); see
+#'   `.hzr_logl_multiphase()`.
 #' @return List with par (internal scale), value, convergence, vcov, etc.
 
 
@@ -2464,7 +2551,8 @@
                                    phases,
                                    objective = c("likelihood", "sas"),
                                    formula_global = NULL,
-                                   data = NULL) {
+                                   data = NULL,
+                                   event_weights = NULL) {
 
   objective <- match.arg(objective)
 
@@ -2475,7 +2563,8 @@
   # --- Resolve per-phase design matrices and covariate counts ----------------
   built_designs <- .hzr_multiphase_designs(
     time, status, time_lower = time_lower, time_upper = time_upper, x = x,
-    weights = weights, phases = phases, data = data
+    weights = weights, phases = phases, data = data,
+    event_weights = event_weights
   )
   time             <- built_designs$time
   status           <- built_designs$status
@@ -2483,6 +2572,7 @@
   time_upper       <- built_designs$time_upper
   x                <- built_designs$x
   weights          <- built_designs$weights
+  event_weights    <- built_designs$event_weights
   x_list           <- built_designs$x_list
   covariate_counts <- built_designs$covariate_counts
   x_design         <- built_designs$x_design
@@ -2540,7 +2630,7 @@
     .hzr_logl_multiphase(
       theta = theta, time = time, status = status,
       time_lower = time_lower, time_upper = time_upper,
-      x = x, weights = weights,
+      x = x, weights = weights, event_weights = event_weights,
       phases = phases, covariate_counts = covariate_counts,
       x_list = x_list, objective = objective, ...
     )
@@ -2560,10 +2650,13 @@
 
   gradient_fn <- function(theta, time, status, time_lower, time_upper, x,
                           weights = NULL, sanitize = TRUE, ...) {
+    # The CoE gradient below asks for the score of every row read as
+    # right-censored; there are then no event terms, and event weights
+    # would only fail the length check if the rows differed.
     grad <- .hzr_gradient_multiphase(
       theta = theta, time = time, status = status,
       time_lower = time_lower, time_upper = time_upper, x = x,
-      weights = weights,
+      weights = weights, event_weights = event_weights,
       phases = phases, covariate_counts = covariate_counts, x_list = x_list,
       objective = objective, sanitize = sanitize,
       phase_cache = list(...)$phase_cache
@@ -2656,7 +2749,10 @@
   }
 
   if (use_conserve && length(phases) >= 2L) {
-    total_events <- sum(weights[status != 0])
+    # Observed events carry the event weights (#840); the predicted side,
+    # sum(weights * H), carries the case weights only.
+    w_event <- if (is.null(event_weights)) weights else weights * event_weights
+    total_events <- sum(w_event[status != 0])
     if (total_events > 0) {
       # Initial CoE scaling: adjust all log_mu proportionally (weighted sums
       # so the scaling is consistent with total_events).
@@ -2943,7 +3039,7 @@
     H_full <- .hzr_constrained_hessian(
       theta_full, time = time, status = status,
       time_lower = time_lower, time_upper = time_upper,
-      x = x, weights = weights,
+      x = x, weights = weights, event_weights = event_weights,
       phases = phases, covariate_counts = covariate_counts, x_list = x_list
     )
     if (is.null(H_full)) return(NULL)
@@ -3395,7 +3491,7 @@
         .hzr_constrained_hessian(
           base_theta, time = time, status = status,
           time_lower = time_lower, time_upper = time_upper,
-          x = x, weights = weights,
+          x = x, weights = weights, event_weights = event_weights,
           phases = phases, covariate_counts = covariate_counts,
           x_list = x_list
         ),
@@ -3530,7 +3626,8 @@
                         weights = weights)
     },
     phases = phases, covariate_counts = covariate_counts, x_list = x_list,
-    time = time, status = status, time_lower = time_lower, weights = weights
+    time = time, status = status, time_lower = time_lower, weights = weights,
+    event_weights = event_weights
   ))
 
   # Store phase metadata for downstream use (predict, summary)

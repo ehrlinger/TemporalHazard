@@ -117,7 +117,8 @@ sas_job_shape <- function(job) {
 #' Build a synthetic data frame per dataset the job's emitted calls name.
 #'
 #' Column roles are read off the argument they appear in -- `time=`,
-#' `status=`, `time_lower=`, `weights=`, and the phase formulas -- so the
+#' `status=`, `time_lower=`, `weights=`, `event_weights=`, and the phase
+#' formulas -- so the
 #' values are at least of the right kind (positive times, 0/1 status, an
 #' entry time below the event time).
 #'
@@ -211,6 +212,7 @@ sas_synth_data <- function(job, n = 24L) {
       add(d, "status", .sas_syms(a$status))
       add(d, "lower", .sas_syms(a$time_lower))
       add(d, "wt", .sas_syms(a$weights))
+      add(d, "wt", .sas_syms(a$event_weights))
       add(d, "cov", .sas_syms(a$phases))
     }
   }

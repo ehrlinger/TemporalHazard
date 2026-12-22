@@ -50,6 +50,12 @@ it gives −180.407 and early `AGE` −0.00229. A listing from that binary will
 fail the parity test, by design. `run.sh` writes the build that ran into
 `weighted_meta.txt` as `hazard_c_version`, and the test checks it.
 
+Since #840 that 4.4.6 likelihood is `hazard()` with the `WEIGHT` variable
+as case `weights`, which is what this fixture tests. The 4.3.0 likelihood,
+restored in the HAZARD source by `ehrlinger/hazard#57`, is `hazard()` with
+the `WEIGHT` variable as `event_weights`, and it is what
+`hzr_translate_sas()` now writes.
+
 To run a source build, point `HAZAPPS` at the folder holding it. The
 `%HAZARD` macro calls `hazard.exe`, so copy the Linux binary `hazard` to
 that name. `run.sh` passes `HAZAPPS` with `sas -set`, because the lri site

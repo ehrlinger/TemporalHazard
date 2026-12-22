@@ -12,6 +12,7 @@
   time_upper = NULL,
   x = NULL,
   weights = NULL,
+  event_weights = NULL,
   phases,
   covariate_counts,
   x_list,
@@ -38,6 +39,12 @@ means no entry (the mixed-interval layout); see
 \item{time_upper}{Optional upper bounds for left/interval censoring.}
 
 \item{x}{Design matrix (unused directly; kept for interface compatibility).}
+
+\item{event_weights}{\code{NULL}, or a vector the length of \code{time} (#840):
+multiplied into the event terms only, \verb{log h} on an exact event and the
+interval density under \code{objective = "sas"}, on top of \code{weights}. The
+cumulative hazard (exposure) stays weighted by \code{weights} alone. \code{NULL}
+leaves every term exactly as before.}
 
 \item{phases}{Named list of validated \code{hzr_phase} objects.}
 

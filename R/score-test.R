@@ -310,7 +310,8 @@
     -.hzr_logl_multiphase(
       par, time = d$time, status = d$status,
       time_lower = d$time_lower, time_upper = d$time_upper,
-      x = d$x, weights = d$weights, phases = phases,
+      x = d$x, weights = d$weights, event_weights = d$event_weights,
+      phases = phases,
       covariate_counts = covariate_counts, x_list = x_list,
       objective = .hzr_fit_objective(current)
     )
@@ -351,7 +352,7 @@
     .hzr_hessian_multiphase(
       theta, time = d$time, status = d$status,
       time_lower = d$time_lower, time_upper = d$time_upper,
-      x = d$x, weights = d$weights,
+      x = d$x, weights = d$weights, event_weights = d$event_weights,
       phases = phases,
       covariate_counts = current$fit$covariate_counts,
       x_list = current$fit$x_list
@@ -650,7 +651,7 @@
     .hzr_gradient_multiphase(
       exp_$theta, time = d$time, status = d$status,
       time_lower = d$time_lower, time_upper = d$time_upper,
-      x = d$x, weights = d$weights,
+      x = d$x, weights = d$weights, event_weights = d$event_weights,
       phases = exp_$phases,
       covariate_counts = exp_$covariate_counts,
       x_list = exp_$x_list,
@@ -677,7 +678,7 @@
     .hzr_hessian_multiphase(
       exp_$theta, time = d$time, status = d$status,
       time_lower = d$time_lower, time_upper = d$time_upper,
-      x = d$x, weights = d$weights,
+      x = d$x, weights = d$weights, event_weights = d$event_weights,
       phases = exp_$phases,
       covariate_counts = exp_$covariate_counts,
       x_list = exp_$x_list
@@ -824,7 +825,9 @@
     list(status = input(d$status, .hzr_status_column(call, formula_fit)),
          `time_lower` = input(d$time_lower, lower_col),
          `time_upper` = upper,
-         weights = input(d$weights, .hzr_call_column(call$weights))),
+         weights = input(d$weights, .hzr_call_column(call$weights)),
+         event_weights = input(d$event_weights,
+                               .hzr_call_column(call$event_weights))),
     global_x,
     unlist(lapply(names(xl), function(ph) {
       cols(xl[[ph]], paste0("phase `", ph, "` covariate"))
@@ -1032,7 +1035,8 @@
     # consistent with any row order.
     stored_rows <- !.hzr_is_formula_fit(current,
                                         !is.null(current$call$formula)) ||
-      !is.null(current$data$weights)
+      !is.null(current$data$weights) ||
+      !is.null(current$data$event_weights)
     if (stored_rows) {
       moved <- .hzr_score_rows_moved(current, data)
       if (length(moved)) stop(.hzr_rows_moved_message(moved), call. = FALSE)

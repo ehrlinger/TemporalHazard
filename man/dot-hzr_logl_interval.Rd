@@ -10,7 +10,8 @@
   lower,
   upper,
   weights,
-  objective = c("likelihood", "sas")
+  objective = c("likelihood", "sas"),
+  event_weights = NULL
 )
 }
 \arguments{
@@ -32,6 +33,12 @@ merely an indicator.}
 and the only statistically consistent form) or \code{"sas"} for the
 interval-mean-hazard density term \verb{PROC HAZARD} accumulates. See
 \code{inst/dev/SAS-INTERVAL-OBJECTIVE-DESIGN.md}.}
+
+\item{event_weights}{\code{NULL}, or event weights for these rows (#840): they
+multiply the interval-density term only, \code{log(dH / (u - l))}, and leave
+the exposure \code{-H(u)} weighted by \code{weights} alone, as PROC HAZARD's
+\code{WEIGHT} does. Only under \code{objective = "sas"}, where the two terms
+separate; \code{hazard()} refuses them with interval rows otherwise.}
 }
 \value{
 Scalar summed contribution; \code{-Inf} for infeasible parameters.

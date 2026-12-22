@@ -38,12 +38,14 @@
 #' @param phases,covariate_counts,x_list The fit's phase specification.
 #' @param time,status,time_lower,weights The rows the likelihood read.
 #' @param delta The gain the certificate must exceed.
+#' @param event_weights `NULL`, or the fit's event weights (#840).
 #' @return A boundary record, or `NULL`.
 #' @keywords internal
 #' @noRd
 .hzr_g3_corner_record <- function(theta, value, objective_fn, k, phases,
                                   covariate_counts, x_list, time, status,
-                                  time_lower, weights, delta = 0.01) {
+                                  time_lower, weights, delta = 0.01,
+                                  event_weights = NULL) {
   nm <- names(phases)[[k]]
   key <- function(p) paste0(nm, ".", p)
   if (!all(key(c("log_mu", "log_tau", "gamma", "alpha", "eta")) %in%
@@ -67,6 +69,8 @@
   entry <- .hzr_multiphase_entry(time, status, time_lower)
   if (is.null(entry)) entry <- rep(0, length(time))
   ev <- status == 1 & w > 0
+  # The weight on an event's log h (#840); the exposure keeps `w`.
+  w_ev <- if (is.null(event_weights)) w else w * event_weights
 
   # Every other phase at the fit: this phase's intercept sent to exp(-745).
   split <- .hzr_split_theta(theta, phases, covariate_counts)
@@ -103,7 +107,7 @@
               .hzr_g3_corner_law(entry[has_entry], tau, a)$log_G)
     }
     haz <- h_other[ev] + exp(log_mu + offset[ev] + shape$log_g[ev])
-    v <- sum(w[ev] * log(haz)) - sum(w * (cum_other + cum))
+    v <- sum(w_ev[ev] * log(haz)) - sum(w * (cum_other + cum))
     if (is.finite(v)) v else -Inf
   }
   best_log_mu <- function(tau, a) {
@@ -211,7 +215,8 @@
 #' @noRd
 .hzr_g3_corner_supremum <- function(theta, value, converged, objective_fn,
                                     phases, covariate_counts, x_list, time,
-                                    status, time_lower, weights) {
+                                    status, time_lower, weights,
+                                    event_weights = NULL) {
   # Right-censored and exact rows only: the corner search is written for
   # them. Anything else is not examined, which costs power, never a false
   # record, since only the certificate can fire.
@@ -228,7 +233,8 @@
     rec <- tryCatch(
       .hzr_g3_corner_record(theta, value, objective_fn, k, phases,
                             covariate_counts, x_list, time, status,
-                            time_lower, weights),
+                            time_lower, weights,
+                            event_weights = event_weights),
       error = function(e) NULL
     )
     if (!is.null(rec)) out[[length(out) + 1L]] <- rec

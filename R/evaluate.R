@@ -238,7 +238,8 @@ hzr_evaluate <- function(object, theta, times = NULL) {
 #'
 #' @param object A `hazard` object.
 #' @return A list with `time`, `status`, `time_lower`, `time_upper`, `x`,
-#'   `weights` (row-aligned, window-expanded), `x_list` and
+#'   `weights` (row-aligned, window-expanded), `event_weights` (#840; `NULL`
+#'   for an ordinary fit), `x_list` and
 #'   `covariate_counts` for a multiphase model, `n_par`, the model's
 #'   parameter count, and `names`, the parameter names where the model has
 #'   them.
@@ -260,10 +261,10 @@ hzr_evaluate <- function(object, theta, times = NULL) {
     built <- .hzr_multiphase_designs(
       d$time, d$status, time_lower = d$time_lower, time_upper = d$time_upper,
       x = x, weights = d$weights, phases = object$spec$phases,
-      data = d$frame
+      data = d$frame, event_weights = d$event_weights
     )
     out <- built[c("time", "status", "time_lower", "time_upper", "x",
-                   "weights")]
+                   "weights", "event_weights")]
     out$x_list <- built$x_list
     out$covariate_counts <- built$covariate_counts
     # The fit's own naming, not hzr_theta_names() over colnames(): a design
@@ -345,6 +346,7 @@ hzr_evaluate <- function(object, theta, times = NULL) {
       unname(theta), prepared$time, prepared$status,
       time_lower = prepared$time_lower, time_upper = prepared$time_upper,
       x = prepared$x, weights = prepared$weights,
+      event_weights = prepared$event_weights,
       phases = .hzr_validate_phases(object$spec$phases),
       covariate_counts = prepared$covariate_counts, x_list = prepared$x_list,
       objective = object$spec$objective %||% "likelihood"

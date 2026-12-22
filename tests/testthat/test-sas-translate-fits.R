@@ -3390,11 +3390,13 @@ test_that("a translated ICENSOR job reproduces PROC HAZARD's fit (#543)", {
                             comment.char = "#", stringsAsFactors = FALSE)
   expect_identical(nrow(oracle), 44L)
   expect_identical(sum(oracle$degenerate != "none"), 20L)
-  # The binary prints no fit for the all-early-shapes-fixed model (see #540):
-  # six rows, all of model 4. Every other row is compared.
+  # Regenerated on a build after ehrlinger/hazard#47 and #57: the
+  # all-early-shapes-fixed model (#540) now prints a fit, and the weighted
+  # rows carry the WEIGHT likelihood production HAZARD 4.3.0 fits (#840).
+  # Every row is compared.
   fitted <- !is.na(oracle$loglik)
-  expect_identical(sum(!fitted), 6L)
-  expect_true(all(oracle$model[!fitted] == 4L))
+  expect_identical(sum(!fitted), 0L)
+  expect_identical(sum(oracle$weighted), 10L)
   compared <- 0L
   for (k in which(fitted)) {
     D <- .p543_data(oracle$every[[k]], oracle$width[[k]],
@@ -3421,7 +3423,7 @@ test_that("a translated ICENSOR job reproduces PROC HAZARD's fit (#543)", {
     }
     compared <- compared + 1L
   }
-  expect_identical(compared, 38L)
+  expect_identical(compared, 44L)
 })
 
 test_that("degenerate ICENSOR bounds are resolved as readct.c does, and counted (#543)", {

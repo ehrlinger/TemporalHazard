@@ -209,13 +209,23 @@ hzr_deciles <- function(object, time, groups = 10L,
   weights <- object$data$weights
   if (is.null(weights)) weights <- rep(1, n_obs)
   dcumhaz    <- cumhaz_fu - .hzr_cumhaz_at_entry(object, event_time)
+  # Event weights (#840) weight the observed events only, as the fit's
+  # Conservation of Events does: sum(w * H) = sum(w * ew * d).
+  w_event <- if (is.null(object$data$event_weights)) {
+    weights
+  } else {
+    weights * object$data$event_weights
+  }
   expected_i <- weights * dcumhaz
-  observed   <- weights * as.numeric(status == 1)
+  observed   <- w_event * as.numeric(status == 1)
   # The chi-square divides by the Poisson variance of the weighted count,
   # sum(w^2 * dH), not by E: (O - E)^2 / E grows with the weights' scale, so
   # rescaling them would move the p-value without changing the fit. With unit
-  # weights the two are the same.
-  variance_i <- weights^2 * dcumhaz
+  # weights the two are the same. Under event weights the count is
+  # compound Poisson: events of magnitude ew arrive at rate dH / ew, so the
+  # variance is w^2 * ew * dH, which keeps the chi-square free of the units
+  # of ew (#840).
+  variance_i <- weights * w_event * dcumhaz
   n_included   <- n_obs
   n_excluded   <- 0L
 
@@ -931,8 +941,13 @@ hzr_gof <- function(object, time_grid = NULL) {
 
   # A weighted fit conserves weighted events, sum(w * H) = sum(w * d), so both
   # tallies carry the case weights.
+  # Event weights (#840) weight the observed side only, as the fit's
+  # Conservation of Events does.
   subject_expected <- obs_weights * (h_exit - h_entry)
   subject_observed <- obs_weights * obs_status
+  if (!is.null(object$data$event_weights)) {
+    subject_observed <- subject_observed * object$data$event_weights
+  }
 
   # Each subject is placed by its timefix-adjusted exit time, which is a
   # Kaplan-Meier time, or by its raw time when a custom grid holds the raw
@@ -2869,6 +2884,9 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
   } else {
     NULL
   }
+  # Event weights (#840) are only ever stored, never re-evaluated: they did
+  # not exist before `object$data` carried them.
+  orig_event_weights <- object$data$event_weights
 
   # Select-mode: fail loud on a structurally invalid scope (wrong type, an
   # unnamed list for a multiphase fit, an unknown phase name) up front, by
@@ -3126,12 +3144,16 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
     boot_data <- orig_data[idx, , drop = FALSE] # nolint: object_usage_linter.
     # boot_weights is referenced via quote() inside eval -- lintr cannot trace it
     boot_weights <- if (is.null(orig_weights)) NULL else orig_weights[idx] # nolint: object_usage_linter.
+    boot_event_weights <- orig_event_weights[idx] # nolint: object_usage_linter.
 
     # Fresh child of the fitting environment per replicate, carrying this
     # replicate's resample bindings (referenced via quote() in the call below).
     rep_env <- new.env(parent = eval_env)
     assign("boot_data", boot_data, envir = rep_env)
     if (!is.null(orig_weights)) assign("boot_weights", boot_weights, envir = rep_env)
+    if (!is.null(orig_event_weights)) {
+      assign("boot_event_weights", boot_event_weights, envir = rep_env)
+    }
     # Vector-interface arguments follow the same index as the rows.
     if (vector_interface) {
       for (a in names(vec_orig)) {
@@ -3158,6 +3180,9 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
           cl_base <- cl
           cl_base$data <- quote(boot_data)
           if (!is.null(orig_weights)) cl_base$weights <- quote(boot_weights)
+          if (!is.null(orig_event_weights)) {
+            cl_base$event_weights <- quote(boot_event_weights)
+          }
           for (a in names(vec_orig)) {
             cl_base[[a]] <- as.name(paste0("boot_", a))
           }
@@ -3206,6 +3231,9 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
           cl_boot <- cl
           cl_boot$data <- quote(boot_data)
           if (!is.null(orig_weights)) cl_boot$weights <- quote(boot_weights)
+          if (!is.null(orig_event_weights)) {
+            cl_boot$event_weights <- quote(boot_event_weights)
+          }
           for (a in names(vec_orig)) {
             cl_boot[[a]] <- as.name(paste0("boot_", a))
           }
