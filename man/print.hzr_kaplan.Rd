@@ -24,10 +24,10 @@ invisibly. The data frame has one row per event time (or all times when
 \code{n_event} (events in interval),
 \code{n_censor} (censored observations in interval),
 \code{survival} (Kaplan-Meier survival estimate),
-\code{std_err} (Greenwood standard error on log-hazard scale),
+\code{std_err} (Greenwood standard error of survival),
 \code{cl_lower}, \code{cl_upper} (logit-transformed confidence limits
 on the survival scale),
-\code{cumhaz} (Nelson-Aalen cumulative hazard),
+\code{cumhaz} (cumulative hazard, -log(survival)),
 \code{hazard} (interval hazard estimate),
 \code{density} (estimated event density),
 \code{life} (life-table life expectancy contribution).
