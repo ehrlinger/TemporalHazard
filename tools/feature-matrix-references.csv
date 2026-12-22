@@ -10,7 +10,7 @@ Multiphase likelihood and optimizer,test-sas-parity.R,hm.death.AVC.deciles: 2-ph
 Multiphase likelihood and optimizer,test-sas-parity.R,hz.te123.OMC fit 2: modulated renewal + late covariates matches SAS LL/MLEs,SAS
 Multiphase likelihood and optimizer,test-bhdead-sas-parity.R,multiphase shape fit reproduces the SAS shape fit,SAS
 Entry times (left truncation),test-sas-parity.R,hz.te123.OMC fit 1: left-truncated 2-phase shape params match SAS,SAS
-Observation weights,test-sas-parity.R,hz.tm123.OMC: morbidity-weighted 2-phase shape params match SAS,SAS
+Observation weights,test-sas-parity.R,hz.tm123.OMC: morbidity-weighted 2-phase fit matches HAZARD 4.3.0,SAS
 Observation weights,test-weights-sas-parity.R,AVC fractional-weight fit: R covariate estimates match SAS,SAS
 Observation weights,test-weights-sas-parity.R,AVC fractional-weight fit: R log-likelihood matches SAS,SAS
 Prediction (predict.hazard),test-sas-parity.R,hp.death.AVC: HAZPRED survival/hazard nomogram matches SAS,SAS
