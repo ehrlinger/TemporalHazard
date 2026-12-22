@@ -77,5 +77,17 @@ test_that("the vignette's stored multivariable fit matches a refit", {
   co_new <- summary(refit)$coefficients
   co_old <- summary(stored)$coefficients
   expect_identical(rownames(co_new), rownames(co_old))
-  expect_equal(co_new, co_old, tolerance = 1e-4)
+  # A p-value magnifies a shift in z: two CI machines whose z agreed within the
+  # tolerance gave 0.05810 and 0.05812, which did not. So z is held to the
+  # stored one, and each table's p-values to its own z. Logs, because a plain
+  # comparison averages over the rows and would miss a wrong p of 1e-24.
+  shared <- c("estimate", "std_error", "z_stat")
+  expect_identical(names(co_new), c(shared, "p_value"))
+  expect_identical(names(co_old), names(co_new))
+  expect_equal(co_new[shared], co_old[shared], tolerance = 1e-4)
+  for (co in list(co_new, co_old)) {
+    expect_equal(log(co$p_value),
+                 log(2) + stats::pnorm(-abs(co$z_stat), log.p = TRUE),
+                 tolerance = 1e-12)
+  }
 })
