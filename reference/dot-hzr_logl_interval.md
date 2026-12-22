@@ -16,7 +16,8 @@ different objective than the one it evaluates.
   lower,
   upper,
   weights,
-  objective = c("likelihood", "sas")
+  objective = c("likelihood", "sas"),
+  event_weights = NULL
 )
 ```
 
@@ -50,6 +51,16 @@ different objective than the one it evaluates.
   statistically consistent form) or `"sas"` for the interval-mean-hazard
   density term `PROC HAZARD` accumulates. See
   `inst/dev/SAS-INTERVAL-OBJECTIVE-DESIGN.md`.
+
+- event_weights:
+
+  `NULL`, or event weights for these rows (#840): they multiply the
+  interval-density term only, `log(dH / (u - l))`, and leave the
+  exposure `-H(u)` weighted by `weights` alone, as PROC HAZARD's
+  `WEIGHT` does. Only under `objective = "sas"`, where the two terms
+  separate;
+  [`hazard()`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md)
+  refuses them with interval rows otherwise.
 
 ## Value
 

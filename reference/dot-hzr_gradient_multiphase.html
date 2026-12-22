@@ -85,6 +85,7 @@ the side of <code>m</code> near <code>m = 0</code>, where the phase family has a
 <span>  time_upper <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  x <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  weights <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  event_weights <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  <span class="va">phases</span>,</span>
 <span>  <span class="va">covariate_counts</span>,</span>
 <span>  <span class="va">x_list</span>,</span>
@@ -126,6 +127,14 @@ means no entry (the mixed-interval layout); see
 
 <dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
 <dd><p>Design matrix (unused directly; kept for interface compatibility).</p></dd>
+
+
+<dt id="arg-event-weights">event_weights<a class="anchor" aria-label="anchor" href="#arg-event-weights"></a></dt>
+<dd><p><code>NULL</code>, or a vector the length of <code>time</code> (#840):
+multiplied into the event terms only, <code>log h</code> on an exact event and the
+interval density under <code>objective = "sas"</code>, on top of <code>weights</code>. The
+cumulative hazard (exposure) stays weighted by <code>weights</code> alone. <code>NULL</code>
+leaves every term exactly as before.</p></dd>
 
 
 <dt id="arg-phases">phases<a class="anchor" aria-label="anchor" href="#arg-phases"></a></dt>

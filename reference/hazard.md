@@ -24,6 +24,7 @@ hazard(
   weights = NULL,
   control = list(),
   objective = c("likelihood", "sas"),
+  event_weights = NULL,
   ...
 )
 ```
@@ -239,22 +240,9 @@ hazard(
   [`stats::lm()`](https://rdrr.io/r/stats/lm.html). Default `NULL` (unit
   weights).
 
-  This is not the SAS `WEIGHT` statement. `WEIGHT` gives the value of an
-  event, such as its severity, and PROC HAZARD multiplies it into event
-  and interval-censored rows only: a right-censored row counts 1
-  whatever its `WEIGHT`. Passing the `WEIGHT` variable straight to
-  `weights` therefore fits a different model whenever it is not 1 on
-  censored rows, and a censored row with weight 0 drops out. The SAS
-  equivalent is `weights = ifelse(status == 0, 1, WT)`, times the event
-  count when `EVENT` counts more than one event on a row, which is what
-  [`hzr_translate_sas()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_translate_sas.md)
-  writes. That is the likelihood of HAZARD built from its current source
-  (C-Version 4.4.6). The older C-Version 4.3.0 build differs: it
-  multiplies `WEIGHT` into an event row's log hazard only, and leaves
-  every row's cumulative hazard unweighted. A job with a `WEIGHT`
-  statement run under 4.3.0 therefore gives estimates that `hazard()`
-  does not reproduce (#805). With `data`, a name is looked up among its
-  columns first and then in the calling environment, on both interfaces.
+  This is not the SAS `WEIGHT` statement; see `event_weights` for that.
+  With `data`, a name is looked up among its columns first and then in
+  the calling environment, on both interfaces.
   [`stats::lm()`](https://rdrr.io/r/stats/lm.html) also looks in `data`
   first, but then in the formula's environment rather than the caller's,
   so a formula built inside another function does not bring that
@@ -295,6 +283,47 @@ hazard(
   they are checked when the argument is supplied, including under
   `fit = FALSE`, which therefore stops rather than returning an unusable
   object.
+
+- event_weights:
+
+  Optional numeric vector of event weights (non-negative, finite), for
+  `dist = "multiphase"` only. Default `NULL` (no event weighting). Each
+  row's log hazard on an exact event, and its interval density under
+  `objective = "sas"`, is multiplied by its event weight; the cumulative
+  hazard is not. The estimand is a hazard of event magnitude per unit of
+  (case-weighted) exposure, so a row with event weight 3 counts as three
+  events over one row's follow-up, where a case weight of 3 counts the
+  row's follow-up three times as well. The two combine: the event term
+  carries `weights * event_weights`, and the exposure `weights` alone.
+  Conservation of Events conserves the event-weighted count against the
+  case-weighted cumulative hazard.
+
+  This is the SAS `WEIGHT` statement, as PROC HAZARD C-Version 4.3.0
+  (the production build) and the source after `ehrlinger/hazard#57`
+  apply it: \\c_1 w \log h + c_3 w \log \Delta H - (c_1 + c_2 + c_3)
+  \Delta H\\. The SAS equivalent is
+  `event_weights = ifelse(status == 0, 1, WT)` with the event, interval
+  or censoring count as `weights`, which is what
+  [`hzr_translate_sas()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_translate_sas.md)
+  writes (#840). Interval-censored rows need `objective = "sas"`,
+  because the interval probability \\\log(S(l) - S(u))\\ has no separate
+  event term to weight, and left-censored rows are refused for the same
+  reason. Evaluated and subset like `weights`.
+
+  Event weights that are not counts make the fit a quasi-likelihood. The
+  standard errors depend on their units: multiply them all by k and
+  every `log_mu` moves by \\\log k\\ while its standard error falls by
+  \\\sqrt{k}\\. Compare the log-likelihood and AIC only between fits
+  with the same event weights; the log-likelihood scales with their
+  units and the parameter count does not, so AIC-based selection
+  ([`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md)
+  with `criterion = "aic"`) can choose a different model when they are
+  rescaled. \\\exp(-H)\\ is no longer the probability of remaining
+  event-free, so `predict(type = "survival")` and the Kaplan-Meier
+  overlay in
+  [`hzr_gof()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_gof.md)
+  do not compare as they do for an unweighted fit. A fit with event
+  weights that sum to 0 over the event rows is refused.
 
 - ...:
 

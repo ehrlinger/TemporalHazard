@@ -90,6 +90,7 @@ optimize to produce fitted estimates.</p>
 <span>  weights <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  objective <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"likelihood"</span>, <span class="st">"sas"</span><span class="op">)</span>,</span>
+<span>  event_weights <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -288,20 +289,8 @@ column and the column of prediction times in the decomposed output of
 Each observation's log-likelihood contribution is multiplied by its
 weight, censored rows included, as in <code><a href="https://rdrr.io/r/stats/lm.html" class="external-link">stats::lm()</a></code>. Default <code>NULL</code> (unit
 weights).</p>
-<p>This is not the SAS <code>WEIGHT</code> statement. <code>WEIGHT</code> gives the value of an
-event, such as its severity, and PROC HAZARD multiplies it into event and
-interval-censored rows only: a right-censored row counts 1 whatever its
-<code>WEIGHT</code>. Passing the <code>WEIGHT</code> variable straight to <code>weights</code> therefore
-fits a different model whenever it is not 1 on censored rows, and a
-censored row with weight 0 drops out. The SAS equivalent is
-<code>weights = ifelse(status == 0, 1, WT)</code>, times the event count when
-<code>EVENT</code> counts more than one event on a row, which is what
-<code><a href="hzr_translate_sas.html">hzr_translate_sas()</a></code> writes. That is the likelihood of HAZARD built
-from its current source (C-Version 4.4.6). The older C-Version 4.3.0
-build differs: it multiplies <code>WEIGHT</code> into an event row's log hazard
-only, and leaves every row's cumulative hazard unweighted. A job with a
-<code>WEIGHT</code> statement run under 4.3.0 therefore gives estimates that
-<code>hazard()</code> does not reproduce (#805). With <code>data</code>, a name is looked up
+<p>This is not the SAS <code>WEIGHT</code> statement; see <code>event_weights</code> for that.
+With <code>data</code>, a name is looked up
 among its columns first and then in the calling environment, on both
 interfaces. <code><a href="https://rdrr.io/r/stats/lm.html" class="external-link">stats::lm()</a></code> also looks in <code>data</code> first, but then in the
 formula's environment rather than the caller's, so a formula built
@@ -339,6 +328,41 @@ interval-censored row (the interval-mean hazard divides by \(u - l\)).
 Both are properties of the data rather than of the fit, so they are
 checked when the argument is supplied, including under <code>fit = FALSE</code>,
 which therefore stops rather than returning an unusable object.</p></dd>
+
+
+<dt id="arg-event-weights">event_weights<a class="anchor" aria-label="anchor" href="#arg-event-weights"></a></dt>
+<dd><p>Optional numeric vector of event weights
+(non-negative, finite), for <code>dist = "multiphase"</code> only. Default <code>NULL</code>
+(no event weighting). Each row's log hazard on an exact event, and its
+interval density under <code>objective = "sas"</code>, is multiplied by its event
+weight; the cumulative hazard is not. The estimand is a hazard of event
+magnitude per unit of (case-weighted) exposure, so a row with event
+weight 3 counts as three events over one row's follow-up, where a case
+weight of 3 counts the row's follow-up three times as well. The two
+combine: the event term carries <code>weights * event_weights</code>, and the
+exposure <code>weights</code> alone. Conservation of Events conserves the
+event-weighted count against the case-weighted cumulative hazard.</p>
+<p>This is the SAS <code>WEIGHT</code> statement, as PROC HAZARD C-Version 4.3.0 (the
+production build) and the source after <code>ehrlinger/hazard#57</code> apply it:
+\(c_1 w \log h + c_3 w \log \Delta H - (c_1 + c_2 + c_3) \Delta H\).
+The SAS equivalent is <code>event_weights = ifelse(status == 0, 1, WT)</code> with
+the event, interval or censoring count as <code>weights</code>, which is what
+<code><a href="hzr_translate_sas.html">hzr_translate_sas()</a></code> writes (#840). Interval-censored rows need
+<code>objective = "sas"</code>, because the interval probability \(\log(S(l) -
+  S(u))\) has no separate event term to weight, and left-censored rows are
+refused for the same reason. Evaluated and subset like <code>weights</code>.</p>
+<p>Event weights that are not counts make the fit a quasi-likelihood. The
+standard errors depend on their units: multiply them all by k and every
+<code>log_mu</code> moves by \(\log k\) while its standard error falls by
+\(\sqrt{k}\). Compare the log-likelihood and AIC only between fits
+with the same event weights; the log-likelihood scales with their units
+and the parameter count does not, so AIC-based selection
+(<code><a href="hzr_stepwise.html">hzr_stepwise()</a></code> with <code>criterion = "aic"</code>) can choose a different model
+when they are rescaled. \(\exp(-H)\) is no longer the probability of
+remaining event-free, so <code>predict(type = "survival")</code> and the
+Kaplan-Meier overlay in <code><a href="hzr_gof.html">hzr_gof()</a></code> do not compare as they do for an
+unweighted fit. A fit with event weights that sum to 0 over the event
+rows is refused.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>

@@ -19,6 +19,7 @@ family has a cusp.
   time_upper = NULL,
   x = NULL,
   weights = NULL,
+  event_weights = NULL,
   phases,
   covariate_counts,
   x_list,
@@ -59,6 +60,14 @@ family has a cusp.
 - x:
 
   Design matrix (unused directly; kept for interface compatibility).
+
+- event_weights:
+
+  `NULL`, or a vector the length of `time` (#840): multiplied into the
+  event terms only, `log h` on an exact event and the interval density
+  under `objective = "sas"`, on top of `weights`. The cumulative hazard
+  (exposure) stays weighted by `weights` alone. `NULL` leaves every term
+  exactly as before.
 
 - phases:
 

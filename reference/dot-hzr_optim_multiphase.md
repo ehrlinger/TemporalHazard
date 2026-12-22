@@ -18,7 +18,8 @@ design matrices, and delegates to `.hzr_optim_generic()`.
   phases,
   objective = c("likelihood", "sas"),
   formula_global = NULL,
-  data = NULL
+  data = NULL,
+  event_weights = NULL
 )
 ```
 
@@ -72,6 +73,11 @@ design matrices, and delegates to `.hzr_optim_generic()`.
 
   Data frame containing covariates (needed for phase-specific formula
   evaluation).
+
+- event_weights:
+
+  `NULL`, or event weights (#840); see
+  [`.hzr_logl_multiphase()`](https://ehrlinger.github.io/TemporalHazard/reference/dot-hzr_logl_multiphase.md).
 
 ## Value
 

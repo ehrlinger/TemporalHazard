@@ -31,6 +31,9 @@ hzr_deciles(object, time, groups = 10L, status = NULL, event_time = NULL)
 
   Optional numeric vector of event indicators (1 = event, 0 = censored).
   If `NULL` (default), extracted from the fitted object's stored data.
+  For a fit with `event_weights`, a `status` that makes an event of a
+  row the fit stored as censored is refused: that row's event weight is
+  a placeholder, not an event size.
 
 - event_time:
 
@@ -78,7 +81,16 @@ A data frame with one row per risk group and columns:
   weighted fit the denominator is the Poisson variance of the weighted
   count, the sum of each subject's squared weight times its cumulative
   hazard, so the statistic does not change when every weight is
-  multiplied by the same constant.
+  multiplied by the same constant. With `event_weights` (see
+  [`hazard()`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md))
+  the weighted count is compound Poisson, and that variance is
+  multiplied by \\\phi = \sum w e^2 d / \sum w e d\\ over the event rows
+  (\\e\\ the event weight, \\d\\ the event indicator), so the statistic
+  does not depend on the event weights' units either. One \\\phi\\
+  serves every group: the test assumes event size is unrelated to risk
+  group. When it is related, the test can err either way: it rejects a
+  correct model too seldom if larger events go with higher risk, and too
+  often if they go with lower risk.
 
 - p_value:
 
