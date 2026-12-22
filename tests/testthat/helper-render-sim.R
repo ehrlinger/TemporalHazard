@@ -212,7 +212,7 @@ sas_synth_data <- function(job, n = 24L) {
       add(d, "status", .sas_syms(a$status))
       add(d, "lower", .sas_syms(a$time_lower))
       add(d, "wt", .sas_syms(a$weights))
-      add(d, "wt", .sas_syms(a$event_weights))
+      add(d, "ewt", .sas_syms(a$event_weights))
       add(d, "cov", .sas_syms(a$phases))
     }
   }
@@ -243,9 +243,12 @@ sas_synth_data <- function(job, n = 24L) {
     # which is what the old comment was after.
     # A WEIGHT variable is read by the status chunk's guard too (#840), so
     # it is in both roles; it is a weight, and a 0/1 status pattern there
-    # could leave no weighted event at all.
-    put(r$wt, function(i) rep(1, n))
-    r$status <- setdiff(r$status, r$wt)
+    # could leave no weighted event at all. event_weights also names the
+    # counts, which keep their status patterns: only a name it alone carries
+    # is the WEIGHT.
+    pure_wt <- setdiff(r$ewt, c(r$wt, r$time, r$lower))
+    put(pure_wt, function(i) rep(1, n))
+    r$status <- setdiff(r$status, pure_wt)
     n_status <- length(r$status)
     status_i <- 0L
     put(r$status, function(i) {
@@ -253,6 +256,7 @@ sas_synth_data <- function(job, n = 24L) {
       as.numeric(seq_len(n) %% (n_status + 1L) == status_i - 1L)
     })
     put(r$lower, function(i) time_col * 0.25)
+    put(r$wt, function(i) rep(1, n))
     put(r$cov, covs)
     cols
   }
