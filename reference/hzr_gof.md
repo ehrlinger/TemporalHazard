@@ -57,7 +57,8 @@ A data frame with one row per time point and columns:
 
 - km_cumhaz:
 
-  Kaplan-Meier cumulative hazard (\\-\log(\text{km\\surv})\\).
+  Kaplan-Meier cumulative hazard (\\-\log(\text{km\\surv})\\), `Inf`
+  where survival is 0.
 
 - par_surv:
 

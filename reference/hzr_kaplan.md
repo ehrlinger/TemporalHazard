@@ -70,7 +70,7 @@ A data frame with one row per time point and columns:
 
 - cumhaz:
 
-  Cumulative hazard \\= -\log(S)\\.
+  Cumulative hazard \\= -\log(S)\\, `Inf` where survival is 0.
 
 - hazard:
 
