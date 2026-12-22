@@ -18,7 +18,10 @@ are accumulated over each subject's full follow-up.}
 
 \item{status}{Optional numeric vector of event indicators (1 = event,
 0 = censored).
-If \code{NULL} (default), extracted from the fitted object's stored data.}
+If \code{NULL} (default), extracted from the fitted object's stored data.
+For a fit with \code{event_weights}, a \code{status} that makes an event of a row
+the fit stored as censored is refused: that row's event weight is a
+placeholder, not an event size.}
 
 \item{event_time}{Optional numeric vector of observed event/censoring
 times.  If \code{NULL} (default), extracted from the fitted object. On a
@@ -45,7 +48,14 @@ fit, per unit of case weight).}
 expected. For a weighted fit the denominator is the Poisson variance
 of the weighted count, the sum of each subject's squared weight times
 its cumulative hazard, so the statistic does not change when every
-weight is multiplied by the same constant.}
+weight is multiplied by the same constant. With \code{event_weights}
+(see \code{\link[=hazard]{hazard()}}) the weighted count is compound Poisson, and that
+variance is multiplied by \eqn{\phi = \sum w e^2 d / \sum w e d}
+over the event rows (\eqn{e} the event weight, \eqn{d} the event
+indicator), so the statistic does not depend on the event weights'
+units either. One \eqn{\phi} serves every group: the test assumes
+event size is unrelated to risk group, and is conservative when it
+is not.}
 \item{p_value}{Upper-tail p-value from the chi-square test for
 this group (1 df).}
 \item{mean_survival}{Mean predicted survival probability at the horizon

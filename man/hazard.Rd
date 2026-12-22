@@ -258,8 +258,11 @@ refused for the same reason. Evaluated and subset like \code{weights}.
 Event weights that are not counts make the fit a quasi-likelihood. The
 standard errors depend on their units: multiply them all by k and every
 \code{log_mu} moves by \eqn{\log k} while its standard error falls by
-\eqn{\sqrt{k}}. Compare \code{logLik()} and AIC only between fits with the
-same event weights. \eqn{\exp(-H)} is no longer the probability of
+\eqn{\sqrt{k}}. Compare the log-likelihood and AIC only between fits
+with the same event weights; the log-likelihood scales with their units
+and the parameter count does not, so AIC-based selection
+(\code{\link[=hzr_stepwise]{hzr_stepwise()}} with \code{criterion = "aic"}) can choose a different model
+when they are rescaled. \eqn{\exp(-H)} is no longer the probability of
 remaining event-free, so \code{predict(type = "survival")} and the
 Kaplan-Meier overlay in \code{\link[=hzr_gof]{hzr_gof()}} do not compare as they do for an
 unweighted fit. A fit with event weights that sum to 0 over the event

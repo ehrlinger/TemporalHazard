@@ -38,6 +38,9 @@ NULL
 #' @param status Optional numeric vector of event indicators (1 = event,
 #'   0 = censored).
 #'   If `NULL` (default), extracted from the fitted object's stored data.
+#'   For a fit with `event_weights`, a `status` that makes an event of a row
+#'   the fit stored as censored is refused: that row's event weight is a
+#'   placeholder, not an event size.
 #' @param event_time Optional numeric vector of observed event/censoring
 #'   times.  If `NULL` (default), extracted from the fitted object. On a
 #'   left-truncated row each must exceed the row's entry time, or the call
@@ -62,7 +65,14 @@ NULL
 #'     expected. For a weighted fit the denominator is the Poisson variance
 #'     of the weighted count, the sum of each subject's squared weight times
 #'     its cumulative hazard, so the statistic does not change when every
-#'     weight is multiplied by the same constant.}
+#'     weight is multiplied by the same constant. With `event_weights`
+#'     (see [hazard()]) the weighted count is compound Poisson, and that
+#'     variance is multiplied by \eqn{\phi = \sum w e^2 d / \sum w e d}
+#'     over the event rows (\eqn{e} the event weight, \eqn{d} the event
+#'     indicator), so the statistic does not depend on the event weights'
+#'     units either. One \eqn{\phi} serves every group: the test assumes
+#'     event size is unrelated to risk group, and is conservative when it
+#'     is not.}
 #'   \item{p_value}{Upper-tail p-value from the chi-square test for
 #'     this group (1 df).}
 #'   \item{mean_survival}{Mean predicted survival probability at the horizon
@@ -140,6 +150,18 @@ hzr_deciles <- function(object, time, groups = 10L,
   if (n_obs != n_model) {
     stop("'status'/'event_time' lengths must match the fitted data length (",
          n_model, ").", call. = FALSE)
+  }
+  # A stored right-censored row's event weight is a placeholder, not the
+  # size of an event (#840), so it cannot be read as one.
+  ew_stored <- object$data$event_weights
+  if (!is.null(ew_stored)) {
+    recoded <- which(status == 1 & object$data$status == 0)
+    if (length(recoded)) {
+      stop("'status' makes an event of ", length(recoded), " row(s) the ",
+           "fit stored as censored, and the fit has 'event_weights', whose ",
+           "value on a censored row is not an event size. Refit with the ",
+           "event status and weights you mean to test.", call. = FALSE)
+    }
   }
   # A left-truncated row's expected count is H(event_time) - H(entry), so an
   # event_time at or below entry has no defined count (#656). A row is
@@ -229,14 +251,21 @@ hzr_deciles <- function(object, time, groups = 10L,
   # assuming event sizes do not depend on the decile. phi is 1 without event
   # weights, and scales with them, so the chi-square is free of their units
   # (#840).
-  phi <- 1
-  if (!is.null(object$data$event_weights)) {
-    ev1 <- !is.na(status) & status == 1
+  phi_of <- function(rows) {
+    if (is.null(object$data$event_weights)) return(1)
     ew <- object$data$event_weights
-    phi <- sum((weights * ew^2)[ev1]) / sum((weights * ew)[ev1])
-    if (!isTRUE(is.finite(phi) && phi > 0)) phi <- NA_real_
+    r <- rows[status[rows] == 1]
+    p <- sum((weights * ew^2)[r]) / sum((weights * ew)[r])
+    if (isTRUE(is.finite(p) && p > 0)) p else NA_real_
   }
-  variance_i <- weights^2 * dcumhaz * phi
+  # One phi for all groups. A phi per group (from that group's events) was
+  # tried and rejected by simulation (#853): with about 20 events a group
+  # its noise over-rejected a correct model, 6.3% and 11.7% at the 5% level
+  # (sizes independent of, and rising with, a covariate), where one phi gave
+  # 4.3% and 0.3%. So the test assumes event size is unrelated to the risk
+  # group, and is conservative when it is not.
+  phi_all <- phi_of(seq_len(n_obs))
+  variance_i <- weights^2 * dcumhaz * phi_all
   n_included   <- n_obs
   n_excluded   <- 0L
 
@@ -1083,7 +1112,11 @@ print.hzr_gof <- function(x, digits = 3, ...) {
   cat("Total expected events:", round(s$total_expected, digits), "\n")
   cat("Final residual (E - O):", round(s$final_residual, digits), "\n")
   cat("Conservation ratio (E/O):",
-      round(s$total_expected / max(s$total_observed, 1), digits), "\n")
+      if (s$total_observed > 0) {
+        round(s$total_expected / s$total_observed, digits)
+      } else {
+        NA
+      }, "\n")
   # An object built before n_tallied was recorded has no such field.
   if (!is.null(s$n_tallied) && s$n_tallied < s$n) {
     cat("Note: these totals cover ", s$n_tallied, " of ", s$n, " subjects; ",

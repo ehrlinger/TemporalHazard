@@ -241,6 +241,11 @@ sas_synth_data <- function(job, n = 24L) {
     # rendering failure, testing this generator rather than the translation.
     # Disjoint classes still reach every branch of the emitted ifelse(),
     # which is what the old comment was after.
+    # A WEIGHT variable is read by the status chunk's guard too (#840), so
+    # it is in both roles; it is a weight, and a 0/1 status pattern there
+    # could leave no weighted event at all.
+    put(r$wt, function(i) rep(1, n))
+    r$status <- setdiff(r$status, r$wt)
     n_status <- length(r$status)
     status_i <- 0L
     put(r$status, function(i) {
@@ -248,7 +253,6 @@ sas_synth_data <- function(job, n = 24L) {
       as.numeric(seq_len(n) %% (n_status + 1L) == status_i - 1L)
     })
     put(r$lower, function(i) time_col * 0.25)
-    put(r$wt, function(i) rep(1, n))
     put(r$cov, covs)
     cols
   }

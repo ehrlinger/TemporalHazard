@@ -568,8 +568,11 @@ NULL
 #'   Event weights that are not counts make the fit a quasi-likelihood. The
 #'   standard errors depend on their units: multiply them all by k and every
 #'   `log_mu` moves by \eqn{\log k} while its standard error falls by
-#'   \eqn{\sqrt{k}}. Compare `logLik()` and AIC only between fits with the
-#'   same event weights. \eqn{\exp(-H)} is no longer the probability of
+#'   \eqn{\sqrt{k}}. Compare the log-likelihood and AIC only between fits
+#'   with the same event weights; the log-likelihood scales with their units
+#'   and the parameter count does not, so AIC-based selection
+#'   ([hzr_stepwise()] with `criterion = "aic"`) can choose a different model
+#'   when they are rescaled. \eqn{\exp(-H)} is no longer the probability of
 #'   remaining event-free, so `predict(type = "survival")` and the
 #'   Kaplan-Meier overlay in [hzr_gof()] do not compare as they do for an
 #'   unweighted fit. A fit with event weights that sum to 0 over the event
@@ -3725,6 +3728,7 @@ summary.hazard <- function(object, ...) {
     p = p,
     dist = object$spec$dist,
     engine = object$engine,
+    event_weights = !is.null(object$data$event_weights),
     converged = object$fit$converged,
     rel_gradient = object$fit$rel_gradient,
     rel_gradient_reason = object$fit$rel_gradient_reason,
@@ -3809,6 +3813,9 @@ print.summary.hazard <- function(x, ...) {
   }
 
   cat("  engine:      ", x$engine, "\n")
+  if (isTRUE(x$event_weights)) {
+    cat("  event weights: yes; log-lik, AIC and SEs depend on their units\n")
+  }
 
   if (!is.null(x$converged) && !is.na(x$converged)) {
     cat("  converged:   ", x$converged, "\n")

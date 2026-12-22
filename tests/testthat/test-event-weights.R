@@ -337,6 +337,38 @@ test_that("the deciles chi-square ignores the units of a translated WEIGHT", {
   expect_equal(c3, c0, tolerance = 1e-4)
 })
 
+test_that("hzr_deciles(status = ) cannot make an event of a censored row", {
+  d <- ew_data()
+  f <- ew_fit(d, weights = w, event_weights = ew)
+  st <- d$status
+  expect_silent(hzr_deciles(f, time = 2, status = st))
+  st[which(st == 0)[1:3]] <- 1
+  expect_error(hzr_deciles(f, time = 2, status = st),
+               "makes an event of 3 row")
+})
+
+test_that("print.hzr_gof() reads E/O below one weighted event", {
+  d <- ew_data()
+  f <- ew_fit(transform(d, ev = ifelse(status == 1, ew / 1000, 1)),
+              weights = w, event_weights = ev)
+  g <- hzr_gof(f)
+  s <- attr(g, "summary")
+  expect_lt(s$total_observed, 1)
+  out <- utils::capture.output(print(g))
+  line <- grep("Conservation ratio", out, value = TRUE)
+  ratio <- as.numeric(sub(".*: *", "", line))
+  expect_equal(ratio, s$total_expected / s$total_observed, tolerance = 1e-3)
+})
+
+test_that("summary() says a fit has event weights", {
+  d <- ew_data()
+  out <- utils::capture.output(print(summary(
+    ew_fit(d, weights = w, event_weights = ew))))
+  expect_true(any(grepl("event weights: yes", out, fixed = TRUE)))
+  out0 <- utils::capture.output(print(summary(ew_fit(d, weights = w))))
+  expect_false(any(grepl("event weights", out0, fixed = TRUE)))
+})
+
 test_that("event weights that sum to 0 over the events are refused", {
   d <- ew_data()
   expect_error(ew_fit(transform(d, ev = ifelse(status == 1, 0, 2)),
@@ -461,4 +493,145 @@ test_that("J56 X5 reproduces production HAZARD 4.3.0", {
   th[free] <- est
   expect_equal(hzr_evaluate(f, theta = th)$logLik, f$fit$objective,
                tolerance = 1e-9)
+})
+
+# ---------------------------------------------------------------------------
+# Paths the #853 review found unguarded: each test below fails when its path
+# drops the event weights (checked by mutation).
+# ---------------------------------------------------------------------------
+
+test_that("hzr_bootstrap(scope = ) selects on the resample with event weights", {
+  d <- ew_data()
+  # A vector, not a column of `data`: only the bootstrap's own resampling of
+  # the event weights can line it up with the resampled rows.
+  base <- suppressWarnings(hazard(
+    survival::Surv(time, status) ~ 1, data = d, dist = "multiphase",
+    phases = ew_phases(), fit = TRUE, weights = w, event_weights = d$ew,
+    control = list(n_starts = 1L, conserve = FALSE)))
+  b <- suppressWarnings(hzr_bootstrap(
+    base, n_boot = 1L, seed = 11, scope = list(const = ~ x),
+    criterion = "aic"))
+  set.seed(11)
+  idx <- .hzr_bootstrap_index(nrow(d), 1, NULL)
+  r <- d[idx, ]
+  base_r <- suppressWarnings(hazard(
+    survival::Surv(time, status) ~ 1, data = r, dist = "multiphase",
+    phases = ew_phases(), fit = TRUE, weights = w, event_weights = ew,
+    control = list(n_starts = 1L, conserve = FALSE)))
+  sw <- suppressWarnings(hzr_stepwise(
+    base_r, scope = list(const = ~ x), data = r, criterion = "aic",
+    trace = FALSE))
+  rep1 <- b$replicates[b$replicates$replicate == 1L, ]
+  got <- rep1$estimate[match("const.log_mu", rep1$parameter)]
+  expect_false(is.na(got))
+  expect_equal(got, unname(sw$fit$theta[["const.log_mu"]]), tolerance = 1e-5)
+})
+
+test_that("the score statistic uses the event weights", {
+  # One constant phase: the score test of x has a closed form.
+  d <- ew_data()
+  f <- suppressWarnings(hazard(
+    survival::Surv(time, status) ~ 1, data = d, dist = "multiphase",
+    phases = list(c = hzr_phase("constant")), fit = TRUE, weights = w,
+    event_weights = ew, control = list(n_starts = 1L)))
+  a <- f$fit$theta[["c.log_mu"]]
+  m <- d$w * exp(a) * d$time
+  u <- sum(d$w * d$x * (d$ew * d$status) - m * d$x)
+  v <- sum(m * d$x^2) - sum(m * d$x)^2 / sum(m)
+  q <- .hzr_score_q(f, "x", phase = "c", data = d)
+  expect_equal(q$stat, u^2 / v, tolerance = 1e-6)
+  # Without the event weights the statistic is far from it.
+  u0 <- sum(d$w * d$x * (d$status - exp(a) * d$time))
+  expect_gt(abs(u0^2 / v - u^2 / v), 0.5)
+})
+
+test_that("the limit checks evaluate the likelihood with the event weights", {
+  d <- ew_data()
+  f <- ew_fit(d, weights = w, event_weights = ew)
+  real <- .hzr_logl_multiphase
+  seen <- numeric(0)
+  testthat::local_mocked_bindings(.hzr_logl_multiphase = function(...) {
+    v <- real(...)
+    seen <<- c(seen, v)
+    v
+  })
+  # Each check starts at the fit, where its likelihood must be the fit's.
+  .hzr_limit_span(f)
+  expect_gt(length(seen), 0L)
+  expect_equal(seen[[1L]], f$fit$objective, tolerance = 1e-9)
+  # The ridge check examines only a cdf phase with nu and m free and
+  # positive. Free fits here end with m below 0, so start it from a point
+  # where both are positive and read its first evaluation there.
+  g <- suppressWarnings(hazard(
+    survival::Surv(time, status) ~ 1, data = d, dist = "multiphase",
+    phases = list(early = hzr_phase("cdf", t_half = 0.4, nu = 1, m = 1),
+                  const = hzr_phase("constant")),
+    fit = TRUE, weights = w, event_weights = ew,
+    control = list(n_starts = 1L)))
+  g$fit$theta[c("early.nu", "early.m")] <- c(1, 0.5)
+  want <- as.numeric(hzr_evaluate(g, g$fit$theta)$logLik)
+  seen <- numeric(0)
+  .hzr_limit_ridge(g)
+  expect_gt(length(seen), 0L)
+  expect_equal(seen[[1L]], want, tolerance = 1e-9)
+})
+
+test_that("the G3 corner record searches with the event weights", {
+  withr::local_seed(16)
+  e <- stats::rexp(300)
+  t <- ifelse(e <= 0.7, sqrt(e / 0.7), (e / 0.7)^0.25)
+  d <- data.frame(time = pmin(t, 20), status = as.numeric(t <= 20))
+  d$ew <- ifelse(d$status == 1, rep(c(1, 3), length.out = 300), 1)
+  fit <- suppressWarnings(hazard(
+    time = d$time, status = d$status, event_weights = d$ew,
+    dist = "multiphase", fit = TRUE,
+    phases = list(late = hzr_phase("g3", tau = 1.5, gamma = 4, alpha = 0.5,
+                                   fixed = "alpha", constraint = "eta_gamma")),
+    control = list(n_starts = 1L)))
+  rec <- Filter(function(r) identical(r$mechanism, "g3_corner_supremum"),
+                if (is.list(fit$fit$boundary)) fit$fit$boundary else list())
+  expect_length(rec, 1L)
+  cert <- rec[[1L]]$certificate_theta
+  ll <- function(p) as.numeric(hzr_evaluate(fit, p)$logLik)
+  expect_equal(ll(cert), rec[[1L]]$certificate_loglik, tolerance = 1e-8)
+  # The search profiles log_mu out of the event-weighted likelihood, so the
+  # certificate is at its maximum in log_mu.
+  h <- 1e-4
+  up <- cert
+  dn <- cert
+  up[["late.log_mu"]] <- up[["late.log_mu"]] + h
+  dn[["late.log_mu"]] <- dn[["late.log_mu"]] - h
+  expect_lt(abs((ll(up) - ll(dn)) / (2 * h)), 1e-2)
+})
+
+test_that("the monotone-likelihood tolerance follows the event weights' units", {
+  d <- ew_data()
+  f <- ew_fit(d, weights = w, event_weights = ew)
+  expect_false(.hzr_monotone_likelihood(f))
+  # A scale so large that every fall along a ray is inside the tolerance:
+  # the verdict reads it, or this could not change.
+  testthat::local_mocked_bindings(.hzr_event_weight_scale = function(...) 1e12)
+  expect_true(.hzr_monotone_likelihood(f))
+})
+
+test_that("the emitted WEIGHT chunk stops on a hazard() without event_weights", {
+  got <- .hzr_censor_spec(list(EVENT = "EV", TIME = "T", WEIGHT = "W"))
+  old_hazard <- function(formula, data, ..., weights = NULL) NULL
+  swap <- function(e) {
+    if (is.call(e)) {
+      if (identical(e, quote(TemporalHazard::hazard))) {
+        return(quote(old_hazard))
+      }
+      return(as.call(lapply(as.list(e), swap)))
+    }
+    e
+  }
+  expr <- swap(got$status_expr)
+  expect_false(identical(expr, got$status_expr))
+  env <- list2env(list(EV = c(1, 0), T = c(1, 2), W = c(2, 1),
+                       old_hazard = old_hazard))
+  expect_error(eval(expr, env), "has no such argument")
+  # And passes with the real one.
+  expect_equal(eval(got$status_expr, list(EV = c(1, 0), T = c(1, 2),
+                                          W = c(2, 1))), c(1, 0))
 })
