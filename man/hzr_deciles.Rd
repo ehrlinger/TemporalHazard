@@ -54,8 +54,9 @@ variance is multiplied by \eqn{\phi = \sum w e^2 d / \sum w e d}
 over the event rows (\eqn{e} the event weight, \eqn{d} the event
 indicator), so the statistic does not depend on the event weights'
 units either. One \eqn{\phi} serves every group: the test assumes
-event size is unrelated to risk group, and is conservative when it
-is not.}
+event size is unrelated to risk group. When it is related, the test
+can err either way: it rejects a correct model too seldom if larger
+events go with higher risk, and too often if they go with lower risk.}
 \item{p_value}{Upper-tail p-value from the chi-square test for
 this group (1 df).}
 \item{mean_survival}{Mean predicted survival probability at the horizon

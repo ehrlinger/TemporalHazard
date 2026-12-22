@@ -71,8 +71,9 @@ NULL
 #'     over the event rows (\eqn{e} the event weight, \eqn{d} the event
 #'     indicator), so the statistic does not depend on the event weights'
 #'     units either. One \eqn{\phi} serves every group: the test assumes
-#'     event size is unrelated to risk group, and is conservative when it
-#'     is not.}
+#'     event size is unrelated to risk group. When it is related, the test
+#'     can err either way: it rejects a correct model too seldom if larger
+#'     events go with higher risk, and too often if they go with lower risk.}
 #'   \item{p_value}{Upper-tail p-value from the chi-square test for
 #'     this group (1 df).}
 #'   \item{mean_survival}{Mean predicted survival probability at the horizon
@@ -263,7 +264,9 @@ hzr_deciles <- function(object, time, groups = 10L,
   # its noise over-rejected a correct model, 6.3% and 11.7% at the 5% level
   # (sizes independent of, and rising with, a covariate), where one phi gave
   # 4.3% and 0.3%. So the test assumes event size is unrelated to the risk
-  # group, and is conservative when it is not.
+  # group. When it is not, the test can err either way: in simulation it
+  # rejected a correct model 0.3% of the time with sizes rising with risk, and
+  # 7.7% with sizes falling steeply (13% in the three lowest-risk groups).
   phi_all <- phi_of(seq_len(n_obs))
   variance_i <- weights^2 * dcumhaz * phi_all
   n_included   <- n_obs
