@@ -615,7 +615,7 @@ print.hzr_deciles <- function(x, digits = 3, ...) {
 #'   \item{km_surv}{Kaplan-Meier survival estimate, using the
 #'     counting-process risk set when the fit has entry times.}
 #'   \item{km_cumhaz}{Kaplan-Meier cumulative hazard
-#'     (\eqn{-\log(\text{km\_surv})}).}
+#'     (\eqn{-\log(\text{km\_surv})}), `Inf` where survival is 0.}
 #'   \item{par_surv}{Parametric survival from the fitted model, at the
 #'     covariate means for a model with covariates.  For plotting against
 #'     \code{km_surv}; not used for \code{cum_expected}.}
@@ -858,7 +858,7 @@ hzr_gof <- function(object, time_grid = NULL) {
   # approx() with a (0, 1) sentinel prepended duplicated x = 0 when a time was
   # exactly 0, and then averaged the two values there.
   km_surv_at_grid <- stats::stepfun(km_times, c(1, km_surv))(time_grid)
-  km_cumhaz_at_grid <- -log(pmax(km_surv_at_grid, .Machine$double.xmin))
+  km_cumhaz_at_grid <- -log(km_surv_at_grid)
 
   # The risk set at each grid time, counted directly. A subject followed from
   # 0 is at risk at t while t <= exit; one with an entry time only while
@@ -1130,7 +1130,8 @@ print.hzr_gof <- function(x, digits = 3, ...) {
 #'   \item{std_err}{Standard error of survival (Greenwood).}
 #'   \item{cl_lower}{Lower confidence limit (logit-transformed).}
 #'   \item{cl_upper}{Upper confidence limit (logit-transformed).}
-#'   \item{cumhaz}{Cumulative hazard \eqn{= -\log(S)}.}
+#'   \item{cumhaz}{Cumulative hazard \eqn{= -\log(S)}, `Inf` where
+#'     survival is 0.}
 #'   \item{hazard}{Interval hazard rate
 #'     \eqn{= \log(S_{t-1} / S_t) / \Delta t}.}
 #'   \item{density}{Probability density estimate
@@ -1233,7 +1234,7 @@ hzr_kaplan <- function(time, status, conf_level = 0.95,
   cl_upper[km_surv <= 0] <- 0
 
   # --- Cumulative hazard -----------------------------------------------------
-  cumhaz <- -log(pmax(km_surv, .Machine$double.xmin))
+  cumhaz <- -log(km_surv)
 
   # --- Interval hazard and density ------------------------------------------
   lag_surv <- c(1, km_surv[-n_times])

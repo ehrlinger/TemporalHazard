@@ -29,7 +29,7 @@ follow-up. A subject with an entry time is at risk only after it.}
 \item{km_surv}{Kaplan-Meier survival estimate, using the
 counting-process risk set when the fit has entry times.}
 \item{km_cumhaz}{Kaplan-Meier cumulative hazard
-(\eqn{-\log(\text{km\_surv})}).}
+(\eqn{-\log(\text{km\_surv})}), \code{Inf} where survival is 0.}
 \item{par_surv}{Parametric survival from the fitted model, at the
 covariate means for a model with covariates.  For plotting against
 \code{km_surv}; not used for \code{cum_expected}.}
