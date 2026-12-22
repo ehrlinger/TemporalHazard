@@ -76,6 +76,11 @@ test_that("the vignette's stored multivariable fit matches a refit", {
                tolerance = 1e-4)
   co_new <- summary(refit)$coefficients
   co_old <- summary(stored)$coefficients
-  expect_identical(rownames(co_new), rownames(co_old))
+  expect_identical(dimnames(co_new), dimnames(co_old))
+  # A tail p-value magnifies the platform's rounding: on some CI runners z
+  # agrees to 3e-5 where p differs by up to 2.5e-3 of itself. So compare each
+  # p-value as the |z| it stands for, at the same tolerance.
+  co_new$p_value <- -stats::qnorm(co_new$p_value / 2)
+  co_old$p_value <- -stats::qnorm(co_old$p_value / 2)
   expect_equal(co_new, co_old, tolerance = 1e-4)
 })
