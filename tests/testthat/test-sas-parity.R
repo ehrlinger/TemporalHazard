@@ -1149,33 +1149,34 @@ test_that("hz.te123.OMC fit 2: modulated renewal + late covariates matches SAS L
 # hz.tm123.OMC: 2-phase (Early CDF + Late Weibull) permanent morbidity
 # ---------------------------------------------------------------------------
 # Uses WEIGHT MORBID: each TE event is weighted by severity grade.
-# SAS WEIGHT applies the weight to the event log-hazard term only;
-# censored intervals contribute to the survival function with weight = 1.
-# R: pass weights = ifelse(te==1, morbid, 1) to reproduce this semantics.
+# PROC HAZARD multiplies WEIGHT into the event log hazard only; every row's
+# cumulative hazard is weighted by its count alone (#840). R: the count goes
+# in `weights` (1 on every row here) and MORBID in `event_weights`.
 #
-# The P1 #6 CoE gap described above for hz.te123.OMC fit 1 applied here too and
-# is likewise closed (PR #65); LL and both CoE intercepts assert against SAS.
-# Measured 2026-09-08 at 8133b2a, stable across seeds 1/2/42/106/999 and
-# n_starts 1/3/5.  The LL tolerance matches fit 1's; the MUE one is looser
-# because the WEIGHT MORBID fit reproduces that intercept about an order of
-# magnitude less closely (9.5e-05 against 1.1e-05).
-test_that("hz.tm123.OMC: morbidity-weighted 2-phase shape params match SAS", {
+# The reference is the production C-Version 4.3.0 run, committed in
+# ehrlinger/hazard at tests/corpus/hazard/reference/v4.3.0/. Its LL is
+# -576.557. The examples/hz.tm123.OMC.lst listing beside the job was made by
+# a 4.4.x source build that also weighted the event rows' exposure, and
+# prints -581.528; ehrlinger/hazard#57 restored the 4.3.0 likelihood. The
+# 4.3.0 file is the binary's raw output stream, not a SAS listing, so
+# .hzr_parse_sas_lst() cannot read it, and its values are quoted here from
+# the "Final Results" block. The examples listing is still read for the
+# sample counts, which no build changes.
+#
+# Measured 2026-12-21: LL -576.5571875; THALF, ETA, MUE and MUL within
+# 7e-05 relative of 4.3.0; the four log-scale standard errors within 1e-03.
+test_that("hz.tm123.OMC: morbidity-weighted 2-phase fit matches HAZARD 4.3.0", {
   testthat::skip_on_cran()
   dir  <- skip_if_no_sas_fixtures()
   skip_if_no_omc_raw()
   set.seed(106)  # deterministic multi-start; independent of test order
 
   ref  <- .hzr_parse_sas_lst(file.path(dir, "hz.tm123.OMC.lst"))$fits[[1]]
-  expect_equal(ref$loglik,   -581.528, tolerance = 1e-2)
   expect_equal(ref$n_obs,    382L)
   expect_equal(ref$n_events, 44L)
 
   raw      <- .hzr_omc_raw_path()
   primisol <- .hzr_derive_primisol(raw)
-
-  # WEIGHT MORBID: apply severity weight to event rows; censored rows use
-  # weight = 1 so they contribute normally to the survival function.
-  wt <- ifelse(primisol$tm$te == 1L, primisol$tm$morbid, 1)
 
   fit <- hazard(
     survival::Surv(starttme, int_te, te) ~ 1,
@@ -1187,7 +1188,7 @@ test_that("hz.tm123.OMC: morbidity-weighted 2-phase shape params match SAS", {
       late  = hzr_phase("g3",  tau = 1, gamma = 1, alpha = 1, eta = 1.4112,
                          fixed = c("tau", "gamma", "alpha"))
     ),
-    weights = wt,
+    event_weights = ifelse(primisol$tm$te == 1L, primisol$tm$morbid, 1),
     fit     = TRUE,
     control = list(n_starts = 3, maxit = 500, conserve = TRUE)
   )
@@ -1196,30 +1197,27 @@ test_that("hz.tm123.OMC: morbidity-weighted 2-phase shape params match SAS", {
   expect_true(fit$spec$control$conserve_applied,
               label = "Conservation of Events actually applied")
 
-  # LL agrees to 4.6e-04 absolute (7.8e-07 relative), inside the .lst's
-  # three-decimal printed precision; 1e-05 relative leaves ~13x margin.
-  expect_equal(fit$fit$objective, ref$loglik, tolerance = 1e-5,
-               label = "R LL vs SAS")
-
-  nat       <- ref$natural
-  thalf_ref <- nat$estimate[nat$name == "THALF" & nat$phase == "Early"]
-  eta_ref   <- nat$estimate[nat$name == "ETA"   & nat$phase == "Late"]
+  # 4.3.0 prints three decimals; 1e-06 relative is 5.8e-04 absolute.
+  expect_equal(fit$fit$objective, -576.557, tolerance = 1e-6,
+               label = "R LL vs HAZARD 4.3.0")
+  # The 4.4.x likelihood is 4.97 units away, so this cannot pass by luck.
+  expect_gt(abs(fit$fit$objective - ref$loglik), 4)
 
   th <- fit$fit$theta
-  expect_equal(unname(exp(th["early.log_t_half"])), thalf_ref, tolerance = 5e-3,
-               label = "THALF (Early) natural-scale")
-  expect_equal(unname(th["late.eta"]),              eta_ref,   tolerance = 5e-3,
-               label = "ETA (Late) natural-scale")
+  got <- c(exp(th[["early.log_t_half"]]), th[["late.eta"]],
+           exp(th[["early.log_mu"]]), exp(th[["late.log_mu"]]))
+  want <- c(0.009395469, 1.43504, 0.01942653, 0.000245657)
+  expect_equal(got / want, rep(1, 4), tolerance = 5e-4,
+               label = "THALF, ETA, MUE, MUL as ratios to HAZARD 4.3.0")
 
-  # CoE intercepts: measured relative differences MUE 9.5e-05, MUL 6.8e-05
-  # (worst across n_starts 1/3/5: 1.3e-04 and 1.5e-04); 1e-03 leaves ~7x.
-  # MUL as a ratio — see hz.te123.OMC fit 1; here MUL is 2.1e-04.
-  mue_ref <- nat$estimate[nat$name == "MUE"]
-  mul_ref <- nat$estimate[nat$name == "MUL"]
-  expect_equal(unname(exp(th["early.log_mu"])), mue_ref, tolerance = 1e-3,
-               label = "MUE (Early) natural-scale")
-  expect_equal(unname(exp(th["late.log_mu"])) / mul_ref, 1, tolerance = 1e-3,
-               label = "MUL (Late) natural-scale, as a ratio to SAS")
+  # Standard errors on the listing's log scale: E2 log THALF, E0 log MUE,
+  # L4 log ETA, L0 log MUL. R reports eta itself, so divide by it.
+  se <- sqrt(diag(stats::vcov(fit)))
+  got_se <- c(se[["early.log_t_half"]], se[["early.log_mu"]],
+              se[["late.eta"]] / th[["late.eta"]], se[["late.log_mu"]])
+  want_se <- c(0.3937912, 0.3939759, 0.1008176, 0.7279281)
+  expect_equal(got_se / want_se, rep(1, 4), tolerance = 5e-3,
+               label = "log-scale SEs as ratios to HAZARD 4.3.0")
 
   # NOTE: NU=1 FIXNU (fixed); M=1e-6 FIXM (fixed) — not compared.
 })

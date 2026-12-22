@@ -410,6 +410,13 @@
   } else {
     default_weights
   }
+  # Event weights (#840) are carried the same way; only a multiphase fit has
+  # them, so only the multiphase refit below passes them on.
+  event_weights <- if ("event_weights" %in% names(user_args)) {
+    user_args$event_weights
+  } else {
+    current$data$event_weights
+  }
   time_windows <- if ("time_windows" %in% names(user_args)) {
     user_args$time_windows
   } else {
@@ -449,7 +456,8 @@
   }
 
   extra_args <- user_args[!names(user_args) %in%
-                            c("weights", "time_windows", "objective")]
+                            c("weights", "event_weights", "time_windows",
+                              "objective")]
 
   blocker <- .hzr_refit_blocker(current, stepped = phase)
   if (!is.null(blocker)) {
@@ -510,6 +518,7 @@
         dist         = "multiphase",
         phases       = new_phases,
         weights      = weights,
+        event_weights = event_weights,
         time_windows = time_windows,
         objective    = .hzr_fit_objective(current)
       ),

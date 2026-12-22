@@ -2,11 +2,15 @@
 # Roadmap 7a / FIXTURE-GAP-LIST B5: confirm SAS PROC HAZARD's WEIGHT
 # statement matches hazard(weights = ...) for non-integer weights.
 #
-# WEIGHT is not a case weight: PROC HAZARD multiplies it into event rows
-# only, and a right-censored row counts 1 whatever its weight (setlik.c,
-# #755). So the R side passes ifelse(dead == 0, 1, ipw), not ipw. Passing
-# ipw straight through weights the censored rows too, a different model
-# whenever ipw is not 1 on them, as it is not in avc-weighted.csv.
+# The committed fixtures are HAZARD source builds 4.4.6, whose WEIGHT
+# likelihood multiplied the event rows' exposure as well as their log
+# hazard: that is case weights, ifelse(dead == 0, 1, ipw), and it is what
+# these tests check `weights` against. Production 4.3.0, and the source
+# after ehrlinger/hazard#57, multiply the log hazard only; that is
+# `event_weights` (#840), checked against 4.3.0's figures at the end of the
+# AVC block. Passing ipw straight through `weights` weights the censored
+# rows too, a third model whenever ipw is not 1 on them, as it is not in
+# avc-weighted.csv.
 #
 # R-side correctness is already proven without SAS by the additive-split
 # and linear-scaling invariants in test-weights.R.  This test adds the
@@ -133,6 +137,76 @@ test_that("AVC fractional-weight fit: R reproduces the HAZARD 4.4.6 listing from
   # errors, as in test-repeated-events-parity.R.
   expect_lt(max(abs(est - sas$estimate) / sas$std_error), 1e-3)
   expect_lt(max(abs(se / sas$std_error - 1)), 2e-3)
+})
+
+# Both payloads, run by a HAZARD build of ehrlinger/hazard d6e7084, which has
+# #57's WEIGHT likelihood: the event's log hazard only, that of production
+# C-Version 4.3.0 (data-raw/weighted-event-oracle.R). R fits it with
+# event_weights. On the AVC job production 4.3.0 itself printed -180.407 and
+# early AGE -0.00229, which the build reproduces.
+.weighted_event_oracle <- function() {
+  tab <- utils::read.csv(testthat::test_path("fixtures",
+                                             "weighted-event-oracle.csv"),
+                         comment.char = "#", stringsAsFactors = FALSE)
+  stopifnot(nrow(tab) == 8L)
+  tab$name <- paste0(tolower(tab$phase), ".",
+                     ifelse(tab$parameter %in% c("E0", "C0"), "log_mu",
+                            tolower(tab$parameter)))
+  tab
+}
+
+.weighted_event_fit <- function(job) {
+  pay <- function(f) {
+    system.file("extdata", "weights-fixtures", "payload", f,
+                package = "TemporalHazard")
+  }
+  withr::local_seed(20260611L)
+  if (job == "avc-weighted") {
+    d <- utils::read.csv(pay("avc-weighted.csv"), stringsAsFactors = FALSE)
+    d <- d[stats::complete.cases(d[, c("int_dead", "dead", "age", "ipw")]), ]
+    suppressWarnings(hazard(
+      survival::Surv(int_dead, dead) ~ 1, data = d, dist = "multiphase",
+      phases = list(
+        early    = hzr_phase("cdf", t_half = 0.1512095, nu = 1.438652, m = 1,
+                             fixed = "shapes", formula = ~ age),
+        constant = hzr_phase("constant", formula = ~ age)),
+      event_weights = ifelse(d$dead == 0, 1, d$ipw), fit = TRUE,
+      control = list(n_starts = 3L, maxit = 500L, conserve = TRUE)))
+  } else {
+    d <- utils::read.csv(pay("repeat-weighted.csv"), stringsAsFactors = FALSE)
+    suppressWarnings(hazard(
+      survival::Surv(start, stop, ev) ~ 1, data = d, dist = "multiphase",
+      phases = list(
+        early    = hzr_phase("cdf", t_half = 0.1512095, nu = 1.438652, m = 1,
+                             fixed = "shapes", formula = ~ x),
+        constant = hzr_phase("constant", formula = ~ x)),
+      event_weights = ifelse(d$ev > 0, d$wt, 1), fit = TRUE,
+      control = list(conserve = TRUE)))
+  }
+}
+
+test_that("event_weights reproduce HAZARD after #57 on both weighted payloads", {
+  skip_on_cran()
+  tab <- .weighted_event_oracle()
+  for (job in c("avc-weighted", "repeat-weighted")) {
+    ref <- tab[tab$job == job, ]
+    f <- .weighted_event_fit(job)
+    expect_true(f$fit$converged, label = job)
+    # Half a unit in the listing's third decimal.
+    expect_lt(abs(f$fit$objective - ref$loglik[[1L]]), 5e-4)
+    est <- f$fit$theta[ref$name]
+    expect_false(anyNA(est), label = paste(job, "names"))
+    se <- sqrt(diag(stats::vcov(f)))[ref$name]
+    expect_lt(max(abs(est - ref$estimate) / ref$std_error), 1e-3)
+    expect_lt(max(abs(se / ref$std_error - 1)), 2e-3)
+  }
+  # Production 4.3.0's own AVC figures, and the 4.4.6 fixture's different
+  # likelihood, so the oracle cannot pass by luck.
+  avc <- tab[tab$job == "avc-weighted", ]
+  expect_equal(avc$loglik[[1L]], -180.407)
+  expect_equal(round(avc$estimate[avc$name == "early.age"], 5), -0.00229)
+  expect_gt(abs(avc$loglik[[1L]] -
+                  .weighted_parity_fixture()$final$logLik), 1)
 })
 
 # Weights with repeated events (#804). The payload is simulated

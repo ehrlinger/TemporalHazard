@@ -166,6 +166,11 @@ jobs:
       # fixture headers); its tree differs from dad7978 only in those four
       # .dta files, which no test here reads.
       #
+      # Moved for #840 to hazard main after ehrlinger/hazard#57, which
+      # restored the 4.3.0 WEIGHT likelihood and added the hzr.J56.X1 to X5
+      # jobs test-event-weights.R reproduces. Between the two pins only
+      # tests/ changed outside src/: the J49 and J56 jobs and unit tests.
+      #
       # Checked out beside the package, then moved out of the workspace:
       # anything left in the package root is packed into the tarball by
       # R CMD build.
@@ -173,7 +178,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ehrlinger/hazard
-          ref: f7b442db601131c46c07f04ae560472363bc2253
+          ref: d6e7084168903d4eaee0cc1ee68a8b08925ac7ec
           path: hazard-corpus
           persist-credentials: false
 
@@ -192,7 +197,9 @@ jobs:
                    examples/bs.death.AVC.lst examples/hp.death.AVC.hm1.lst \
                    examples/hp.death.AVC.hm2.lst examples/hs.death.AVC.hm1.lst \
                    examples/hz.te123.OMC.lst examples/hz.tm123.OMC.lst \
-                   examples/hz.te123.OMC.sas examples/data/omc; do
+                   examples/hz.te123.OMC.sas examples/data/omc \
+                   tests/hzr.J56.X1.sas tests/hzr.J56.X5.sas tests/hzr.J56.X5.dta \
+                   tests/hzr.J56.X5.lst; do
             test -f "$RUNNER_TEMP/hazard/$f" || { echo "missing: $f"; exit 1; }
           done
           echo "HAZARD_REPO=$RUNNER_TEMP/hazard" >> "$GITHUB_ENV"

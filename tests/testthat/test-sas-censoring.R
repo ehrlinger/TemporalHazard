@@ -105,7 +105,7 @@ test_that("a row that is both an event and interval-censored stops, rather than 
   )
 })
 
-test_that("the both-fire guard names the two weights the split-out rows need", {
+test_that("the both-fire guard names the counts and event weights the split-out rows need", {
   st <- list(EVENT = "DEAD", TIME = "T", ICENSOR = c("C3", "CTIME"),
              WEIGHT = "WT")
   got <- .hzr_censor_spec(st)
@@ -113,8 +113,12 @@ test_that("the both-fire guard names the two weights the split-out rows need", {
     eval(got$status_expr, list(DEAD = 1, C3 = 1, WT = 2, CTIME = 2, T = 5)),
     error = function(e) conditionMessage(e)
   )
-  expect_match(err, "DEAD \\* WT", fixed = FALSE)
-  expect_match(err, "C3 \\* WT", fixed = FALSE)
+  # Each split-out row takes its count as `weights` and WT as `event_weights`
+  # (#840); WT is never folded into a count.
+  expect_match(err, "with count DEAD and", fixed = TRUE)
+  expect_match(err, "with count C3.", fixed = TRUE)
+  expect_match(err, "WT as `event_weights`", fixed = TRUE)
+  expect_false(grepl("* WT", err, fixed = TRUE))
 })
 
 test_that("LCENSOR and ICENSOR together are refused, not translated", {
@@ -220,38 +224,40 @@ test_that("EVENT's count is carried as a weight even with no ICENSOR", {
                c(1, 1, 2, 3))
 })
 
-test_that("WEIGHT multiplies the event count but leaves censored rows at 1", {
-  # c1w = C1 * WT, but c2 enters the sum unweighted (#158). A WEIGHT that is
-  # 0 on censored rows -- the shape of hz.tm123.OMC.sas's WEIGHT MORBID --
-  # deletes them from the fit outright when emitted bare.
+test_that("WEIGHT goes to event_weights and leaves the counts in weights", {
+  # setlik.c weights each row's exposure by its count and multiplies WT into
+  # the event term only (#840). A WEIGHT that is 0 on censored rows -- the
+  # shape of hz.tm123.OMC.sas's WEIGHT MORBID -- deletes them from the fit
+  # outright when emitted as a weight (#158).
   got <- .hzr_censor_spec(list(EVENT = "DEAD", TIME = "T", WEIGHT = "WT"))
-  w <- eval(got$weights_expr, list(DEAD = c(1, 0, 2), WT = c(4, 0, 3)))
-  expect_equal(w, c(4, 1, 6))
+  d <- list(DEAD = c(1, 0, 2), WT = c(4, 0, 3))
+  w <- eval(got$weights_expr, d)
+  expect_equal(w, c(1, 1, 2))
+  expect_equal(eval(got$event_weights_expr, d), c(4, 1, 3))
   expect_false(any(w == 0))
 })
 
-test_that("?hazard's WEIGHT recipe gives the translator's weights (#755)", {
-  # ?hazard tells a SAS user to write weights = ifelse(status == 0, 1, WT),
-  # times the event count where EVENT counts. That must stay what the
-  # translator emits. The data has the cases where a bare WT differs:
+test_that("?hazard's WEIGHT recipe gives the translator's arguments (#755, #840)", {
+  # ?hazard tells a SAS user to pass WT as event_weights, and the event count
+  # (1 on censored rows) as weights. That must stay what the translator
+  # emits. The data has the cases where a bare WT as weights differs:
   # censored rows with WT other than 1, one with WT = 0, and a count of 2.
   d <- list(DEAD = c(1, 0, 2, 0, 1), WT = c(4, 0, 3, 2.5, 0.5))
   status <- as.numeric(d$DEAD > 0)
   got <- .hzr_censor_spec(list(EVENT = "DEAD", TIME = "T", WEIGHT = "WT"))
   translated <- eval(got$weights_expr, d)
-  expect_equal(translated, ifelse(status == 0, 1, d$DEAD * d$WT))
-  # The 0/1 form of the recipe, on rows whose count is 1.
-  one <- d$DEAD <= 1
-  expect_equal(translated[one], ifelse(status == 0, 1, d$WT)[one])
-  # The bare WT the old ?hazard text invited differs on censored rows.
+  expect_equal(translated, ifelse(status == 0, 1, d$DEAD))
+  expect_equal(eval(got$event_weights_expr, d), ifelse(status == 0, 1, d$WT))
+  # The bare WT the old ?hazard text invited differs.
   expect_false(isTRUE(all.equal(translated, d$WT)))
 })
 
-test_that("an ICENSOR-only job weights interval rows by C3 * WT and the rest by 1", {
+test_that("an ICENSOR-only job weights interval rows by C3, events by WT", {
   got <- .hzr_censor_spec(list(TIME = "T", ICENSOR = c("C3", "CTIME"),
                                WEIGHT = "WT"))
-  expect_equal(eval(got$weights_expr, list(C3 = c(3, 0), WT = c(2, 5))),
-               c(6, 1))
+  d <- list(C3 = c(3, 0), WT = c(2, 5))
+  expect_equal(eval(got$weights_expr, d), c(3, 1))
+  expect_equal(eval(got$event_weights_expr, d), c(2, 1))
 })
 
 test_that("the emitted call carries ICENSOR's count as weights", {
@@ -267,7 +273,7 @@ test_that("the emitted call carries ICENSOR's count as weights", {
   )
 })
 
-test_that("ICENSOR and WEIGHT multiply on interval rows, as c3w = c3 * weight does", {
+test_that("ICENSOR's count and WEIGHT reach the interval rows separately (#840)", {
   txt <- .hzr_sas_normalise(paste(
     "%HAZARD( PROC HAZARD DATA=A CONDITION=14;",
     "EVENT DEAD; TIME T; ICENSOR C3 = CT; WEIGHT WT;",
@@ -277,7 +283,12 @@ test_that("ICENSOR and WEIGHT multiply on interval rows, as c3w = c3 * weight do
   expect_equal(
     eval(got$call[["weights"]],
          list(DEAD = c(0, 0), C3 = c(3, 0), WT = c(2, 2))),
-    c(6, 1)
+    c(3, 1)
+  )
+  expect_equal(
+    eval(got$call[["event_weights"]],
+         list(DEAD = c(0, 0), C3 = c(3, 0), WT = c(2, 2))),
+    c(2, 1)
   )
 })
 
@@ -293,6 +304,10 @@ test_that("a WEIGHT job's censored rows are not weighted by the WEIGHT variable"
   got <- .hzr_parse_hazard(.hzr_sas_blocks(txt)[[1L]])
   expect_equal(
     eval(got$call[["weights"]], list(DEAD = c(1, 0), WT = c(4, 0))),
+    c(1, 1)
+  )
+  expect_equal(
+    eval(got$call[["event_weights"]], list(DEAD = c(1, 0), WT = c(4, 0))),
     c(4, 1)
   )
 })
@@ -356,14 +371,20 @@ test_that("RCENSOR's C2 is a count: a censored row's weight is C2, not 1", {
 })
 
 test_that("C2 stays unweighted by WEIGHT, count or not", {
-  # c2 is the term setlik.c does NOT multiply by WT (c1c2c3 = c1w + c2 + c3w),
-  # and that does not change just because the job named C2 itself (#158).
+  # WT multiplies no exposure (#840), C2's least of all, and that does not
+  # change just because the job named C2 itself (#158).
   got <- .hzr_censor_spec(list(EVENT = "DEAD", TIME = "T",
                                RCENSOR = "NCENS", WEIGHT = "WT"))
   expect_equal(
     eval(got$weights_expr,
          list(DEAD = c(0, 2), NCENS = c(4, 0), WT = c(9, 3))),
-    c(4, 6)
+    c(4, 2)
+  )
+  # A censored row never reads WT, even through event_weights.
+  expect_equal(
+    eval(got$event_weights_expr,
+         list(DEAD = c(0, 2), NCENS = c(4, 0), WT = c(9, 3))),
+    c(1, 3)
   )
 })
 
@@ -388,8 +409,8 @@ test_that("RCENSOR still adds no status branch: C2 > 0 is right-censored, code 0
 test_that("a row that is both an event and right-censored stops, rather than picking one", {
   # readobs.c deletes a row only when BOTH counts are zero (ic10 && ic20), so
   # a row with C1 > 0 AND C2 > 0 survives and setlik.c sums the two
-  # contributions: it is an event of weight C1*WT AND a right-censored
-  # observation of weight C2 at once. hazard() carries one status and one
+  # contributions: it is an event of count C1 AND a right-censored
+  # observation of count C2 at once. hazard() carries one status and one
   # weight per row and cannot say that (#162).
   got <- .hzr_censor_spec(list(EVENT = "DEAD", TIME = "T",
                                RCENSOR = "NCENS", WEIGHT = "WT"))
@@ -398,14 +419,15 @@ test_that("a row that is both an event and right-censored stops, rather than pic
     error = function(e) conditionMessage(e)
   )
   expect_match(err, "both non-zero")
-  # The message must name the two weights the split-out rows need, or the
-  # remedy it prescribes cannot be carried out.
-  expect_match(err, "of weight DEAD \\* WT")
+  # The message must name the counts and event weights the split-out rows
+  # need, or the remedy it prescribes cannot be carried out.
+  expect_match(err, "with count DEAD and", fixed = TRUE)
   # "NCENS" alone also matches "NCENS * WT", so it cannot catch c2 being
   # weighted here -- #158 re-introduced inside the remedy this very message
-  # prescribes. Assert the weight C2 actually needs, and that it is bare.
-  expect_match(err, "of weight NCENS\\.")
+  # prescribes. Assert the count C2 actually needs, and that it is bare.
+  expect_match(err, "with count NCENS.", fixed = TRUE)
   expect_false(grepl("NCENS * WT", err, fixed = TRUE))
+  expect_match(err, "WT as `event_weights`", fixed = TRUE)
   # Non-mixed rows are untouched: this is not a blanket refusal of the job.
   expect_equal(
     eval(got$status_expr,
@@ -441,19 +463,20 @@ test_that("the EVENT/ICENSOR guard reads the rows readct.c leaves (#556)", {
   got <- .hzr_censor_spec(list(EVENT = "DEAD", TIME = "T",
                                ICENSOR = c("C3", "CT"), WEIGHT = "WT"))
   d <- list(DEAD = c(1, 2, 1), C3 = c(2, 1, 1), CT = c(5, 7, NA),
-            T = c(5, 5, 5), WT = c(1, 3, 1))
+            T = c(5, 5, 5), WT = c(4, 3, 1))
   expect_equal(eval(got$status_expr, d), c(1, 1, 1))
-  # The degenerate row's weight is (DEAD + C3) * WT.
+  # The degenerate row's count is DEAD + C3, and its event weight WT.
   expect_equal(eval(got$weights_expr, d)[[1L]], 3)
+  expect_equal(eval(got$event_weights_expr, d)[[1L]], 4)
   expect_false(eval(got$keep_expr, d)[[2L]])
   expect_false(eval(got$keep_expr, d)[[3L]])
   # Known negative: CTIME before TIME is a real interval on an event row.
   expect_error(eval(got$status_expr,
                     list(DEAD = 1, C3 = 1, CT = 2, T = 5, WT = 1)),
                "both non-zero")
-  # Without the degenerate interval, an event row's weight is unchanged.
+  # Without the degenerate interval, an event row's count is unchanged.
   expect_equal(eval(got$weights_expr,
-                    list(DEAD = 2, C3 = 0, CT = 0, T = 5, WT = 3)), 6)
+                    list(DEAD = 2, C3 = 0, CT = 0, T = 5, WT = 3)), 2)
 })
 
 test_that("the guard is hoisted into its own chunk even with no ICENSOR", {

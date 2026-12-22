@@ -36,30 +36,33 @@
 #' everywhere, overridden to `2` where `C3 > 0`. A job specifying neither is
 #' rejected with an error, mirroring HAZARD's own termination.
 #'
-#' **`EVENT`, `ICENSOR` and `WEIGHT` are all counts**, and `setlik.c` combines
-#' them for one OBS record as `c1c2c3 = c1w + c2 + c3w` (with `c1w = C1 * WT`
-#' and `c3w = C3 * WT`), then
-#' `llike = -(c1c2c3) * (CH(T) - CH(ST)) + c1w * log h(T) + c3w * lct`. That
-#' decomposes into at most three independent contributions, each of which
-#' [hazard()] expresses as one row's status and weight:
-#' * `C1 > 0`: an event row of weight `C1 * WT` (status `1`);
+#' **`EVENT`, `ICENSOR` and `RCENSOR` are counts, and `WEIGHT` is not.**
+#' `setlik.c` combines them for one OBS record as
+#' `llike = -(C1 + C2 + C3) * (CH(T) - CH(ST)) + C1 * WT * log h(T) +
+#' C3 * WT * lct`: each count weights its row's exposure, and `WEIGHT`
+#' multiplies only the event terms (ehrlinger/hazard#57; production HAZARD
+#' 4.3.0 always fitted this). That decomposes into at most three independent
+#' contributions, each of which [hazard()] expresses as one row's status, its
+#' count as `weights`, and `WT` as `event_weights` (#840):
+#' * `C1 > 0`: an event row of weight `C1` (status `1`);
 #' * `C2 > 0`: a right-censored row of weight `C2` (status `0`);
-#' * `C3 > 0`: an interval row of weight `C3 * WT` (status `2`).
+#' * `C3 > 0`: an interval row of weight `C3` (status `2`).
 #'
-#' `C2` is the one **not** multiplied by `WT`, and that is not an oversight in
-#' the reference: `readc2.c` sets `C2 = ONE` on exactly the rows where neither
-#' `C1` nor `C3` fires, so SAS weights a right-censored row `1` whatever the
-#' `WEIGHT` variable says. Emitting a bare `WT` there instead over- or
-#' under-weights every censored row, and a `WEIGHT` that happens to be `0`
-#' on censored rows deletes them from the fit outright, silently (#158).
+#' `readc2.c` sets `C2 = ONE` on exactly the rows where neither `C1` nor `C3`
+#' fires, so a right-censored row counts `1` whatever the `WEIGHT` variable
+#' says. Passing `WT` as `weights` instead weights every censored row's
+#' exposure by it, and a `WEIGHT` that happens to be `0` on censored rows
+#' deletes them from the fit outright, silently (#158).
 #'
 #' So `weights_expr` is emitted whenever `EVENT` or `ICENSOR` is present
 #' (which is always, since a job with neither is rejected) as
-#' `ifelse(EVENT > 0, EVENT * WT, ifelse(C3 > 0, C3 * WT, 1))`, dropping
-#' whichever branches the job does not have and dropping `* WT` when there is
-#' no `WEIGHT` statement. For the 0/1 `EVENT` and absent `WEIGHT` that most
-#' jobs carry this evaluates to exactly the unit weights those jobs already
-#' fitted with; it is the repeat-event and weighted rows that change.
+#' `ifelse(EVENT > 0, EVENT, ifelse(C3 > 0, C3, 1))`, dropping whichever
+#' branches the job does not have. With a `WEIGHT` statement
+#' `event_weights_expr` is `ifelse(EVENT > 0, WT, ifelse(C3 > 0, WT, 1))`,
+#' so a censored row never reads `WT`. For the 0/1 `EVENT` and absent
+#' `WEIGHT` that most jobs carry, `weights` evaluates to exactly the unit
+#' weights those jobs already fitted with, and no `event_weights` is
+#' emitted.
 #'
 #' `status` therefore derives from `EVENT > 0`, never from `EVENT` itself
 #' (#157). This package codes status `-1` left, `0` right, `1` event, `2`
@@ -80,7 +83,7 @@
 #'
 #' **A row where `EVENT` and `ICENSOR` both fire is refused at fit time.**
 #' `setlik.c` *sums* the two contributions, so such a row is simultaneously an
-#' event of weight `C1 * WT` and an interval observation of weight `C3 * WT`;
+#' event of count `C1` and an interval observation of count `C3`;
 #' [hazard()] carries one status and one weight per row and cannot express
 #' both. Whether any row does this is a property of the *data*, not of the job
 #' text, so it cannot be refused at translation time the way `LCENSOR` +
@@ -133,7 +136,7 @@
 #' `readobs.c` deletes a row only when *both* of a pair are zero, so
 #' `C1 > 0 & C2 > 0` and `C3 > 0 & C2 > 0` reach `setlik.c` too and are
 #' summed there. Each such row is two observations at once (an event of
-#' weight `C1 * WT` *and* a right-censored observation of weight `C2`, say),
+#' count `C1` *and* a right-censored observation of count `C2`, say),
 #' and [hazard()] carries one status and one weight per row. A guard is
 #' emitted for every pair of counts the job named, and only for named ones: a
 #' *derived* `C2` fires on exactly the rows where no other count does, so it
@@ -225,6 +228,7 @@
       status_name = NULL,
       time_lower = NULL,
       weights_expr = NULL,
+      event_weights_expr = NULL,
       keep_expr = NULL,
       degenerate_expr = NULL,
       untranslated = .hzr_untranslated_frame(
@@ -279,58 +283,60 @@
     bquote(ifelse(.(c3) > 0, .(interval_code), 0))
   }
 
-  # The weight is the row's own count times the WEIGHT variable on event and
-  # interval rows (c1w = C1 * WT, c3w = C3 * WT). C2 is the term that enters
-  # the sum UNWEIGHTED (#158), and it is a count in its own right whenever
+  # The weight is the row's own count; WEIGHT goes to event_weights below
+  # (#840). C2 never meets WEIGHT (#158), and it is a count in its own right
+  # whenever
   # RCENSOR named it: readc2.c reads c2name straight from the data and only
   # DERIVES C2 = 1 -- on precisely the rows where neither other count fires
   # -- when that name is blank (#162). So the censored branch is the literal
   # 1 for a job with no RCENSOR and the C2 variable for a job with one.
   # A degenerate interval on an event row joins the event count, C1 = C1 +
-  # C3 (readct.c:18-23), so that row's weight is (EVENT + C3) * WEIGHT
-  # (#556).
+  # C3 (readct.c:18-23), so that row's weight is EVENT + C3 (#556).
   c1 <- if (has_event && has_icensor) {
     bquote(.(ev) + ifelse(.(degen), .(c3), 0))
   } else {
     ev
   }
-  ev_w <- if (is.null(wt)) c1 else if (is.name(c1)) {
-    bquote(.(c1) * .(wt))
-  } else {
-    bquote((.(c1)) * .(wt))
-  }
-  c3_w <- if (is.null(wt)) c3 else bquote(.(c3) * .(wt))
+  # WEIGHT is not part of `weights` (#840). setlik.c multiplies it into the
+  # event terms only, c1w * log h and c3w * log(dH / dt), and weights every
+  # row's exposure by its count, (c1 + c2 + c3) * dH (ehrlinger/hazard#57,
+  # and production HAZARD 4.3.0 throughout). So `weights` carries the counts
+  # and `event_weights` carries WEIGHT, on the event and interval rows; a
+  # right-censored row has no event term and gets 1, so it never reads WEIGHT.
   c2_w <- if (has_rcensor) c2 else 1
-  weights_expr <- if (has_event && has_icensor) {
-    bquote(ifelse(.(ev) > 0, .(ev_w), ifelse(.(c3) > 0, .(c3_w), .(c2_w))))
-  } else if (has_event) {
-    bquote(ifelse(.(ev) > 0, .(ev_w), .(c2_w)))
-  } else {
-    bquote(ifelse(.(c3) > 0, .(c3_w), .(c2_w)))
+  branches <- function(e_val, i_val, c_val) {
+    if (has_event && has_icensor) {
+      bquote(ifelse(.(ev) > 0, .(e_val), ifelse(.(c3) > 0, .(i_val),
+                                               .(c_val))))
+    } else if (has_event) {
+      bquote(ifelse(.(ev) > 0, .(e_val), .(c_val)))
+    } else {
+      bquote(ifelse(.(c3) > 0, .(i_val), .(c_val)))
+    }
   }
+  weights_expr <- branches(c1, c3, c2_w)
+  event_weights_expr <- if (!is.null(wt)) branches(wt, wt, 1)
 
-  # Every count the job NAMED, with the status code and the weight setlik.c
-  # gives its contribution. A derived C2 is deliberately absent from this
+  # Every count the job NAMED, with the status code setlik.c gives its
+  # contribution. A derived C2 is deliberately absent from this
   # table: readc2.c sets it on exactly the rows where no other count fires,
   # so it cannot collide with one. A named C2 can, and does (#162).
   counts <- list()
   if (has_event) {
     # The guard's rows are never degenerate, so their event weight is the
     # plain EVENT * WEIGHT.
-    counts$EVENT <- list(v = ev, w = if (is.null(wt)) ev else
-                           bquote(.(ev) * .(wt)), code = 1L, readc = 1L,
-                         what = "an event")
+    counts$EVENT <- list(v = ev, code = 1L, readc = 1L, what = "an event")
   }
   if (has_rcensor) {
-    counts$RCENSOR <- list(v = c2, w = c2, code = 0L, readc = 2L,
+    counts$RCENSOR <- list(v = c2, code = 0L, readc = 2L,
                            what = "a right-censored observation")
   }
   if (has_icensor) {
-    counts$ICENSOR <- list(v = c3, w = c3_w, code = 2L, readc = 3L,
+    counts$ICENSOR <- list(v = c3, code = 2L, readc = 3L,
                            what = "an interval observation")
   }
 
-  # setlik.c SUMS the contributions (c1c2c3 = c1w + c2 + c3w), so a row with
+  # setlik.c SUMS the contributions, so a row with
   # two of these counts non-zero is two observations at once, and readobs.c
   # deletes a row only when BOTH of a pair are zero -- so such a row does
   # reach the fit. hazard() carries one status and one weight per row and
@@ -358,13 +364,15 @@
           stop(.(sprintf(paste(
             "This job has rows where the %s count (%s) and the %s count",
             "(%s) are both non-zero. SAS sums the two contributions",
-            "(setlik.c: c1c2c3 = c1w + c2 + c3w), so such a row is at once",
-            "%s of weight %s and %s of weight %s. hazard() carries one",
-            "status and one weight per row and cannot express both. Split",
-            "each such row into two -- a status %d row and a status %d row,",
-            "same times, those two weights -- and fit by hand (%s)."),
+            "(setlik.c), so such a row is at once %s with count %s and %s",
+            "with count %s. hazard() carries one status and one weight per",
+            "row and cannot express both. Split each such row into two -- a",
+            "status %d row and a status %d row, same times, each with its",
+            "count as `weights`%s -- and fit by hand (%s)."),
             nms[[j]], deparse(a$v), nms[[i]], deparse(b$v),
-            a$what, deparse(a$w), b$what, deparse(b$w), a$code, b$code,
+            a$what, deparse(a$v), b$what, deparse(b$v), a$code, b$code,
+            if (is.null(wt)) "" else
+              sprintf(" and %s as `event_weights`", deparse(wt)),
             if ("RCENSOR" %in% c(nms[[j]], nms[[i]])) "#162" else "#157")),
             call. = FALSE)
         }
@@ -408,6 +416,38 @@
     })
   }
 
+  # readwt.c applies the same rule to WEIGHT, whatever the row's status: a
+  # missing WEIGHT sets mdel and a negative one del (#840). event_weights
+  # reads WEIGHT only on event and interval rows, so on a right-censored row
+  # such a value would be kept, silently. The same chunk stops when the
+  # installed hazard() predates event_weights: its `...` would swallow the
+  # argument and fit the job unweighted, with no error.
+  if (!is.null(wt)) {
+    expr <- bquote({
+      if (!"event_weights" %in% names(formals(TemporalHazard::hazard))) {
+        stop(.(paste(
+          "This job has a WEIGHT statement, which the translated code",
+          "passes to hazard() as event_weights. The installed",
+          "TemporalHazard has no such argument and would fit the job",
+          "unweighted. Install a version with event_weights (#840).")),
+          call. = FALSE)
+      }
+      if (any(is.na(.(wt)) | .(wt) < 0)) {
+        stop(.(sprintf(paste(
+          "This job has rows where the WEIGHT variable (%s) is missing or",
+          "negative. SAS deletes such rows outright, whatever their status:",
+          "readwt.c sets mdel on a missing weight and del on a negative",
+          "one, and readobs.c then skips setobs() for the row. Drop those",
+          "rows before fitting -- subset to !is.na(%s) & %s >= 0 -- and",
+          "compare your row count against the deletion tallies SAS prints",
+          "for this job."),
+          deparse(wt), deparse(wt), deparse(wt))),
+          call. = FALSE)
+      }
+      .(expr)
+    })
+  }
+
   # Every job carrying a guard gets its status hoisted into a chunk of its
   # own, not only the ICENSOR jobs whose time_lower has to gate on it: the
   # guard must run and be seen to run BEFORE the fit, and one buried inside
@@ -436,6 +476,7 @@
     status_name = status_name,
     time_lower = time_lower,
     weights_expr = weights_expr,
+    event_weights_expr = event_weights_expr,
     keep_expr = keep_expr,
     degenerate_expr = degen,
     untranslated = .hzr_untranslated_frame(),
@@ -1863,6 +1904,10 @@
   # expression, because setlik.c's c2 term -- the right-censored row --
   # enters the sum unweighted (#158, #162).
   if (!is.null(cens$weights_expr)) args$weights <- cens$weights_expr
+  # WEIGHT, on the event and interval rows only (#840).
+  if (!is.null(cens$event_weights_expr)) {
+    args$event_weights <- cens$event_weights_expr
+  }
 
   # Canonical control order, so the emitted call does not depend on the order
   # the options happened to appear in the SAS text.

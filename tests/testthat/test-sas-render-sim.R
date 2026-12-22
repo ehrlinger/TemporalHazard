@@ -178,10 +178,9 @@ test_that("a repeat-event count reaches the fitted object as weight and status 1
   expect_equal(sort(unique(got$env$fit$data$weights)), c(1, 2, 3))
 })
 
-test_that("WEIGHT leaves right-censored rows at 1, as c2 enters setlik.c unweighted", {
-  # #158: setlik.c accumulates c1c2c3 = c1w + c2 + c3w, and c2 -- which
-  # readc2.c sets to ONE on exactly the rows where neither other count fires
-  # -- is the term NOT multiplied by the weight. A bare WT on censored rows
+test_that("WEIGHT leaves right-censored rows at 1, as setlik.c leaves exposure unweighted", {
+  # #158, #840: setlik.c weights each row's exposure by its count only, and
+  # multiplies WT into the event term alone. A bare WT on censored rows
   # over-weights them, and a WT of 0 there deletes them from the likelihood
   # silently.
   skip_on_cran()
@@ -203,11 +202,14 @@ test_that("WEIGHT leaves right-censored rows at 1, as c2 enters setlik.c unweigh
   expect_true(got$ok, info = paste(names(got$results), got$results,
                                    collapse = " | "))
   w <- got$env$fit$data$weights
-  expect_equal(w, ifelse(AVCS$DEAD > 0, AVCS$MORBID, 1))
+  expect_equal(w, ifelse(AVCS$DEAD > 0, AVCS$DEAD, 1))
+  expect_equal(got$env$fit$data$event_weights,
+               ifelse(AVCS$DEAD > 0, AVCS$MORBID, 1))
   # The decisive one: not a single censored row was deleted by a zero
-  # weight, and there are as many weight-1 rows as there are censored rows.
+  # weight, and MORBID reaches exactly the event rows.
+  ew <- got$env$fit$data$event_weights
   expect_equal(sum(w == 0), 0L)
-  expect_equal(sum(w == 1), sum(AVCS$DEAD == 0))
+  expect_equal(sum(ew == 1), sum(AVCS$DEAD == 0))
   expect_equal(got$env$fit$data$status, as.numeric(AVCS$DEAD > 0))
 })
 
@@ -278,8 +280,8 @@ test_that("the RCENSOR count reaches the fitted object as weights", {
 })
 
 test_that("a WEIGHT variable never multiplies the RCENSOR count", {
-  # c2 is the one term setlik.c leaves out of the WT product
-  # (c1c2c3 = c1w + c2 + c3w). Naming C2 explicitly does not change that.
+  # WT multiplies no exposure in setlik.c (#840), so it never reaches c2.
+  # Naming C2 explicitly does not change that.
   skip_on_cran()
   set.seed(22)
   n <- 90
@@ -300,7 +302,9 @@ test_that("a WEIGHT variable never multiplies the RCENSOR count", {
   expect_true(got$ok, info = paste(names(got$results), got$results,
                                    collapse = " | "))
   expect_equal(got$env$fit$data$weights,
-               ifelse(AVCS$DEAD > 0, AVCS$DEAD * AVCS$MORBID, AVCS$NCENS))
+               ifelse(AVCS$DEAD > 0, AVCS$DEAD, AVCS$NCENS))
+  expect_equal(got$env$fit$data$event_weights,
+               ifelse(AVCS$DEAD > 0, AVCS$MORBID, 1))
   expect_equal(sum(got$env$fit$data$weights == 0), 0L)
 })
 

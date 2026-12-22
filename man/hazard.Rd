@@ -20,6 +20,7 @@ hazard(
   weights = NULL,
   control = list(),
   objective = c("likelihood", "sas"),
+  event_weights = NULL,
   ...
 )
 }
@@ -194,20 +195,8 @@ Each observation's log-likelihood contribution is multiplied by its
 weight, censored rows included, as in \code{\link[stats:lm]{stats::lm()}}. Default \code{NULL} (unit
 weights).
 
-This is not the SAS \code{WEIGHT} statement. \code{WEIGHT} gives the value of an
-event, such as its severity, and PROC HAZARD multiplies it into event and
-interval-censored rows only: a right-censored row counts 1 whatever its
-\code{WEIGHT}. Passing the \code{WEIGHT} variable straight to \code{weights} therefore
-fits a different model whenever it is not 1 on censored rows, and a
-censored row with weight 0 drops out. The SAS equivalent is
-\code{weights = ifelse(status == 0, 1, WT)}, times the event count when
-\code{EVENT} counts more than one event on a row, which is what
-\code{\link[=hzr_translate_sas]{hzr_translate_sas()}} writes. That is the likelihood of HAZARD built
-from its current source (C-Version 4.4.6). The older C-Version 4.3.0
-build differs: it multiplies \code{WEIGHT} into an event row's log hazard
-only, and leaves every row's cumulative hazard unweighted. A job with a
-\code{WEIGHT} statement run under 4.3.0 therefore gives estimates that
-\code{hazard()} does not reproduce (#805). With \code{data}, a name is looked up
+This is not the SAS \code{WEIGHT} statement; see \code{event_weights} for that.
+With \code{data}, a name is looked up
 among its columns first and then in the calling environment, on both
 interfaces. \code{\link[stats:lm]{stats::lm()}} also looks in \code{data} first, but then in the
 formula's environment rather than the caller's, so a formula built
@@ -243,6 +232,41 @@ interval-censored row (the interval-mean hazard divides by \eqn{u - l}).
 Both are properties of the data rather than of the fit, so they are
 checked when the argument is supplied, including under \code{fit = FALSE},
 which therefore stops rather than returning an unusable object.}
+
+\item{event_weights}{Optional numeric vector of event weights
+(non-negative, finite), for \code{dist = "multiphase"} only. Default \code{NULL}
+(no event weighting). Each row's log hazard on an exact event, and its
+interval density under \code{objective = "sas"}, is multiplied by its event
+weight; the cumulative hazard is not. The estimand is a hazard of event
+magnitude per unit of (case-weighted) exposure, so a row with event
+weight 3 counts as three events over one row's follow-up, where a case
+weight of 3 counts the row's follow-up three times as well. The two
+combine: the event term carries \code{weights * event_weights}, and the
+exposure \code{weights} alone. Conservation of Events conserves the
+event-weighted count against the case-weighted cumulative hazard.
+
+This is the SAS \code{WEIGHT} statement, as PROC HAZARD C-Version 4.3.0 (the
+production build) and the source after \code{ehrlinger/hazard#57} apply it:
+\eqn{c_1 w \log h + c_3 w \log \Delta H - (c_1 + c_2 + c_3) \Delta H}.
+The SAS equivalent is \code{event_weights = ifelse(status == 0, 1, WT)} with
+the event, interval or censoring count as \code{weights}, which is what
+\code{\link[=hzr_translate_sas]{hzr_translate_sas()}} writes (#840). Interval-censored rows need
+\code{objective = "sas"}, because the interval probability \eqn{\log(S(l) -
+  S(u))} has no separate event term to weight, and left-censored rows are
+refused for the same reason. Evaluated and subset like \code{weights}.
+
+Event weights that are not counts make the fit a quasi-likelihood. The
+standard errors depend on their units: multiply them all by k and every
+\code{log_mu} moves by \eqn{\log k} while its standard error falls by
+\eqn{\sqrt{k}}. Compare the log-likelihood and AIC only between fits
+with the same event weights; the log-likelihood scales with their units
+and the parameter count does not, so AIC-based selection
+(\code{\link[=hzr_stepwise]{hzr_stepwise()}} with \code{criterion = "aic"}) can choose a different model
+when they are rescaled. \eqn{\exp(-H)} is no longer the probability of
+remaining event-free, so \code{predict(type = "survival")} and the
+Kaplan-Meier overlay in \code{\link[=hzr_gof]{hzr_gof()}} do not compare as they do for an
+unweighted fit. A fit with event weights that sum to 0 over the event
+rows is refused.}
 
 \item{...}{Additional named arguments retained for parity with legacy calling
 conventions.}

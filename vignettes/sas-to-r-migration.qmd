@@ -834,21 +834,33 @@ that `DEAD = 2` used to map straight onto `status = 2` and be fitted as
 interval-censored, which is a different likelihood branch rather than
 an under-count.
 
-A `WEIGHT` statement folds into the same `weights`, multiplying the event
-count rather than replacing it. With `EVENT DEAD` and `WEIGHT WT` the pair
-is `weights = ifelse(DEAD > 0, DEAD * WT, 1)`: a row with `DEAD = 2` carries
-`2 * WT`, and a right-censored row still counts 1. Only when the event
-variable is 0/1 does that reduce to `ifelse(status == 0, 1, WT)`. Dropping
-the count fits a different likelihood without any error.
-`hzr_translate_sas()` writes the combined form for you.
+A `WEIGHT` statement does not fold into `weights`. PROC HAZARD multiplies
+`WEIGHT` into the event term only, the log hazard of an event row and the
+interval density of an interval-censored one, and leaves every row's
+cumulative hazard weighted by its count alone. That is a separate argument,
+`event_weights`. With `EVENT DEAD` and `WEIGHT WT` the translation is
+`weights = ifelse(DEAD > 0, DEAD, 1)` and
+`event_weights = ifelse(DEAD > 0, WT, 1)`: a row with `DEAD = 2` counts as
+two rows, each one event of magnitude `WT`, as `setlik.c` counts it.
+Putting `DEAD * WT` into `weights` instead also multiplies that row's
+exposure by `WT`, which is a different likelihood, and gives different
+estimates without any error.
+`hzr_translate_sas()` writes both arguments for you.
 
-Check which HAZARD build produced
-the listing you compare against: the `Procedure HAZARD (C-Version ...)`
-note in the SAS log names it. `hazard()` reproduces C-Version 4.4.6, built
-from the current source, to the listing's printed digits. The older
-C-Version 4.3.0 weights only the log hazard of an event row, so a weighted
-job run under it gives different estimates, and that difference is not a
-translation error. Unweighted jobs agree under both.
+This is the likelihood of C-Version 4.3.0, the production build, and of
+4.4.7 and later, which carry the fix in `ehrlinger/hazard#57`. The source
+between them (C-Version 4.4.x up to that fix) also multiplied `WEIGHT` into
+the event row's exposure, so a weighted job run under such a build gives
+different estimates, and that difference is not a translation error.
+Unweighted jobs agree under all of them.
+
+The `Procedure HAZARD (C-Version ...)` note in the SAS log names the build,
+and that settles it for every version but 4.4.6. The 4.4.6 release has the
+older likelihood, but a build made from the source after the fix and before
+the version moved to 4.4.7 also prints 4.4.6. If you don't know which one
+made your listing, run `tests/hzr.J56.X1.sas` from the HAZARD repository
+through the same program: a log `MUC` of -0.6931 is the likelihood
+`event_weights` fits, and -1.0986 is the older one.
 
 The guard in front of it refuses the rows SAS would have deleted. A
 missing or negative count is dropped outright by the reference program:

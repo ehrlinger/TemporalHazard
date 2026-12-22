@@ -16,7 +16,8 @@
   phases,
   objective = c("likelihood", "sas"),
   formula_global = NULL,
-  data = NULL
+  data = NULL,
+  event_weights = NULL
 )
 }
 \arguments{
@@ -47,6 +48,9 @@ phase-specific formula).}
 
 \item{data}{Data frame containing covariates (needed for phase-specific
 formula evaluation).}
+
+\item{event_weights}{\code{NULL}, or event weights (#840); see
+\code{.hzr_logl_multiphase()}.}
 }
 \value{
 List with par (internal scale), value, convergence, vcov, etc.

@@ -388,12 +388,16 @@ NULL
 #' Term B: \eqn{\sum_{i\in E} (w_i/h_i^2) \nabla h_i \nabla h_i^T}; dense.
 #' Term C: curvature of \eqn{-\sum_{i\in E} w_i \log h_i}; block-diagonal.
 #'
+#' With `event_weights` (#840) the \eqn{w_i} of Terms B and C, which come from
+#' \eqn{\log h}, are `weights * event_weights`; Term A, from the cumulative
+#' hazard, keeps `weights`.
+#'
 #' @noRd
 .hzr_hessian_multiphase <- function(
     theta, time, status,
     time_lower = NULL, time_upper = NULL,
     x = NULL, weights = NULL,
-    phases, covariate_counts, x_list) {
+    phases, covariate_counts, x_list, event_weights = NULL) {
 
   n <- length(time)
   p <- length(theta)
@@ -531,7 +535,11 @@ NULL
   h_e <- pmax(h_t[idx_event], .Machine$double.xmin)
 
   # w/h_e^2 and w/h_e vectors (length n_e)
-  w_e     <- weights[idx_event]
+  w_e     <- if (is.null(event_weights)) {
+    weights[idx_event]
+  } else {
+    weights[idx_event] * event_weights[idx_event]
+  }
   wh2_e   <- w_e / h_e^2     # for Term B
   wh1_e   <- w_e / h_e       # for Term C
 

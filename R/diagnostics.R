@@ -38,6 +38,9 @@ NULL
 #' @param status Optional numeric vector of event indicators (1 = event,
 #'   0 = censored).
 #'   If `NULL` (default), extracted from the fitted object's stored data.
+#'   For a fit with `event_weights`, a `status` that makes an event of a row
+#'   the fit stored as censored is refused: that row's event weight is a
+#'   placeholder, not an event size.
 #' @param event_time Optional numeric vector of observed event/censoring
 #'   times.  If `NULL` (default), extracted from the fitted object. On a
 #'   left-truncated row each must exceed the row's entry time, or the call
@@ -62,7 +65,15 @@ NULL
 #'     expected. For a weighted fit the denominator is the Poisson variance
 #'     of the weighted count, the sum of each subject's squared weight times
 #'     its cumulative hazard, so the statistic does not change when every
-#'     weight is multiplied by the same constant.}
+#'     weight is multiplied by the same constant. With `event_weights`
+#'     (see [hazard()]) the weighted count is compound Poisson, and that
+#'     variance is multiplied by \eqn{\phi = \sum w e^2 d / \sum w e d}
+#'     over the event rows (\eqn{e} the event weight, \eqn{d} the event
+#'     indicator), so the statistic does not depend on the event weights'
+#'     units either. One \eqn{\phi} serves every group: the test assumes
+#'     event size is unrelated to risk group. When it is related, the test
+#'     can err either way: it rejects a correct model too seldom if larger
+#'     events go with higher risk, and too often if they go with lower risk.}
 #'   \item{p_value}{Upper-tail p-value from the chi-square test for
 #'     this group (1 df).}
 #'   \item{mean_survival}{Mean predicted survival probability at the horizon
@@ -141,6 +152,18 @@ hzr_deciles <- function(object, time, groups = 10L,
     stop("'status'/'event_time' lengths must match the fitted data length (",
          n_model, ").", call. = FALSE)
   }
+  # A stored right-censored row's event weight is a placeholder, not the
+  # size of an event (#840), so it cannot be read as one.
+  ew_stored <- object$data$event_weights
+  if (!is.null(ew_stored)) {
+    recoded <- which(status == 1 & object$data$status == 0)
+    if (length(recoded)) {
+      stop("'status' makes an event of ", length(recoded), " row(s) the ",
+           "fit stored as censored, and the fit has 'event_weights', whose ",
+           "value on a censored row is not an event size. Refit with the ",
+           "event status and weights you mean to test.", call. = FALSE)
+    }
+  }
   # A left-truncated row's expected count is H(event_time) - H(entry), so an
   # event_time at or below entry has no defined count (#656). A row is
   # truncated as the likelihood reads it, by its stored exit time, so a
@@ -209,13 +232,43 @@ hzr_deciles <- function(object, time, groups = 10L,
   weights <- object$data$weights
   if (is.null(weights)) weights <- rep(1, n_obs)
   dcumhaz    <- cumhaz_fu - .hzr_cumhaz_at_entry(object, event_time)
+  # Event weights (#840) weight the observed events only, as the fit's
+  # Conservation of Events does: sum(w * H) = sum(w * ew * d).
+  w_event <- if (is.null(object$data$event_weights)) {
+    weights
+  } else {
+    weights * object$data$event_weights
+  }
   expected_i <- weights * dcumhaz
-  observed   <- weights * as.numeric(status == 1)
+  observed   <- w_event * as.numeric(status == 1)
   # The chi-square divides by the Poisson variance of the weighted count,
   # sum(w^2 * dH), not by E: (O - E)^2 / E grows with the weights' scale, so
   # rescaling them would move the p-value without changing the fit. With unit
-  # weights the two are the same.
-  variance_i <- weights^2 * dcumhaz
+  # weights the two are the same. Under event weights the count is
+  # compound Poisson: events of magnitude ew arrive at rate dH / ew, so the
+  # variance is w^2 * dH * E[ew^2] / E[ew]. A right-censored row's event
+  # weight has no meaning (the translator writes 1 there), so the ratio is
+  # estimated once from the event rows, phi = sum(w ew^2 d) / sum(w ew d),
+  # assuming event sizes do not depend on the decile. phi is 1 without event
+  # weights, and scales with them, so the chi-square is free of their units
+  # (#840).
+  phi_of <- function(rows) {
+    if (is.null(object$data$event_weights)) return(1)
+    ew <- object$data$event_weights
+    r <- rows[status[rows] == 1]
+    p <- sum((weights * ew^2)[r]) / sum((weights * ew)[r])
+    if (isTRUE(is.finite(p) && p > 0)) p else NA_real_
+  }
+  # One phi for all groups. A phi per group (from that group's events) was
+  # tried and rejected by simulation (#853): with about 20 events a group
+  # its noise over-rejected a correct model, 6.3% and 11.7% at the 5% level
+  # (sizes independent of, and rising with, a covariate), where one phi gave
+  # 4.3% and 0.3%. So the test assumes event size is unrelated to the risk
+  # group. When it is not, the test can err either way: in simulation it
+  # rejected a correct model 0.3% of the time with sizes rising with risk, and
+  # 7.7% with sizes falling steeply (13% in the three lowest-risk groups).
+  phi_all <- phi_of(seq_len(n_obs))
+  variance_i <- weights^2 * dcumhaz * phi_all
   n_included   <- n_obs
   n_excluded   <- 0L
 
@@ -931,8 +984,13 @@ hzr_gof <- function(object, time_grid = NULL) {
 
   # A weighted fit conserves weighted events, sum(w * H) = sum(w * d), so both
   # tallies carry the case weights.
+  # Event weights (#840) weight the observed side only, as the fit's
+  # Conservation of Events does.
   subject_expected <- obs_weights * (h_exit - h_entry)
   subject_observed <- obs_weights * obs_status
+  if (!is.null(object$data$event_weights)) {
+    subject_observed <- subject_observed * object$data$event_weights
+  }
 
   # Each subject is placed by its timefix-adjusted exit time, which is a
   # Kaplan-Meier time, or by its raw time when a custom grid holds the raw
@@ -1057,7 +1115,11 @@ print.hzr_gof <- function(x, digits = 3, ...) {
   cat("Total expected events:", round(s$total_expected, digits), "\n")
   cat("Final residual (E - O):", round(s$final_residual, digits), "\n")
   cat("Conservation ratio (E/O):",
-      round(s$total_expected / max(s$total_observed, 1), digits), "\n")
+      if (s$total_observed > 0) {
+        round(s$total_expected / s$total_observed, digits)
+      } else {
+        NA
+      }, "\n")
   # An object built before n_tallied was recorded has no such field.
   if (!is.null(s$n_tallied) && s$n_tallied < s$n) {
     cat("Note: these totals cover ", s$n_tallied, " of ", s$n, " subjects; ",
@@ -1840,6 +1902,9 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
   if (length(w) && all(is.finite(w)) && mean(w) > 0) {
     tol <- tol * mean(w)
   }
+  # And with the event weights' units (#840).
+  tol <- tol * .hzr_event_weight_scale(prepared$event_weights,
+                                       prepared$status, w)
   ll0 <- ll_phi(phi)
   if (!isTRUE(is.finite(ll0))) {
     # Every finite ray would read as no worse.
@@ -2870,6 +2935,9 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
   } else {
     NULL
   }
+  # Event weights (#840) are only ever stored, never re-evaluated: they did
+  # not exist before `object$data` carried them.
+  orig_event_weights <- object$data$event_weights
 
   # Select-mode: fail loud on a structurally invalid scope (wrong type, an
   # unnamed list for a multiphase fit, an unknown phase name) up front, by
@@ -3127,12 +3195,16 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
     boot_data <- orig_data[idx, , drop = FALSE] # nolint: object_usage_linter.
     # boot_weights is referenced via quote() inside eval -- lintr cannot trace it
     boot_weights <- if (is.null(orig_weights)) NULL else orig_weights[idx] # nolint: object_usage_linter.
+    boot_event_weights <- orig_event_weights[idx] # nolint: object_usage_linter.
 
     # Fresh child of the fitting environment per replicate, carrying this
     # replicate's resample bindings (referenced via quote() in the call below).
     rep_env <- new.env(parent = eval_env)
     assign("boot_data", boot_data, envir = rep_env)
     if (!is.null(orig_weights)) assign("boot_weights", boot_weights, envir = rep_env)
+    if (!is.null(orig_event_weights)) {
+      assign("boot_event_weights", boot_event_weights, envir = rep_env)
+    }
     # Vector-interface arguments follow the same index as the rows.
     if (vector_interface) {
       for (a in names(vec_orig)) {
@@ -3159,6 +3231,9 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
           cl_base <- cl
           cl_base$data <- quote(boot_data)
           if (!is.null(orig_weights)) cl_base$weights <- quote(boot_weights)
+          if (!is.null(orig_event_weights)) {
+            cl_base$event_weights <- quote(boot_event_weights)
+          }
           for (a in names(vec_orig)) {
             cl_base[[a]] <- as.name(paste0("boot_", a))
           }
@@ -3207,6 +3282,9 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
           cl_boot <- cl
           cl_boot$data <- quote(boot_data)
           if (!is.null(orig_weights)) cl_boot$weights <- quote(boot_weights)
+          if (!is.null(orig_event_weights)) {
+            cl_boot$event_weights <- quote(boot_event_weights)
+          }
           for (a in names(vec_orig)) {
             cl_boot[[a]] <- as.name(paste0("boot_", a))
           }
