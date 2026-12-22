@@ -9,6 +9,7 @@ format:
     pdf-engine: pdflatex
     classoption: [nojss]
     shift-heading-level-by: 0
+    highlight-style: github
 author:
   - name: John Ehrlinger
     affiliations:
@@ -64,9 +65,9 @@ bibliography: TemporalHazard.bib
 #| label: setup
 #| include: false
 knitr::opts_chunk$set(fig.align = "center", fig.width = 7, fig.height = 4.5,
-                      prompt = TRUE, comment = NA, message = FALSE,
+                      prompt = FALSE, comment = NA, message = FALSE,
                       warning = TRUE, cache = TRUE)
-options(prompt = "R> ", continue = "+  ", width = 76, digits = 4)
+options(width = 76, digits = 4)
 # The source commit this paper was rendered against. hzr_cumhaz_starts()
 # is not in the 1.4.2 release; stop here rather than part way through.
 th_commit <- "39a519be"
@@ -84,9 +85,9 @@ local({
   knitr::knit_hooks$set(output = function(x, options) {
     lines <- unlist(strsplit(x, "\n"))
     wrapped <- unlist(lapply(lines, function(l) {
-      if (nchar(l) <= 80) return(l)
+      if (nchar(l) <= 76) return(l)
       ind <- sub("^(\\s*).*$", "\\1", l)
-      strwrap(l, width = 78, indent = nchar(ind), exdent = nchar(ind) + 2)
+      strwrap(l, width = 74, indent = nchar(ind), exdent = nchar(ind) + 2)
     }))
     hook_out(paste0(paste(wrapped, collapse = "\n"), "\n"), options)
   })
@@ -131,7 +132,7 @@ estimates, log-likelihoods, standard errors and predicted values against
 reference runs of the \proglang{SAS} procedure. The package documents where
 the two disagree, and why. The second goal is to build on that foundation: to extend
 the three-phase structure, and to write down, as functions a new user can
-call, the judgements an experienced analyst makes when fitting, such as
+call, the judgments an experienced analyst makes when fitting, such as
 reading starting values off the cumulative hazard. @sec-changes lists what
 changed.
 
@@ -174,17 +175,16 @@ f2  <- function(x, d = 2) sprintf(paste0("%.", d, "f"), x)
 #| label: figure-style
 #| cache: false
 #| echo: false
-# Figure style copied from hvtiPlotR's manuscript standards, without
-# depending on it: theme_hv_manuscript()'s plain axes and no grid, and Paul
-# Tol's colorblind-safe vibrant palette (hv_group_palette()), with wine from
-# his muted palette for the late phase. Each phase, each model and each group
-# keeps its own color in every figure, and line types are kept so the
-# figures still read in grayscale. Black is the chosen two-phase model.
+# Figure style: plain axes and no grid, and Paul Tol's colorblind-safe
+# vibrant palette, with wine from his muted palette for the late phase.
+# Each phase, each model and each group keeps its own color in every
+# figure, and line types are kept so the figures still read in grayscale.
+# Black is the chosen two-phase model.
 theme_set(theme_classic(base_size = 10) +
-  theme(axis.text = element_text(colour = "black"),
+  theme(axis.text = element_text(color = "black"),
         axis.line = element_line(linewidth = 0.4),
         legend.key = element_blank(), legend.title = element_blank()))
-col_data  <- "grey55"
+col_data  <- "gray55"
 col_phase <- c(Total = "black", Early = "#CC3311", Constant = "#0077BB",
                Late = "#882255")
 col_model <- c("Weibull" = "#EE3377", "Early, m = 1" = "#33BBEE",
@@ -237,12 +237,12 @@ G(t) = \left\{1 + m\, b(t)^{-1/\nu}\right\}^{-1/m},
 $$ {#eq-decompos}
 and the limits and sign reflections give five more cases (@tbl-cases), from
 a Weibull-like form to a bounded exponential. Not every pair of signs is in
-the domain. $m < 0$ with $\nu < 0$ has no normalisation, and $\nu = 0$ has a
+the domain. $m < 0$ with $\nu < 0$ has no normalization, and $\nu = 0$ has a
 usable limiting form only when $m < 0$; $\nu = 0$ with $m \ge 0$ is refused.
 The function `hzr_decompos()` evaluates $G$, its density $g$ and its hazard
 $g/(1-G)$ in the six cases of @tbl-cases and refuses the rest. HAZARD
 implements the same six cases, and maps a start outside the domain onto a
-neighbouring case: it changes both signs when $m$ and $\nu$ are negative,
+neighboring case: it changes both signs when $m$ and $\nu$ are negative,
 and treats $\nu = 0$ with $m > 0$ as Case 2L. \pkg{TemporalHazard} asks the
 analyst to choose the case instead.
 
@@ -315,7 +315,7 @@ phase was solved.
 HAZARD fits the model as @Blackstone:1986 set it out: an
 early phase $G_1$, a constant phase, and a late phase $G_3$, any of which can
 be switched off. That structure covers most clinical analyses, and
-\pkg{TemporalHazard} keeps it as a special case and reproduces its fits. @tbl-changes summarises the differences, and the
+\pkg{TemporalHazard} keeps it as a special case and reproduces its fits. @tbl-changes summarizes the differences, and the
 paragraphs below expand on the ones that change what an analyst can fit.
 
 : What \pkg{TemporalHazard} (development version after 1.4.2) changes from HAZARD 4.4.6. {#tbl-changes}
@@ -359,7 +359,7 @@ that is both left-truncated and interval-censored cannot be fitted, and the
 translator refuses a job that uses `LCENSOR` and `ICENSOR` together. For
 interval-censored rows, the
 \proglang{SAS} procedure uses its own form of the likelihood contribution, which
-differs from the likelihood above. \pkg{TemporalHazard} maximises the exact
+differs from the likelihood above. \pkg{TemporalHazard} maximizes the exact
 likelihood by default and reproduces the procedure's form with
 `objective = "sas"`, which
 is what the package's \proglang{SAS} translator writes, so a translated job
@@ -404,7 +404,7 @@ groups of predicted risk.
 transformation $B(t) = \{\exp(\delta t) - 1\}/\delta$. The package supports
 only $\delta = 0$, where $B(t) = t$, which is how the program is usually
 run. The procedure's `CONDITION=` stop and its choice of optimizer have
-no counterpart: \pkg{TemporalHazard} maximises with BFGS from \proglang{R}'s
+no counterpart: \pkg{TemporalHazard} maximizes with BFGS from \proglang{R}'s
 `optim()`, checks the result against HAZARD's own relative-gradient criterion,
 and continues with `nlm()`, the Dennis--Schnabel method HAZARD's optimizer
 was ported from, when that criterion is not met.
@@ -495,7 +495,7 @@ months.
 Besides death, the data carry three other endpoints: prosthetic valve
 endocarditis (54 events), reoperation (75), and reoperation for
 bioprosthesis degeneration (13). Each has too few events for a risk-factor
-model, so we analyse death. Ten patients are missing their New York Heart
+model, so we analyze death. Ten patients are missing their New York Heart
 Association (NYHA) functional class, which these data record on an augmented
 scale of 1 to 5; we
 set them aside so that every fit below uses the same patients.
@@ -539,9 +539,11 @@ the selected model below is a screen, not a confirmatory one.
 #| echo: false
 summ <- vapply(cand_names, function(v) {
   x <- vlv[[v]]
-  if (v %in% c("age_cop", "nyha")) f2(mean(x), 1) else paste0(pct(mean(x)), "%")
+  if (v %in% c("age_cop", "nyha")) f2(mean(x), 1)
+  else paste0(pct(mean(x)), "%")
 }, character(1))
-knitr::kable(data.frame(Variable = cand_names, Description = cand_labels[cand_names],
+knitr::kable(data.frame(Variable = cand_names,
+                        Description = cand_labels[cand_names],
                         Value = summ), row.names = FALSE,
              format = "latex", booktabs = TRUE, linesep = "")
 ```
@@ -560,7 +562,8 @@ percent.
 km <- hzr_kaplan(time = vlv$int_dead, status = vlv$dead,
                  conf_level = 0.68268948)
 km_at <- function(t) km$survival[max(which(km$time <= t))]
-round(100 * c(month_1 = km_at(1), year_1 = km_at(12), year_5 = km_at(60)), 1)
+round(100 * c(month_1 = km_at(1), year_1 = km_at(12),
+              year_5 = km_at(60)), 1)
 ```
 
 The cumulative hazard is the better place to look for phases. On its
@@ -587,18 +590,20 @@ regions <- function(p, tmin) {
   p + annotate("rect", xmin = tmin, xmax = t_early, ymin = ylo, ymax = Inf,
                alpha = 0.12, fill = col_phase[["Early"]]) +
     annotate("text", x = sqrt(tmin * t_early), y = Inf, label = "early",
-             vjust = 1.5, size = 3, colour = col_phase[["Early"]]) +
-    annotate("text", x = sqrt(t_early * max(ch$time)), y = ylo, label = "constant",
-             vjust = -0.5, size = 3, colour = col_phase[["Constant"]])
+             vjust = 1.5, size = 3, color = col_phase[["Early"]]) +
+    annotate("text", x = sqrt(t_early * max(ch$time)), y = ylo,
+             label = "constant", vjust = -0.5, size = 3,
+             color = col_phase[["Constant"]])
 }
 p1 <- ggplot(ch, aes(time, cumhaz)) + geom_step() +
   labs(x = "Months after operation", y = "Cumulative hazard")
-p1 <- p1 + annotate("rect", xmin = 0, xmax = t_early, ymin = -Inf, ymax = Inf,
-                    alpha = 0.12, fill = col_phase[["Early"]]) +
+p1 <- p1 + annotate("rect", xmin = 0, xmax = t_early,
+                    ymin = -Inf, ymax = Inf, alpha = 0.12,
+                    fill = col_phase[["Early"]]) +
   annotate("text", x = t_early / 2, y = Inf, label = "early", vjust = 1.5,
-           hjust = 0, size = 3, colour = col_phase[["Early"]]) +
+           hjust = 0, size = 3, color = col_phase[["Early"]]) +
   annotate("text", x = max(ch$time) / 2, y = 0, label = "constant",
-           vjust = -0.5, size = 3, colour = col_phase[["Constant"]])
+           vjust = -0.5, size = 3, color = col_phase[["Constant"]])
 chp <- subset(ch, time > 0 & cumhaz > 0)
 ylo <- min(chp$cumhaz) / 2
 p2 <- regions(ggplot(chp, aes(time, cumhaz)) + geom_step(), min(chp$time)) +
@@ -638,7 +643,7 @@ the reading takes that bend up in a $t^2$ term so that it does not tilt the
 line. The slope is then the rate where the constant phase begins, and on
 these data it is lower than the curve's later slope. The bend is too small
 to count as a late rise. A start only has to be close enough for the
-optimiser, and the fitted model below corrects the rate.
+optimizer, and the fitted model below corrects the rate.
 
 ```{r}
 #| label: fig-starts
@@ -647,35 +652,36 @@ optimiser, and the fitted model below corrects the rate.
 #| echo: false
 st <- starts$starts
 cv <- starts$curve
-q1 <- ggplot(cv, aes(time, cumhaz)) + geom_step(colour = col_data) +
-  geom_line(aes(y = fitted), colour = col_phase[["Total"]], linewidth = 0.4) +
+q1 <- ggplot(cv, aes(time, cumhaz)) + geom_step(color = col_data) +
+  geom_line(aes(y = fitted), color = col_phase[["Total"]],
+            linewidth = 0.4) +
   geom_abline(intercept = st[["mu_early"]], slope = st[["mu_constant"]],
-              linetype = "dashed", colour = col_phase[["Constant"]]) +
+              linetype = "dashed", color = col_phase[["Constant"]]) +
   annotate("point", x = 0, y = st[["mu_early"]], size = 2,
-           colour = col_phase[["Early"]]) +
+           color = col_phase[["Early"]]) +
   annotate("text", x = 0, y = st[["mu_early"]], hjust = -0.3, vjust = 1.4,
-           label = "mu[1]", parse = TRUE, colour = col_phase[["Early"]]) +
+           label = "mu[1]", parse = TRUE, color = col_phase[["Early"]]) +
   annotate("text", x = 0.6 * max(cv$time),
            y = st[["mu_early"]] + st[["mu_constant"]] * 0.6 * max(cv$time),
            label = "slope == mu[2]", parse = TRUE, vjust = 2, hjust = 0,
-           colour = col_phase[["Constant"]]) +
+           color = col_phase[["Constant"]]) +
   labs(x = "Months after operation", y = "Cumulative hazard")
 th <- st[["t_half"]]
 half <- st[["mu_early"]] / 2
 q2 <- ggplot(subset(cv, time <= 6), aes(time, cumhaz)) +
-  geom_step(colour = col_data) +
+  geom_step(color = col_data) +
   geom_hline(yintercept = st[["mu_early"]], linetype = "dashed",
-             colour = col_phase[["Early"]]) +
+             color = col_phase[["Early"]]) +
   annotate("segment", x = 0, xend = th, y = half, yend = half,
-           linetype = "dotted", colour = col_phase[["Early"]]) +
+           linetype = "dotted", color = col_phase[["Early"]]) +
   annotate("segment", x = th, xend = th, y = 0, yend = half,
-           linetype = "dotted", colour = col_phase[["Early"]]) +
+           linetype = "dotted", color = col_phase[["Early"]]) +
   annotate("text", x = th, y = 0, label = "t[1/2]", parse = TRUE,
-           hjust = -0.2, vjust = 0, colour = col_phase[["Early"]]) +
+           hjust = -0.2, vjust = 0, color = col_phase[["Early"]]) +
   annotate("text", x = 0, y = half, label = "mu[1]/2", parse = TRUE,
-           hjust = 0, vjust = -0.5, colour = col_phase[["Early"]]) +
-  annotate("text", x = 3, y = st[["mu_early"]], label = "mu[1]", parse = TRUE,
-           vjust = 1.4, colour = col_phase[["Early"]]) +
+           hjust = 0, vjust = -0.5, color = col_phase[["Early"]]) +
+  annotate("text", x = 3, y = st[["mu_early"]], label = "mu[1]",
+           parse = TRUE, vjust = 1.4, color = col_phase[["Early"]]) +
   labs(x = "Months after operation (first 6)", y = "Cumulative hazard")
 gridExtra::grid.arrange(q1, q2, ncol = 2)
 ```
@@ -700,18 +706,18 @@ fit_shape <- function(early) {
 }
 th <- starts$starts[["t_half"]]
 fits <- list(
-  "Weibull"          = hazard(surv_vlv, data = vlv, dist = "weibull",
-                              theta = c(mu = 0.01, nu = 1), fit = TRUE),
-  "Early, m = 1"     = fit_shape(hzr_phase("cdf", t_half = th, nu = 1, m = 1,
-                                           fixed = "m")),
-  "Early, m = 0"     = fit_shape(hzr_phase("cdf", t_half = th, nu = 1, m = 0,
-                                           fixed = "m")),
-  "Early, nu = 1"    = fit_shape(hzr_phase("cdf", t_half = th, nu = 1, m = 1,
-                                           fixed = "nu")),
-  "Early, free"      = hazard(surv_vlv, data = vlv,
-                          dist = "multiphase", phases = starts$phases,
-                          theta = starts$theta, fit = TRUE,
-                          control = list(conserve = TRUE))
+  "Weibull"       = hazard(surv_vlv, data = vlv, dist = "weibull",
+                           theta = c(mu = 0.01, nu = 1), fit = TRUE),
+  "Early, m = 1"  = fit_shape(hzr_phase("cdf", t_half = th, nu = 1, m = 1,
+                                        fixed = "m")),
+  "Early, m = 0"  = fit_shape(hzr_phase("cdf", t_half = th, nu = 1, m = 0,
+                                        fixed = "m")),
+  "Early, nu = 1" = fit_shape(hzr_phase("cdf", t_half = th, nu = 1, m = 1,
+                                        fixed = "nu")),
+  "Early, free"   = hazard(surv_vlv, data = vlv,
+                           dist = "multiphase", phases = starts$phases,
+                           theta = starts$theta, fit = TRUE,
+                           control = list(conserve = TRUE))
 )
 sapply(fits, function(f) f$fit$pd)
 ```
@@ -732,7 +738,8 @@ shape_tab <- data.frame(
   `Free parameters` = vapply(fits, n_free, numeric(1)),
   `Log-likelihood` = vapply(fits, function(f) f$fit$objective, numeric(1)),
   check.names = FALSE)
-shape_tab$AIC <- 2 * shape_tab$`Free parameters` - 2 * shape_tab$`Log-likelihood`
+shape_tab$AIC <- 2 * shape_tab$`Free parameters` -
+  2 * shape_tab$`Log-likelihood`
 knitr::kable(shape_tab, digits = 1, row.names = FALSE,
              format = "latex", booktabs = TRUE, linesep = "")
 ```
@@ -783,19 +790,21 @@ crude <- do.call(rbind, lapply(seq_len(length(brk) - 1), function(k) {
 crude <- subset(crude, d > 0)
 r1 <- ggplot() +
   geom_step(data = data.frame(time = km$time, cumhaz = km$cumhaz),
-            aes(time, cumhaz), colour = col_data) +
-  geom_line(data = curves, aes(time, cumhaz, linetype = model, colour = model)) +
-  scale_colour_manual(values = col_model) +
+            aes(time, cumhaz), color = col_data) +
+  geom_line(data = curves,
+            aes(time, cumhaz, linetype = model, color = model)) +
+  scale_color_manual(values = col_model) +
   labs(x = "Months after operation", y = "Cumulative hazard",
-       linetype = NULL, colour = NULL) +
+       linetype = NULL, color = NULL) +
   theme(legend.position = "bottom")
 r2 <- ggplot() +
-  geom_point(data = crude, aes(time, rate), colour = col_data) +
-  geom_line(data = curves, aes(time, hazard, linetype = model, colour = model)) +
-  scale_colour_manual(values = col_model) +
+  geom_point(data = crude, aes(time, rate), color = col_data) +
+  geom_line(data = curves,
+            aes(time, hazard, linetype = model, color = model)) +
+  scale_color_manual(values = col_model) +
   scale_x_log10() + scale_y_log10() +
   labs(x = "Months (log scale)", y = "Hazard, % per year (log scale)",
-       linetype = NULL, colour = NULL) +
+       linetype = NULL, color = NULL) +
   theme(legend.position = "bottom")
 gridExtra::grid.arrange(r1, r2, ncol = 2)
 ```
@@ -899,14 +908,14 @@ ph_long <- rbind(
 # Drop values below the plot's floor, so a falling curve ends at the axis
 # instead of running past it.
 ph_long <- subset(ph_long, 1200 * hazard >= 0.5)
-ggplot(ph_long, aes(time, 1200 * hazard, linetype = phase, colour = phase)) +
+ggplot(ph_long, aes(time, 1200 * hazard, linetype = phase, color = phase)) +
   geom_line() + scale_x_log10() + scale_y_log10() +
   coord_cartesian(ylim = c(0.5, max(1200 * ph$total))) +
   scale_linetype_manual(values = c(Total = "solid", Early = "dashed",
                                    Constant = "dotted")) +
-  scale_colour_manual(values = col_phase) +
+  scale_color_manual(values = col_phase) +
   labs(x = "Months after operation (log scale)", y = "Hazard (% per year)",
-       linetype = NULL, colour = NULL)
+       linetype = NULL, color = NULL)
 ```
 
 # The fit over the life table {#sec-overlay}
@@ -929,10 +938,11 @@ ggplot() +
   geom_ribbon(data = ps, aes(time, ymin = 100 * lower, ymax = 100 * upper),
               alpha = 0.2) +
   geom_line(data = ps, aes(time, 100 * fit)) +
-  geom_linerange(data = km_ev, aes(time, ymin = 100 * cl_lower,
-                                   ymax = 100 * cl_upper), colour = col_data) +
+  geom_linerange(data = km_ev,
+                 aes(time, ymin = 100 * cl_lower, ymax = 100 * cl_upper),
+                 color = col_data) +
   geom_point(data = km_ev, aes(time, 100 * survival), shape = 1, size = 1,
-             colour = col_data) +
+             color = col_data) +
   coord_cartesian(ylim = c(50, 100)) +
   labs(x = "Months after operation", y = "Survival (%)")
 ```
@@ -944,7 +954,8 @@ ggplot() +
 hor <- c(1, 12, 36, 60)
 pp <- predict(hz, newdata = data.frame(time = hor), type = "survival")
 knitr::kable(data.frame(Month = hor,
-                        `Kaplan--Meier` = vapply(hor, function(t) pct(km_at(t)), ""),
+                        `Kaplan--Meier` = vapply(hor,
+                          function(t) pct(km_at(t)), ""),
                         `Two-phase model` = pct(pp), check.names = FALSE),
              row.names = FALSE,
              format = "latex", booktabs = TRUE, linesep = "", align = "rrr")
@@ -969,7 +980,7 @@ them to meet.
 still_at_risk <- with(gof, n_risk - n_event - n_censor)
 gof$expected_by_t <- gof$cum_expected + still_at_risk * gof$par_cumhaz
 ggplot(gof, aes(time)) +
-  geom_step(aes(y = cum_observed), colour = col_data) +
+  geom_step(aes(y = cum_observed), color = col_data) +
   geom_line(aes(y = expected_by_t), linetype = "dashed") +
   labs(x = "Months after operation", y = "Cumulative deaths")
 ```
@@ -1000,7 +1011,8 @@ cabgw <- hazard(Surv(int_dead, dead) ~ 1, data = cabgkul, dist = "weibull",
                 theta = c(mu = 0.01, nu = 1), fit = TRUE)
 c(weibull = cabgw$fit$objective, three_phase = cabg3$fit$objective)
 cabg3$fit$pd
-cgrid <- exp(seq(log(0.01), log(0.95 * max(cabgkul$int_dead)), length.out = 300))
+cgrid <- exp(seq(log(0.01), log(0.95 * max(cabgkul$int_dead)),
+                 length.out = 300))
 cph <- phase_hazard(cabg3, cgrid)
 cross_cabg <- cph$time[min(which(cph$late > cph$constant))] / 12
 ```
@@ -1009,7 +1021,7 @@ The starting values matter here. From a start further from the optimum ($t_{1/2}
 $\nu = m = 1$, $\gamma = 1$) the same call reached this optimum under \proglang{R} 4.3.3
 on Linux, while under \proglang{R} 4.6.1 on macOS the early $\nu$ ran to its limit on
 every restart and `hazard()` refused to return the fit. The multiphase
-likelihood is multimodal, and `n_starts` explores a neighbourhood of the
+likelihood is multimodal, and `n_starts` explores a neighborhood of the
 start, not the whole space. The start above is close to the optimum, and
 from it both platforms agree.
 
@@ -1029,18 +1041,20 @@ and the late phase, with exponent $\gamma =$
 #| fig-cap: "Hazard of death after coronary artery bypass grafting (5,880 patients) and its three phases, in percent per year. Log scale for hazard."
 #| fig-height: 3.6
 cph_long <- do.call(rbind, lapply(c("total", "early", "constant", "late"),
-  function(p) data.frame(time = cph$time / 12, phase = p, hazard = cph[[p]])))
+  function(p) data.frame(time = cph$time / 12, phase = p,
+                         hazard = cph[[p]])))
 cph_long$phase <- factor(cph_long$phase,
                          levels = c("total", "early", "constant", "late"),
                          labels = c("Total", "Early", "Constant", "Late"))
 cph_long <- subset(cph_long, 1200 * hazard >= 0.1)
-ggplot(cph_long, aes(time, 1200 * hazard, linetype = phase, colour = phase)) +
-  geom_line() + scale_y_log10() + scale_colour_manual(values = col_phase) +
+ggplot(cph_long,
+       aes(time, 1200 * hazard, linetype = phase, color = phase)) +
+  geom_line() + scale_y_log10() + scale_color_manual(values = col_phase) +
   coord_cartesian(ylim = c(0.1, max(1200 * cph$total))) +
   scale_linetype_manual(values = c(Total = "solid", Early = "dashed",
                                    Constant = "dotted", Late = "dotdash")) +
-  labs(x = "Years after operation", y = "Hazard (% per year)", linetype = NULL,
-       colour = NULL)
+  labs(x = "Years after operation", y = "Hazard (% per year)",
+       linetype = NULL, color = NULL)
 ```
 
 # Risk factors {#sec-riskfactors}
@@ -1054,7 +1068,7 @@ those numbers are, and the fits are spent on the covariates: which enter,
 and in which phase. In the second stage the shapes are freed again, starting
 from the first stage, for the final fit. Holding the shapes is what keeps the
 covariate search stable. A covariate entering the early phase changes the
-early scale, and with the shapes free the optimiser can trade that change
+early scale, and with the shapes free the optimizer can trade that change
 against the half-life, which is a different question from whether the
 covariate matters.
 
@@ -1167,7 +1181,8 @@ se <- sqrt(pmax(diag(vcov(hm)), 0))
 keep <- !is.na(se) & se > 0
 tab <- data.frame(Parameter = names(est)[keep], Estimate = est[keep],
                   SE = se[keep])
-tab$p <- formatC(2 * pnorm(-abs(tab$Estimate / tab$SE)), format = "g", digits = 2)
+tab$p <- formatC(2 * pnorm(-abs(tab$Estimate / tab$SE)), format = "g",
+                 digits = 2)
 knitr::kable(tab, digits = 3, row.names = FALSE,
              format = "latex", booktabs = TRUE, linesep = "")
 ```
@@ -1196,17 +1211,18 @@ profile <- function(nyha) {
   nd$time <- tg
   p <- predict(hm, newdata = nd, type = "survival", se.fit = TRUE,
                level = 0.68268948)
-  data.frame(time = tg, NYHA = paste("Class", c("I", "II", "III", "IV")[nyha]), p)
+  data.frame(time = tg,
+             NYHA = paste("Class", c("I", "II", "III", "IV")[nyha]), p)
 }
 pr <- rbind(profile(2), profile(4))
-ggplot(pr, aes(time, 100 * fit, linetype = NYHA, colour = NYHA)) +
+ggplot(pr, aes(time, 100 * fit, linetype = NYHA, color = NYHA)) +
   geom_ribbon(aes(ymin = 100 * lower, ymax = 100 * upper, fill = NYHA),
-              alpha = 0.15, colour = NA) +
+              alpha = 0.15, color = NA) +
   geom_line() + coord_cartesian(ylim = c(40, 100)) +
-  scale_colour_manual(values = col_nyha) +
+  scale_color_manual(values = col_nyha) +
   scale_fill_manual(values = col_nyha) +
   labs(x = "Months after operation", y = "Predicted survival (%)",
-       linetype = NULL, colour = NULL, fill = NULL)
+       linetype = NULL, color = NULL, fill = NULL)
 ```
 
 ## Calibration across risk
@@ -1267,7 +1283,7 @@ job
 ```
 
 Two constructs are not translated, and the translator says why instead of
-dropping them: `QUASI` chooses the procedure's optimiser, and `CONDITION=`
+dropping them: `QUASI` chooses the procedure's optimizer, and `CONDITION=`
 sets its ill-conditioning stop, and neither has a counterpart in `hazard()`.
 `FIXM` becomes `fixed = "m"` on the early phase, `CONSERVE` becomes
 `conserve = TRUE`, and the `PARMS` values become the starting vector. A job
