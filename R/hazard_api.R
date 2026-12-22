@@ -564,6 +564,16 @@ NULL
 #'   `objective = "sas"`, because the interval probability \eqn{\log(S(l) -
 #'   S(u))} has no separate event term to weight, and left-censored rows are
 #'   refused for the same reason. Evaluated and subset like `weights`.
+#'
+#'   Event weights that are not counts make the fit a quasi-likelihood. The
+#'   standard errors depend on their units: multiply them all by k and every
+#'   `log_mu` moves by \eqn{\log k} while its standard error falls by
+#'   \eqn{\sqrt{k}}. Compare `logLik()` and AIC only between fits with the
+#'   same event weights. \eqn{\exp(-H)} is no longer the probability of
+#'   remaining event-free, so `predict(type = "survival")` and the
+#'   Kaplan-Meier overlay in [hzr_gof()] do not compare as they do for an
+#'   unweighted fit. A fit with event weights that sum to 0 over the event
+#'   rows is refused.
 #' @param control Named list of control options (see Details).
 #' @param objective Which interval-censored contribution the multiphase
 #'   likelihood accumulates. `"likelihood"` (default) uses the interval
@@ -1866,6 +1876,14 @@ hazard <- function(formula = NULL,
            "'weights' for case weights.", call. = FALSE)
     }
     .hzr_check_event_weights_rows(event_weights, status, objective)
+    # With no weighted event term left, every log_mu runs to -Inf.
+    ev <- !is.na(status) & status %in% c(1, 2)
+    w_ev <- if (is.null(weights)) rep(1, length(status)) else weights
+    if (fit && !(sum((w_ev * event_weights)[ev]) > 0)) {
+      stop("'event_weights' (times 'weights') sum to 0 over the event and ",
+           "interval-censored rows, so there is no event to fit.",
+           call. = FALSE)
+    }
   }
 
   # Only the multiphase optimizer assembles its own starting values. The

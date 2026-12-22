@@ -2,11 +2,15 @@
 # Roadmap 7a / FIXTURE-GAP-LIST B5: confirm SAS PROC HAZARD's WEIGHT
 # statement matches hazard(weights = ...) for non-integer weights.
 #
-# WEIGHT is not a case weight: PROC HAZARD multiplies it into event rows
-# only, and a right-censored row counts 1 whatever its weight (setlik.c,
-# #755). So the R side passes ifelse(dead == 0, 1, ipw), not ipw. Passing
-# ipw straight through weights the censored rows too, a different model
-# whenever ipw is not 1 on them, as it is not in avc-weighted.csv.
+# The committed fixtures are HAZARD source builds 4.4.6, whose WEIGHT
+# likelihood multiplied the event rows' exposure as well as their log
+# hazard: that is case weights, ifelse(dead == 0, 1, ipw), and it is what
+# these tests check `weights` against. Production 4.3.0, and the source
+# after ehrlinger/hazard#57, multiply the log hazard only; that is
+# `event_weights` (#840), checked against 4.3.0's figures at the end of the
+# AVC block. Passing ipw straight through `weights` weights the censored
+# rows too, a third model whenever ipw is not 1 on them, as it is not in
+# avc-weighted.csv.
 #
 # R-side correctness is already proven without SAS by the additive-split
 # and linear-scaling invariants in test-weights.R.  This test adds the
@@ -133,6 +137,34 @@ test_that("AVC fractional-weight fit: R reproduces the HAZARD 4.4.6 listing from
   # errors, as in test-repeated-events-parity.R.
   expect_lt(max(abs(est - sas$estimate) / sas$std_error), 1e-3)
   expect_lt(max(abs(se / sas$std_error - 1)), 2e-3)
+})
+
+# The same job, run by production HAZARD C-Version 4.3.0 on lri, printed
+# log-likelihood -180.407 and early AGE -0.00229. That is the event-weight
+# likelihood (#840), and R reproduces it from the same default starts.
+# Measured 2026-12-21: -180.4069841 and -0.00229368.
+test_that("AVC fractional-weight fit: event_weights reproduce HAZARD 4.3.0", {
+  skip_on_cran()
+  csv <- system.file("extdata", "weights-fixtures", "payload",
+                     "avc-weighted.csv", package = "TemporalHazard")
+  d <- utils::read.csv(csv, stringsAsFactors = FALSE)
+  d <- d[stats::complete.cases(d[, c("int_dead", "dead", "age", "ipw")]), ]
+  withr::local_seed(20260611L)
+  f <- suppressWarnings(hazard(
+    survival::Surv(int_dead, dead) ~ 1, data = d, dist = "multiphase",
+    phases = list(
+      early    = hzr_phase("cdf", t_half = 0.1512095, nu = 1.438652, m = 1,
+                           fixed = "shapes", formula = ~ age),
+      constant = hzr_phase("constant", formula = ~ age)),
+    event_weights = ifelse(d$dead == 0, 1, d$ipw), fit = TRUE,
+    control = list(n_starts = 3L, maxit = 500L, conserve = TRUE)))
+  expect_true(f$fit$converged)
+  # Half a unit in the listing's third decimal, and in AGE's fifth.
+  expect_lt(abs(f$fit$objective - (-180.407)), 5e-4)
+  expect_lt(abs(f$fit$theta[["early.age"]] - (-0.00229)), 5e-6)
+  # The 4.4.6 likelihood is a different number, so this cannot pass by luck.
+  expect_gt(abs(f$fit$objective - .weighted_parity_fixture()$final$logLik),
+            1)
 })
 
 # Weights with repeated events (#804). The payload is simulated

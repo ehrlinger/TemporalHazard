@@ -213,7 +213,9 @@
 .hzr_limit_weight_scale <- function(prep) {
   w <- prep$weights
   w <- if (length(w) == length(prep$time)) w[!is.na(w) & w > 0] else 1
-  if (length(w)) mean(w) else 1
+  # The log-likelihood scales with the event weights too (#840).
+  (if (length(w)) mean(w) else 1) *
+    .hzr_event_weight_scale(prep$event_weights, prep$status, prep$weights)
 }
 
 #' Does moving a G1 phase's t_half across the data's span cost nothing?
@@ -431,6 +433,11 @@
   keep <- !is.na(status) & status %in% c(-1, 1, 2)
   w <- data$weights
   if (!is.null(w) && length(w) == length(t)) keep <- keep & !is.na(w) & w > 0
+  # A row whose event weight is 0 has no event term (#840).
+  ew <- data$event_weights
+  if (!is.null(ew) && length(ew) == length(t)) {
+    keep <- keep & (status == -1 | (!is.na(ew) & ew > 0))
+  }
   t[keep]
 }
 

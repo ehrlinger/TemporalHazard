@@ -416,6 +416,38 @@
     })
   }
 
+  # readwt.c applies the same rule to WEIGHT, whatever the row's status: a
+  # missing WEIGHT sets mdel and a negative one del (#840). event_weights
+  # reads WEIGHT only on event and interval rows, so on a right-censored row
+  # such a value would be kept, silently. The same chunk stops when the
+  # installed hazard() predates event_weights: its `...` would swallow the
+  # argument and fit the job unweighted, with no error.
+  if (!is.null(wt)) {
+    expr <- bquote({
+      if (!"event_weights" %in% names(formals(TemporalHazard::hazard))) {
+        stop(.(paste(
+          "This job has a WEIGHT statement, which the translated code",
+          "passes to hazard() as event_weights. The installed",
+          "TemporalHazard has no such argument and would fit the job",
+          "unweighted. Install a version with event_weights (#840).")),
+          call. = FALSE)
+      }
+      if (any(is.na(.(wt)) | .(wt) < 0)) {
+        stop(.(sprintf(paste(
+          "This job has rows where the WEIGHT variable (%s) is missing or",
+          "negative. SAS deletes such rows outright, whatever their status:",
+          "readwt.c sets mdel on a missing weight and del on a negative",
+          "one, and readobs.c then skips setobs() for the row. Drop those",
+          "rows before fitting -- subset to !is.na(%s) & %s >= 0 -- and",
+          "compare your row count against the deletion tallies SAS prints",
+          "for this job."),
+          deparse(wt), deparse(wt), deparse(wt))),
+          call. = FALSE)
+      }
+      .(expr)
+    })
+  }
+
   # Every job carrying a guard gets its status hoisted into a chunk of its
   # own, not only the ICENSOR jobs whose time_lower has to gate on it: the
   # guard must run and be seen to run BEFORE the fit, and one buried inside

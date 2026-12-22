@@ -223,9 +223,20 @@ hzr_deciles <- function(object, time, groups = 10L,
   # rescaling them would move the p-value without changing the fit. With unit
   # weights the two are the same. Under event weights the count is
   # compound Poisson: events of magnitude ew arrive at rate dH / ew, so the
-  # variance is w^2 * ew * dH, which keeps the chi-square free of the units
-  # of ew (#840).
-  variance_i <- weights * w_event * dcumhaz
+  # variance is w^2 * dH * E[ew^2] / E[ew]. A right-censored row's event
+  # weight has no meaning (the translator writes 1 there), so the ratio is
+  # estimated once from the event rows, phi = sum(w ew^2 d) / sum(w ew d),
+  # assuming event sizes do not depend on the decile. phi is 1 without event
+  # weights, and scales with them, so the chi-square is free of their units
+  # (#840).
+  phi <- 1
+  if (!is.null(object$data$event_weights)) {
+    ev1 <- !is.na(status) & status == 1
+    ew <- object$data$event_weights
+    phi <- sum((weights * ew^2)[ev1]) / sum((weights * ew)[ev1])
+    if (!isTRUE(is.finite(phi) && phi > 0)) phi <- NA_real_
+  }
+  variance_i <- weights^2 * dcumhaz * phi
   n_included   <- n_obs
   n_excluded   <- 0L
 
@@ -1854,6 +1865,9 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
   if (length(w) && all(is.finite(w)) && mean(w) > 0) {
     tol <- tol * mean(w)
   }
+  # And with the event weights' units (#840).
+  tol <- tol * .hzr_event_weight_scale(prepared$event_weights,
+                                       prepared$status, w)
   ll0 <- ll_phi(phi)
   if (!isTRUE(is.finite(ll0))) {
     # Every finite ray would read as no worse.

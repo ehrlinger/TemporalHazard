@@ -795,6 +795,34 @@
 }
 
 
+#' The scale of the event weights
+#'
+#' A fit's log-likelihood scales with the event weights (#840): multiply them
+#' all by k and the maximum moves only in `log_mu`, while the log-likelihood
+#' and every change in it scale by about k. Tolerances set on the scale of
+#' unit weights are multiplied by this, the case-weighted mean event weight
+#' over the rows with an event term. A right-censored row's event weight has
+#' no meaning, so it is not read.
+#'
+#' @param event_weights `NULL` or a numeric vector the length of `status`.
+#' @param status Status codes.
+#' @param weights `NULL` or case weights.
+#' @return A positive number; 1 without event weights.
+#' @keywords internal
+#' @noRd
+.hzr_event_weight_scale <- function(event_weights, status, weights = NULL) {
+  if (is.null(event_weights) || length(event_weights) != length(status)) {
+    return(1)
+  }
+  ev <- !is.na(status) & status %in% c(1, 2)
+  w <- if (length(weights) == length(status)) weights else
+    rep(1, length(status))
+  den <- sum(w[ev])
+  s <- sum(w[ev] * event_weights[ev]) / den
+  if (isTRUE(is.finite(s) && s > 0)) s else 1
+}
+
+
 #' Interval-censored log-likelihood contribution
 #'
 #' The single place the interval-censored contribution is written.  Both

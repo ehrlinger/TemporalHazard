@@ -320,6 +320,38 @@ test_that("hzr_deciles() and hzr_gof() count event-weighted events", {
   expect_equal(max(gof$cum_observed), observed, tolerance = 1e-8)
 })
 
+test_that("the deciles chi-square ignores the units of a translated WEIGHT", {
+  # The translator's form: WEIGHT on event rows, a placeholder 1 elsewhere.
+  # Rescaling WEIGHT must not move the p-values (#840 review).
+  d <- ew_data()
+  tr <- function(k) {
+    f <- ew_fit(transform(d, ev = ifelse(status == 1, k * ew, 1)),
+                weights = w, event_weights = ev)
+    hzr_deciles(f, time = 2)$chi_sq
+  }
+  expect_equal(tr(10), tr(1), tolerance = 1e-4)
+  # A constant event weight gives the unweighted chi-square.
+  c3 <- hzr_deciles(ew_fit(transform(d, ev = 3), weights = w,
+                           event_weights = ev), time = 2)$chi_sq
+  c0 <- hzr_deciles(ew_fit(d, weights = w), time = 2)$chi_sq
+  expect_equal(c3, c0, tolerance = 1e-4)
+})
+
+test_that("event weights that sum to 0 over the events are refused", {
+  d <- ew_data()
+  expect_error(ew_fit(transform(d, ev = ifelse(status == 1, 0, 2)),
+                      event_weights = ev),
+               "sum to 0 over the event")
+})
+
+test_that("the event-weight scale reads only rows with an event term", {
+  st <- c(1, 0, 2, 0)
+  expect_equal(.hzr_event_weight_scale(NULL, st), 1)
+  expect_equal(.hzr_event_weight_scale(c(4, 100, 2, 100), st), 3)
+  expect_equal(.hzr_event_weight_scale(c(4, 100, 2, 100), st,
+                                       weights = c(3, 1, 1, 1)), 3.5)
+})
+
 # ---------------------------------------------------------------------------
 # The translator: WEIGHT goes to event_weights
 # ---------------------------------------------------------------------------
@@ -343,6 +375,23 @@ test_that("a WEIGHT job's emitted code fits the production probe", {
   expect_true(r$ok, info = paste(r$results, collapse = "\n"))
   expect_equal(unname(r$env$fit$fit$theta[1]), -0.693147, tolerance = 1e-6)
   expect_equal(r$env$fit$fit$objective, -8.46574, tolerance = 1e-6)
+})
+
+test_that("a missing or negative WEIGHT stops the job, censored rows too", {
+  # readwt.c deletes such a row whatever its status; event_weights never
+  # reads WEIGHT on a right-censored row, so only the guard can see it.
+  got <- .hzr_censor_spec(list(EVENT = "EV", TIME = "T", WEIGHT = "W"))
+  ok <- list(EV = c(1, 0), T = c(1, 2), W = c(2, 0))
+  expect_equal(eval(got$status_expr, ok), c(1, 0))
+  expect_error(eval(got$status_expr, list(EV = c(1, 0), T = c(1, 2),
+                                          W = c(2, NA))),
+               "WEIGHT variable \\(W\\) is missing or negative")
+  expect_error(eval(got$status_expr, list(EV = c(1, 0), T = c(1, 2),
+                                          W = c(2, -1))),
+               "readwt.c")
+  # The chunk checks that the installed hazard() takes event_weights.
+  expect_match(paste(deparse(got$status_expr), collapse = " "),
+               "event_weights.*formals\\(TemporalHazard::hazard\\)")
 })
 
 test_that("a job without WEIGHT emits no event_weights", {
