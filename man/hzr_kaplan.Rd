@@ -30,7 +30,8 @@ A data frame with one row per time point and columns:
 \item{std_err}{Standard error of survival (Greenwood).}
 \item{cl_lower}{Lower confidence limit (logit-transformed).}
 \item{cl_upper}{Upper confidence limit (logit-transformed).}
-\item{cumhaz}{Cumulative hazard \eqn{= -\log(S)}.}
+\item{cumhaz}{Cumulative hazard \eqn{= -\log(S)}, \code{Inf} where
+survival is 0.}
 \item{hazard}{Interval hazard rate
 \eqn{= \log(S_{t-1} / S_t) / \Delta t}.}
 \item{density}{Probability density estimate

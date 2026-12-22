@@ -368,8 +368,22 @@ test_that("hzr_kaplan cumhaz is consistent with survival", {
   km <- hzr_kaplan(cabgkul$int_dead, cabgkul$dead)
 
   # cumhaz = -log(S)
-  expected_cumhaz <- -log(pmax(km$survival, .Machine$double.xmin))
-  expect_equal(km$cumhaz, expected_cumhaz, tolerance = 1e-10)
+  expect_equal(km$cumhaz, -log(km$survival), tolerance = 1e-10)
+})
+
+test_that("a Kaplan-Meier survival of 0 has a cumulative hazard of Inf", {
+  time <- c(1, 2, 3, 4)
+  status <- c(1, 0, 1, 1)
+  km <- hzr_kaplan(time, status)
+  expect_identical(km$survival[nrow(km)], 0)
+  expect_identical(km$cumhaz[nrow(km)], Inf)
+  expect_true(all(is.finite(km$cumhaz[-nrow(km)])))
+
+  fit <- hazard(time = time, status = status, theta = c(0.4, 1),
+                dist = "weibull", fit = TRUE)
+  gof <- hzr_gof(fit)
+  expect_true(any(gof$km_surv == 0))
+  expect_equal(gof$km_cumhaz, -log(gof$km_surv))
 })
 
 test_that("hzr_kaplan life integral is non-negative and non-decreasing", {
