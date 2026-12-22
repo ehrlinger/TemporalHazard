@@ -848,16 +848,17 @@ estimates without any error.
 `hzr_translate_sas()` writes both arguments for you.
 
 This is the likelihood of C-Version 4.3.0, the production build, and of
-the source after `ehrlinger/hazard#57`. The source between them (C-Version
-4.4.x up to that fix) also multiplied `WEIGHT` into the event row's
-exposure, so a weighted job run under such a build gives different
-estimates, and that difference is not a translation error. Unweighted jobs
-agree under all of them.
+4.4.7 and later, which carry the fix in `ehrlinger/hazard#57`. The source
+between them (C-Version 4.4.x up to that fix) also multiplied `WEIGHT` into
+the event row's exposure, so a weighted job run under such a build gives
+different estimates, and that difference is not a translation error.
+Unweighted jobs agree under all of them.
 
-The `Procedure HAZARD (C-Version ...)` note in the SAS log identifies only
-4.3.0. Builds from before and after the fix both print 4.4.6, so for a
-weighted 4.4.6 listing you need the commit the program was built from. If
-you don't have it, run `tests/hzr.J56.X1.sas` from the HAZARD repository
+The `Procedure HAZARD (C-Version ...)` note in the SAS log names the build,
+and that settles it for every version but 4.4.6. The 4.4.6 release has the
+older likelihood, but a build made from the source after the fix and before
+the version moved to 4.4.7 also prints 4.4.6. If you don't know which one
+made your listing, run `tests/hzr.J56.X1.sas` from the HAZARD repository
 through the same program: a log `MUC` of -0.6931 is the likelihood
 `event_weights` fits, and -1.0986 is the older one.
 
