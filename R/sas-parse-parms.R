@@ -69,10 +69,12 @@
     if (is.na(close)) return(x)
     close <- open + close - 1L
     name <- toupper(trimws(substring(x, m + 1L, open - 1L)))
-    # %NRSTR() and its kin also mask `%`, so a call inside one is text too
-    # (#560): its `%` is dropped, so the next pass does not set it aside.
+    # %NRSTR() also masks `%`, so a call inside it is text too (#560): its `%`
+    # is dropped, so the next pass does not set it aside. %NRQUOTE() and
+    # %NRBQUOTE() are not the same: SAS runs a call inside them first and
+    # masks the result.
     arg <- substring(x, open + 1L, close - 1L)
-    if (startsWith(name, "NR")) arg <- gsub("%", "", arg, fixed = TRUE)
+    if (identical(name, "NRSTR")) arg <- gsub("%", "", arg, fixed = TRUE)
     x <- paste0(substring(x, 1L, m - 1L),
                 if (name %in% quoting) arg
                 else "%CALL",
@@ -104,7 +106,7 @@
     name <- toupper(trimws(substring(x, from + m, open - 1L)))
     if (name %in% quoting) {
       # A call inside %NRSTR() is text, so its commas split too (#560).
-      from <- if (startsWith(name, "NR")) close + 1L else open + 1L
+      from <- if (identical(name, "NRSTR")) close + 1L else open + 1L
       if (from > length(chars)) break
       next
     }

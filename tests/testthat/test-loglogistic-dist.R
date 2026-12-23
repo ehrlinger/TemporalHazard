@@ -430,7 +430,27 @@ test_that("the log-logistic log-likelihood is finite past exp() overflow (#535)"
   expect_equal(attr(ll, "gradient")[1], -3)
   # Below the old cutoff of 100 the value is unchanged and continuous with it.
   f <- function(a) .hzr_logl_loglogistic(c(a, 0), t, st)
-  expect_equal(f(100 + 1e-6) - f(100 - 1e-6), -3 * 2e-6, tolerance = 1e-3)
+  # A ratio: expect_equal() compares numbers this small absolutely.
+  expect_equal((f(100.5) - f(99.5)) / -3, 1, tolerance = 1e-8)
+})
+
+test_that("the log-logistic Hessian is finite past overflow, with entry times (#535)", {
+  skip_if_not_installed("numDeriv")
+  t <- c(0.5, 2, 7, 3)
+  st <- c(1, 0, 1, 0)
+  s <- c(0, 0.5, 2, 0)
+  x <- cbind(x = c(-1, 0, 1, 2))
+  # exp(log term) overflows from the first row on; both entry rows too.
+  th <- c(800, 1, 2)
+  nll <- function(p) {
+    -as.numeric(.hzr_logl_loglogistic(p, t, st, time_lower = s, x = x))
+  }
+  g <- .hzr_gradient_loglogistic(th, t, st, time_lower = s, x = x)
+  h <- .hzr_hessian_loglogistic(th, t, st, time_lower = s, x = x)
+  expect_true(all(is.finite(g)) && all(is.finite(h)))
+  expect_equal(g, -numDeriv::grad(nll, th), tolerance = 1e-6)
+  expect_equal(unname(h), numDeriv::hessian(nll, th), tolerance = 1e-3)
+  expect_gt(max(abs(h)), 1)
 })
 
 test_that("a log-logistic interval row survives both CDFs rounding to 1 (#535)", {

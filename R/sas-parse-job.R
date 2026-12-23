@@ -2248,12 +2248,16 @@
   while (i <= length(ops)) {
     op <- ops[[i]]
     i <- i + 1L
-    if (.hzr_sas_is_macro(op)) {
+    eqp <- .idx(op, "=")
+    key <- if (eqp > 0L) substring(op, 1L, eqp - 1L) else op
+    # `BACKWARD=&X` is an error whatever `&X` holds: no expansion removes the
+    # `=`, as with a PARMS flag (#431).
+    bare_with_value <- eqp > 0L && !.hzr_sas_is_macro(key) &&
+      !(.hzr_sas_token(key, "HAZARD", "STEP") %in% c(numeric_opts, NA))
+    if (.hzr_sas_is_macro(op) && !bare_with_value) {
       keep <- c(keep, op)
       next
     }
-    eqp <- .idx(op, "=")
-    key <- if (eqp > 0L) substring(op, 1L, eqp - 1L) else op
     val <- if (eqp > 0L) substring(op, eqp + 1L) else ""
     # STEP context only. `SELECT` and the other statement keywords resolve
     # only in STMT context (hazard_l.l:112-114), so inside SELECTION they
@@ -2352,31 +2356,18 @@
     }
     val
   }
-  # A macro operand is not expanded here. Its row says so, and says which
-  # value the screen uses instead when it stood for one (#506).
-  macro_row <- function(op) {
-    token <- .hzr_sas_token(sub("[= ].*$", "", op), "HAZARD", "STEP")
-    field <- c(SLENTRY = "slentry", SLSTAY = "slstay", MOVE = "max_move",
-               MAXSTEPS = "max_steps")
-    used <- if (!is.na(token) && token %in% names(field)) {
-      earlier <- out[[field[[token]]]]
-      paste0("; the screen uses ",
-             if (is.null(earlier)) {
-               paste0("PROC HAZARD's default ", token, " unless a later ",
-                      "operand sets it")
-             } else {
-               paste0(token, "=", format(earlier), ", from an earlier ",
-                      "operand, unless a later one sets it")
-             })
-    }
-    out$untranslated <<- rbind(out$untranslated, .hzr_untranslated_frame(
-      NA_integer_, op, paste0(
-        "a SAS macro reference, which SAS expands before PROC HAZARD reads ",
-        "it and this translation does not expand", used)))
-  }
+  # A macro operand is not expanded here. Its row is written once the values
+  # the screen uses are settled, below, so that it can name one (#506).
+  macro_ops <- character(0)
   for (op in operands) {
     if (.hzr_sas_is_macro(op)) {
-      macro_row(op)
+      # Whatever number it stands for, MAXVARS caps the screen or stops the
+      # job (stpwprc.c:84-93), so it is refused as a written one is.
+      if (identical(.hzr_sas_token(sub("[= ].*$", "", op), "HAZARD", "STEP"),
+                    "MAXVARS")) {
+        out$refuse <- c(out$refuse, "MAXVARS")
+      }
+      macro_ops <- c(macro_ops, op)
       next
     }
     eqp <- .idx(op, "=")
@@ -2508,6 +2499,24 @@
   # refused, not translated. Named as the job wrote it.
   if (out$max_move < 1) {
     out$refuse <- c(out$refuse, paste0("MOVE=", format(move_given)))
+  }
+  fields <- c(SLENTRY = "slentry", SLSTAY = "slstay", MOVE = "max_move",
+              MAXSTEPS = "max_steps")
+  for (op in macro_ops) {
+    token <- .hzr_sas_token(sub("[= ].*$", "", op), "HAZARD", "STEP")
+    # A refused job runs no screen, so there is no value to name.
+    used <- if (token %in% names(fields) && !length(out$refuse)) {
+      val <- out[[fields[[token]]]]
+      paste0("; the screen uses ", if (is.null(val)) {
+        paste0("PROC HAZARD's default ", token)
+      } else {
+        paste0(token, "=", format(val))
+      })
+    }
+    out$untranslated <- rbind(out$untranslated, .hzr_untranslated_frame(
+      NA_integer_, op, paste0(
+        "a SAS macro reference, which SAS expands before PROC HAZARD reads ",
+        "it and this translation does not expand", used)))
   }
   out
 }

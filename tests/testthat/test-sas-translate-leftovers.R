@@ -51,16 +51,44 @@ test_that("a macro in SELECTION is named with the value the screen uses (#506)",
   got <- .left_screen("SELECTION SLE=0.05; SELECTION SLE=&LEV;")
   expect_equal(got$calls$fit[[3L]]$slentry, 0.05)
   row <- got$untranslated[got$untranslated$construct == "SLE=&LEV", ]
-  expect_match(row$reason, "the screen uses SLENTRY=0.05, from an earlier")
+  expect_match(row$reason, "the screen uses SLENTRY=0.05", fixed = TRUE)
 
   got <- .left_screen("SELECTION SLE &X;")
   expect_equal(got$calls$fit[[3L]]$slentry, 0.3)
   row <- got$untranslated[got$untranslated$construct == "SLE &X", ]
-  expect_match(row$reason, "PROC HAZARD's default SLENTRY")
+  expect_match(row$reason, "the screen uses SLENTRY=0.3", fixed = TRUE)
   # The macro may expand to `= NUMBER`, so nothing says the job is refused.
   expect_null(got$calls$refusal)
+  # The value named is the one left after PROC HAZARD's own clamps.
+  used <- function(sel, op) {
+    got <- .left_screen(sel)
+    list(call = got$calls$fit[[3L]],
+         row = got$untranslated$reason[got$untranslated$construct == op])
+  }
+  x <- used("SELECTION SLE=5; SELECTION SLE=&X;", "SLE=&X")
+  expect_equal(x$call$slentry, 0.3)
+  expect_match(x$row, "the screen uses SLENTRY=0.3", fixed = TRUE)
+  x <- used("SELECTION MOVE=3 NOSW; SELECTION MOVE=&X;", "MOVE=&X")
+  expect_equal(x$call$max_move, 1)
+  expect_match(x$row, "the screen uses MOVE=1", fixed = TRUE)
   # Known positive: a number without `=` is refused.
   expect_false(is.null(.left_screen("SELECTION SLE 0.2;")$calls$refusal))
+})
+
+test_that("a macro value does not lift a cap or a syntax error (#506)", {
+  # Every number MAXVARS can hold caps the screen or stops the job.
+  for (sel in c("SELECTION MAXVARS=&N;", "SELECTION MAXVARS &N;")) {
+    got <- .left_screen(sel)
+    expect_match(paste(deparse(got$calls$fit), collapse = ""),
+                 "SELECTION carries MAXVARS", info = sel)
+  }
+  # No expansion of `&X` removes the `=` from a keyword that takes no value.
+  got <- .left_screen("SELECTION BACKWARD=&X;")
+  expect_equal(got$calls$fit[[3L]]$direction, "backward")
+  expect_equal(got$calls$fit[[3L]]$slstay, 0.05)
+  expect_false(is.null(got$calls$refusal))
+  row <- got$untranslated[got$untranslated$construct == "BACKWARD=&X", ]
+  expect_match(row$reason, "takes none")
 })
 
 test_that("one rejected or repeated SELECTION option is recorded once (#506)", {
@@ -81,6 +109,10 @@ test_that("a call inside %NRSTR() is text, so its empty item is seen (#560)", {
   # SAS runs these calls, and an empty macro argument is valid.
   expect_false(empty("EARLY %F(A,,B);"))
   expect_false(empty("EARLY %STR(%F(A,,B));"))
+  # %NRBQUOTE() runs the call and masks its result; only %NRSTR() stops it.
+  expect_false(empty("EARLY %NRBQUOTE(%F(A,,B));"))
+  expect_equal(.hzr_sas_split_items("%NRBQUOTE(%F(A,B)),C"),
+               c("%NRBQUOTE(%F(A,B))", "C"))
   expect_equal(.hzr_sas_split_items("%NRSTR(%F(A,B)),C"),
                c("%NRSTR(%F(A", "B))", "C"))
   expect_equal(.hzr_sas_split_items("%STR(%F(A,B)),C"),

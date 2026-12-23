@@ -8,9 +8,9 @@
   dataset ahead of a `PROC HAZARD` step that SAS refuses (#824). The next step
   that reads the dataset still gets it.
 * `hzr_translate_sas()` reads more of the selection syntax as SAS does (#506).
-  The last `MAXSTEPS` given is the one used, and an option whose value is a
-  macro variable, such as `SLE &X`, is reported once, with the value the
-  screen uses.
+  A negative `MAXSTEPS` that a later one replaces no longer stops the job, and
+  an option whose value is a macro variable, such as `SLE=&X`, is reported
+  once, with the value the screen uses.
 * `hzr_translate_sas()` reports a `PARMS` flag given a value, such as
   `FIXNU=&X`, as a syntax error (#431), and reads a macro call inside `%NRSTR()`
   as text (#560).

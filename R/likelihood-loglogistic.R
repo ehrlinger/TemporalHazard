@@ -177,7 +177,7 @@ NULL
     sum(
       weights[idx_event] *
         (log_alpha + log_beta + (beta - 1) * log(time[idx_event]) +
-           eta[idx_event] - 2 * .hzr_log1pexp(log_term[idx_event]))
+           eta[idx_event] - 2 * hzr_log1pexp(log_term[idx_event]))
     )
   } else {
     0
@@ -185,7 +185,7 @@ NULL
 
   # Right-censored: w * log S = -w * log(1 + term)
   ll_right <- if (any(idx_right)) {
-    -sum(weights[idx_right] * .hzr_log1pexp(log_term[idx_right]))
+    -sum(weights[idx_right] * hzr_log1pexp(log_term[idx_right]))
   } else {
     0
   }
@@ -193,7 +193,7 @@ NULL
   # Left-censored: w * log F = w * log(term/(1+term))
   ll_left <- if (any(idx_left)) {
     sum(weights[idx_left] *
-          (log_term_u[idx_left] - .hzr_log1pexp(log_term_u[idx_left])))
+          (log_term_u[idx_left] - hzr_log1pexp(log_term_u[idx_left])))
   } else {
     0
   }
@@ -225,8 +225,8 @@ NULL
   idx_start <- start_vec > 0
   ll_entry <- if (any(idx_start)) {
     sum(weights[idx_start] *
-          .hzr_log1pexp(log_alpha + beta * log(start_vec[idx_start]) +
-                          eta[idx_start]))
+          hzr_log1pexp(log_alpha + beta * log(start_vec[idx_start]) +
+                         eta[idx_start]))
   } else {
     0
   }
@@ -251,10 +251,6 @@ NULL
 
   logl
 }
-
-#' `log(1 + exp(a))` without overflow; past 100 the two differ by under 1e-43
-#' @noRd
-.hzr_log1pexp <- function(a) ifelse(a > 100, a, log1p(exp(a)))
 
 #' `term / (1 + term)`, which is 1 where `term` overflows
 #' @noRd
