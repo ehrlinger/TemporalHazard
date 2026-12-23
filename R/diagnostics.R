@@ -40,7 +40,8 @@ NULL
 #'   If `NULL` (default), extracted from the fitted object's stored data.
 #'   For a fit with `event_weights`, a `status` that makes an event of a row
 #'   the fit stored as censored is refused: that row's event weight is a
-#'   placeholder, not an event size.
+#'   placeholder, not an event size. So is one that leaves no event with a
+#'   positive event weight, which leaves the test no variance to use.
 #' @param event_time Optional numeric vector of observed event/censoring
 #'   times.  If `NULL` (default), extracted from the fitted object. On a
 #'   left-truncated row each must exceed the row's entry time, or the call
@@ -268,6 +269,12 @@ hzr_deciles <- function(object, time, groups = 10L,
   # rejected a correct model 0.3% of the time with sizes rising with risk, and
   # 7.7% with sizes falling steeply (13% in the three lowest-risk groups).
   phi_all <- phi_of(seq_len(n_obs))
+  if (is.na(phi_all)) {
+    # Every group's chi-square would be NA and the overall one an empty sum, 0.
+    stop("'status' leaves no event with a positive event weight, so the ",
+         "variance of the event-weighted count cannot be estimated and there ",
+         "is no chi-square to report.", call. = FALSE)
+  }
   variance_i <- weights^2 * dcumhaz * phi_all
   n_included   <- n_obs
   n_excluded   <- 0L
@@ -3195,16 +3202,15 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
     boot_data <- orig_data[idx, , drop = FALSE] # nolint: object_usage_linter.
     # boot_weights is referenced via quote() inside eval -- lintr cannot trace it
     boot_weights <- if (is.null(orig_weights)) NULL else orig_weights[idx] # nolint: object_usage_linter.
-    boot_event_weights <- orig_event_weights[idx] # nolint: object_usage_linter.
+    # Put in the call as a value, not a name: hazard() looks a name up in
+    # `data` first, so a column called boot_event_weights would replace it.
+    boot_event_weights <- orig_event_weights[idx]
 
     # Fresh child of the fitting environment per replicate, carrying this
     # replicate's resample bindings (referenced via quote() in the call below).
     rep_env <- new.env(parent = eval_env)
     assign("boot_data", boot_data, envir = rep_env)
     if (!is.null(orig_weights)) assign("boot_weights", boot_weights, envir = rep_env)
-    if (!is.null(orig_event_weights)) {
-      assign("boot_event_weights", boot_event_weights, envir = rep_env)
-    }
     # Vector-interface arguments follow the same index as the rows.
     if (vector_interface) {
       for (a in names(vec_orig)) {
@@ -3232,7 +3238,7 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
           cl_base$data <- quote(boot_data)
           if (!is.null(orig_weights)) cl_base$weights <- quote(boot_weights)
           if (!is.null(orig_event_weights)) {
-            cl_base$event_weights <- quote(boot_event_weights)
+            cl_base$event_weights <- boot_event_weights
           }
           for (a in names(vec_orig)) {
             cl_base[[a]] <- as.name(paste0("boot_", a))
@@ -3283,7 +3289,7 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
           cl_boot$data <- quote(boot_data)
           if (!is.null(orig_weights)) cl_boot$weights <- quote(boot_weights)
           if (!is.null(orig_event_weights)) {
-            cl_boot$event_weights <- quote(boot_event_weights)
+            cl_boot$event_weights <- boot_event_weights
           }
           for (a in names(vec_orig)) {
             cl_boot[[a]] <- as.name(paste0("boot_", a))

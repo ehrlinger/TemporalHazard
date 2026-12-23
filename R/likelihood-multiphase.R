@@ -888,10 +888,17 @@
   }
 
   delta_h <- cumhaz_upper - cumhaz_lower
+  # A row whose event weight is 0 has no density term, only exposure, so its
+  # delta_h may round to 0 without making the parameters infeasible (#840).
+  dens <- if (is.null(event_weights)) {
+    rep(TRUE, length(delta_h))
+  } else {
+    weights * event_weights > 0
+  }
 
   # Parameter infeasibility, NOT a data defect: -Inf is a value the optimizer
   # is expected to walk away from.  Contrast the stop() above.
-  if (any(!is.finite(delta_h)) || any(delta_h <= 0)) return(-Inf)
+  if (any(!is.finite(delta_h[dens])) || any(delta_h[dens] <= 0)) return(-Inf)
 
   if (objective == "likelihood") {
     # w * [ -Lambda(l) + log(1 - exp(-(Lambda(u) - Lambda(l)))) ]
@@ -923,7 +930,7 @@
   # Event weights (#840): the density term carries weights * event_weights,
   # the exposure -H(u) carries weights only, as setlik.c does since
   # ehrlinger/hazard#57 and production HAZARD 4.3.0 always did.
-  sum(weights * event_weights * (log(delta_h) - log(upper - lower))) -
+  sum((weights * event_weights * (log(delta_h) - log(upper - lower)))[dens]) -
     sum(weights * cumhaz_upper)
 }
 
@@ -1026,7 +1033,14 @@
   # Exact events: w * [log h(stop) - (H(stop) - H(start))]
   if (any(idx_event)) {
     haz <- .hzr_multiphase_hazard(time, theta, phases, covariate_counts, x_list)
-    if (any(!is.finite(haz[idx_event])) || any(haz[idx_event] <= 0)) return(-Inf)
+    # An event whose event weight is 0 has no log h term, only exposure, so
+    # its hazard may underflow to 0 (#840).
+    idx_dens <- if (is.null(event_weights)) {
+      idx_event
+    } else {
+      idx_event & weights * event_weights > 0
+    }
+    if (any(!is.finite(haz[idx_dens])) || any(haz[idx_dens] <= 0)) return(-Inf)
     if (is.null(event_weights)) {
       logl <- logl + sum(weights[idx_event] *
                            (log(haz[idx_event]) -
@@ -1035,8 +1049,8 @@
       # #840: the event weight multiplies log h only; the exposure keeps the
       # case weight, as PROC HAZARD's WEIGHT does.
       logl <- logl +
-        sum(weights[idx_event] * event_weights[idx_event] *
-              log(haz[idx_event])) -
+        sum(weights[idx_dens] * event_weights[idx_dens] *
+              log(haz[idx_dens])) -
         sum(weights[idx_event] *
               (cumhaz[idx_event] - cumhaz_start[idx_event]))
     }
@@ -1346,12 +1360,18 @@
   }
 
   # Weight for the instantaneous hazard part (events only): w_i / h(t_i).
-  # This multiplies dh/d(theta_j).
+  # This multiplies dh/d(theta_j). An event whose event weight is 0 has no
+  # such part, as in the likelihood (#840).
+  idx_dens <- if (is.null(event_weights)) {
+    idx_event
+  } else {
+    idx_event[w_event[idx_event] > 0]
+  }
   inv_h <- numeric(n)
-  if (length(idx_event) > 0) {
-    h_event <- h_t[idx_event]
+  if (length(idx_dens) > 0) {
+    h_event <- h_t[idx_dens]
     h_event <- pmax(h_event, .Machine$double.xmin)
-    inv_h[idx_event] <- w_event[idx_event] / h_event
+    inv_h[idx_dens] <- w_event[idx_dens] / h_event
   }
 
   # -- Assemble gradient per phase -------------------------------------------
@@ -1369,7 +1389,7 @@
     # From H part: w_H_i * dH/d(log_mu) = w_H_i * mu_j * Phi_j
     # From h part (events): inv_h_i * dh/d(log_mu) = inv_h_i * mu_j * phi_j
     dlogl_dlog_mu <- sum(w_H * mu_j * Phi_j) +
-                     sum(inv_h[idx_event] * mu_j[idx_event] * phi_j[idx_event])
+                     sum(inv_h[idx_dens] * mu_j[idx_dens] * phi_j[idx_dens])
 
     # Counting-process entry-time contribution: +H(start) inside the LL,
     # so its derivative picks up +w_H_start * dH(start)/d(log_mu).
@@ -1441,7 +1461,7 @@
         dphi_ds <- shape_derivs[[s]]$dphi
 
         dlogl_ds <- sum(w_H * mu_j * dPhi_ds) +
-                    sum(inv_h[idx_event] * mu_j[idx_event] * dphi_ds[idx_event])
+                    sum(inv_h[idx_dens] * mu_j[idx_dens] * dphi_ds[idx_dens])
 
         # Counting-process start contribution: +w_H_start * mu * dPhi(start)
         if (need_start && !is.null(shape_derivs[[s]]$dPhi_start)) {
@@ -1494,7 +1514,7 @@
         dphi_ds <- shape_derivs[[s]]$dphi
 
         dlogl_ds <- sum(w_H * mu_j * dPhi_ds) +
-                    sum(inv_h[idx_event] * mu_j[idx_event] * dphi_ds[idx_event])
+                    sum(inv_h[idx_dens] * mu_j[idx_dens] * dphi_ds[idx_dens])
 
         # Counting-process start contribution
         if (need_start && !is.null(shape_derivs[[s]]$dPhi_start)) {
@@ -1522,8 +1542,8 @@
       for (k in seq_along(pars$beta)) {
         x_k <- x_j[, k]
         dlogl_dbeta <- sum(w_H * x_k * mu_j * Phi_j) +
-                       sum(inv_h[idx_event] * x_k[idx_event] *
-                           mu_j[idx_event] * phi_j[idx_event])
+                       sum(inv_h[idx_dens] * x_k[idx_dens] *
+                           mu_j[idx_dens] * phi_j[idx_dens])
 
         # Counting-process start contribution: +w_H_start * x_k * mu_j * Phi_start
         if (need_start) {
@@ -2601,6 +2621,15 @@
   x                <- built_designs$x
   weights          <- built_designs$weights
   event_weights    <- built_designs$event_weights
+  # hazard() checks this on every row; the rows just dropped for a missing
+  # covariate may have held all the weighted events, and an exposure-only
+  # objective has no maximum (#840).
+  if (!is.null(event_weights) &&
+        !(sum((weights * event_weights)[status %in% c(1, 2)]) > 0)) {
+    stop("'event_weights' (times 'weights') sum to 0 over the event and ",
+         "interval-censored rows left after dropping rows with a missing ",
+         "covariate, so there is no event to fit.", call. = FALSE)
+  }
   x_list           <- built_designs$x_list
   covariate_counts <- built_designs$covariate_counts
   x_design         <- built_designs$x_design

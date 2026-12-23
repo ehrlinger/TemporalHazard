@@ -575,8 +575,9 @@ NULL
 #'   when they are rescaled. \eqn{\exp(-H)} is no longer the probability of
 #'   remaining event-free, so `predict(type = "survival")` and the
 #'   Kaplan-Meier overlay in [hzr_gof()] do not compare as they do for an
-#'   unweighted fit. A fit with event weights that sum to 0 over the event
-#'   rows is refused.
+#'   unweighted fit. An event with weight 0 adds its follow-up and no event.
+#'   A fit with event weights that sum to 0 over the event rows it uses,
+#'   after rows with a missing covariate are dropped, is refused.
 #' @param control Named list of control options (see Details).
 #' @param objective Which interval-censored contribution the multiphase
 #'   likelihood accumulates. `"likelihood"` (default) uses the interval
