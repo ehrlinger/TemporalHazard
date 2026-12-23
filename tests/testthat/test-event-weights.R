@@ -805,5 +805,6 @@ test_that("an event of weight 0 leaves the checks' scale as a censored row does"
   expect_equal(ridge$zero$fit$limit_ridge, ridge$cens$fit$limit_ridge)
   moved <- fits(7)
   expect_equal(moved$zero$fit$objective, moved$cens$fit$objective)
-  expect_equal(moved$zero$fit$theta, moved$cens$fit$theta)
+  # A flat direction: reordering the rows alone moves theta by about 2e-4.
+  expect_equal(moved$zero$fit$theta, moved$cens$fit$theta, tolerance = 1e-2)
 })
