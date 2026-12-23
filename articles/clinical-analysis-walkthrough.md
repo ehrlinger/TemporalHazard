@@ -593,11 +593,11 @@ final fit’s phase formulas:
 lapply(fit_step$fit$phases, `[[`, "formula")
 #> $early
 #> ~nyha + double_ + mitral + age_cop + ao_pinc
-#> <environment: 0x55918a99bda0>
+#> <environment: 0x5557856bd498>
 #> 
 #> $constant
 #> ~black + i_path + age_cop
-#> <environment: 0x55918a87d0a0>
+#> <environment: 0x5557859e31b0>
 ```
 
 ### 5.2 4b. Refit with the shape free
