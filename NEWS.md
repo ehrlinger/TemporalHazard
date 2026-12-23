@@ -1,3 +1,90 @@
+# TemporalHazard 1.4.3
+
+A GitHub release, not submitted to CRAN; CRAN carries 1.4.2. It is a patch
+release, but some calls that ran under 1.4.2 now give a different result:
+
+- A job with a `WEIGHT` statement, translated again by
+  `hzr_translate_sas()`, gives different estimates, because `WEIGHT` is now
+  written as `event_weights` (#840). A file translated by an earlier version
+  keeps the old likelihood until it is translated again.
+- `hzr_stepwise()` and `hzr_bootstrap()` with `direction = "backward"` and
+  no `slstay` now remove terms at 0.05, not 0.20, as PROC HAZARD does.
+- `hzr_kaplan()` and `hzr_gof()` give a cumulative hazard of `Inf`, not
+  708.4, where Kaplan-Meier survival is 0.
+
+* New `hzr_cumhaz_starts()` reads starting values for an early-plus-constant
+  multiphase model off the Nelson cumulative hazard, as the PROC HAZARD
+  fitting procedure reads them by eye: the early scale where a straight edge
+  along the later curve meets the axis, the constant scale from its slope,
+  and the early `t_half`. It returns ready `phases` and `theta` for
+  `hazard()`, and flags a curve with no early phase or a late rise.
+  Right-censored data only; `time` may be a `Surv` object.
+
+* The SAS-to-R migration vignette explains why `PROC HAZARD` and `hazard()`
+  standard errors can differ. When a shape is estimated, `PROC HAZARD` uses a
+  forward-difference Hessian, which can understate the standard errors of
+  strongly correlated parameters; `hazard()` uses analytic second derivatives
+  for event, right-censored and start/stop rows. The vignette also flags
+  start/stop fits with every shape fixed under conservation of events, whose
+  `PROC HAZARD` standard errors are unreliable for a different reason (#826).
+
+* `print()` on a row subset of an `hzr_gof()` table, such as
+  `head(gof)`, prints the rows instead of failing on the missing totals
+  (#842).
+* The `hzr_gof()` help no longer suggests that `cum_expected` should track
+  `cum_observed` over time. `cum_expected` leaves out the patients still at
+  risk, so it meets `cum_observed` only at the end; the example now plots
+  the expected deaths by each time, computed with `predict()` (#841).
+* A fit with Conservation of Events no longer warns that its Hessian is not
+  positive definite, or that its variances are non-positive, when the
+  warning came from the search's reduced Hessian, which is discarded. The
+  warnings from the Hessian behind the returned `vcov()` still appear
+  (#843).
+* The `valves` help page gives `nyha` as augmented NYHA class on a 1 to 5
+  scale, and credits the HAZARD example data as its source.
+
+* The clinical analysis walkthrough vignette now uses the `valves` data
+  (death after heart valve replacement) in place of `avc`. It reads its
+  starting values with `hzr_cumhaz_starts()`, selects risk factors with the
+  shape held and then refits with the shape free, and plots the deaths
+  expected by each time, rather than `cum_expected`, against the observed
+  deaths.
+
+* `hzr_stepwise()` and `hzr_bootstrap()` now take PROC HAZARD's `SLSTAY`
+  default for the direction: `slstay = 0.05` for `direction = "backward"`,
+  and `0.20`, as before, for `"both"` and `"forward"`. A backward screen
+  that relied on the old default of `0.20` now drops more terms; pass
+  `slstay = 0.2` to keep the old behaviour. `slentry` stays at `0.30`.
+
+* `hzr_kaplan()` and `hzr_gof()` now give a Kaplan-Meier cumulative hazard
+  of `Inf` where survival is 0. They gave 708.4, a numerical cap, which
+  reads as an estimate. Code that sums or plots `cumhaz` or `km_cumhaz`
+  should leave those rows out.
+
+* New `event_weights` argument to `hazard()` for `dist = "multiphase"`
+  (#840). It multiplies a row's log hazard on an exact event, and its
+  interval density under `objective = "sas"`, and leaves the cumulative
+  hazard alone: a hazard of event magnitude per unit of exposure. It
+  combines with case `weights`, and is carried through `hzr_bootstrap()`,
+  `hzr_stepwise()`, the score test, `hzr_evaluate()`, `hzr_deciles()` and
+  `hzr_gof()`. Conservation of Events conserves the event-weighted count.
+  Left-censored rows, interval-censored rows under `objective =
+  "likelihood"` and the single distributions refuse it, since none has a
+  separate event term to weight.
+* **`hzr_translate_sas()` now writes a `WEIGHT` statement as
+  `event_weights`, which changes the fit of every translated job with
+  `WEIGHT`** (#840). It used to fold `WEIGHT` into `weights`, which also
+  multiplied the event rows' exposure. That reproduced HAZARD source builds
+  up to 4.4.6, but not the production C-Version 4.3.0. HAZARD 4.4.7
+  restores the 4.3.0 likelihood (`ehrlinger/hazard#57`). The count from
+  `EVENT`, `ICENSOR` or `RCENSOR` stays in `weights`. `hz.tm123.OMC` now fits to the 4.3.0 log-likelihood,
+  -576.557, in place of -581.528. Unweighted jobs are unchanged.
+
+* The test that refits the multivariable model in the clinical analysis
+  walkthrough now compares p-values on the z scale. On some platforms rounding
+  moved the far-tail p-values by more than the test's tolerance while the
+  estimates, standard errors and z statistics agreed (#849).
+
 # TemporalHazard 1.4.2
 
 Submitted to CRAN; CRAN carries 1.4.0. It also carries the changes of
