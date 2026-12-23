@@ -2170,17 +2170,31 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
   }
   phases <- Filter(function(ph) inherits(ph$formula, "formula"),
                    object$spec$phases)
+  # The rows the fit used: one missing a value in any phase is dropped.
+  used <- object$fit$rows_used
+  missing_now <- logical(nrow(data))
   for (nm in names(phases)) {
     then <- object$fit$x_list[[nm]]
     now <- quietly(.hzr_formula_design(phases[[nm]]$formula, data)$x)
-    if (is.null(then) || is.null(now)) next
-    # The rows the fit used: one missing a value in any phase is dropped.
-    used <- object$fit$rows_used
-    if (length(used) != nrow(now)) used <- stats::complete.cases(now)
-    now <- now[used, , drop = FALSE]
+    if (is.null(now)) {
+      # Not every phase can be read, so nor can the rows they drop together.
+      missing_now[] <- TRUE
+      next
+    }
+    complete <- stats::complete.cases(now)
+    missing_now <- missing_now | !complete
+    if (is.null(then)) next
+    now <- now[if (length(used) == nrow(now)) used else complete, ,
+               drop = FALSE]
     if (nrow(now) == nrow(then) && differs(now, then)) {
       changed <- c(changed, paste0("the formula of phase '", nm, "'"))
     }
+  }
+  # A row dropped for a missing value that is no longer missing would come
+  # back in the replicates, though the rows compared above still match.
+  if (length(changed) == 0L && length(used) == nrow(data) &&
+        any(!used & !missing_now)) {
+    changed <- "a phase formula"
   }
   changed
 }
@@ -2736,7 +2750,9 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
       vars[vapply(vars, per_row, logical(1), env = env)]
     }
     call_env <- object$call_env %||% parent.frame()
-    stored <- .hzr_stored_formula(object, "`object`")
+    # Resolved where the replicates resolve the rest of the call, which for a
+    # fit saved without `call_env` is the caller's frame.
+    stored <- .hzr_stored_formula(object, "`object`", envir = call_env)
     # Candidate refits build their formulas in the stored formula's
     # environment (.hzr_formula_update()), so covariates and `scope`
     # variables resolve there. So does the Surv() term: .hzr_parse_formula()
@@ -2901,9 +2917,13 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
            if (length(changed) == 1L) "gives" else "give",
            " the values the model was fitted to. Something it reads, such as ",
            "a cutoff, a helper function or `options(\"contrasts\")`, has ",
-           "changed since the fit, so the replicates would be of another ",
-           "model. Restore it, or refit, and bootstrap that.", call. = FALSE)
+           "changed since the fit, or an earlier version of this package ",
+           "read the formula differently. The replicates would be of another ",
+           "model. Restore what changed, or refit, and bootstrap that.",
+           call. = FALSE)
     }
+    # The formula just checked is the one the replicates use.
+    if (!is.null(stored)) cl$formula <- stored
   }
 
   # A design matrix passed directly as `x` on the vector interface is never

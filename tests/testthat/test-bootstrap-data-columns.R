@@ -694,6 +694,20 @@ test_that("a formula that no longer builds the fitted design is refused", {
   # Only the entry times are new: time, status and design are the same.
   expect_error(boot(en), "the model formula no longer gives")
 
+  # The rows used still match, but one the fit dropped would come back.
+  filler <- NA
+  fill <- suppressWarnings(hazard(
+    survival::Surv(int_dead, dead) ~ 1, data = gaps, dist = "multiphase",
+    phases = list(early    = hzr_phase("cdf", t_half = 0.15, nu = 1.4, m = 1,
+                                       fixed = "shapes"),
+                  constant = hzr_phase(
+                    "constant",
+                    formula = ~ ifelse(is.na(gappy), filler, gappy))),
+    fit = TRUE, control = list(n_starts = 1L)))
+  expect_gt(boot(fill)$n_success, 0)
+  filler <- 0
+  expect_error(boot(fill), "a phase formula no longer gives")
+
   # A fit saved by an earlier version did not keep the formula it was given
   # by name, so another one may now hold that name.
   form <- survival::Surv(int_dead, dead) ~ 1
@@ -701,4 +715,22 @@ test_that("a formula that no longer builds the fitted design is refused", {
                 fit = TRUE)
   assign("form", survival::Surv(int_dead, dead) ~ age, envir = old$call_env)
   expect_error(boot(old), "the model formula no longer gives")
+})
+
+test_that("a fit saved without `call_env` is checked as it is refitted", {
+  # Its names are looked up where the bootstrap is called. The check read
+  # them somewhere else, so it could pass one model and refit another.
+  limit <- 50
+  fit <- hazard(survival::Surv(int_dead, dead) ~ I(age > limit),
+                data = avc_278, dist = "weibull", theta = c(0.3, 1, 0),
+                fit = TRUE)
+  boot <- function(fit, limit) {
+    b <- suppressWarnings(hzr_bootstrap(fit, n_boot = 3, seed = 11))
+    expect_equal(b$n_success, 3)
+    b$replicates$estimate
+  }
+  before <- boot(fit, 50)
+  fit$call_env <- NULL
+  expect_equal(boot(fit, 50), before)
+  expect_error(boot(fit, 150), "the model formula no longer gives")
 })
