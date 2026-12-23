@@ -2269,6 +2269,13 @@
       if (!nzchar(val)) {
         # `SLE 0.2`: the number written without `=` is the same error.
         what <- op
+        # `SLE &X`: the macro may expand to `= NUMBER`, so there is no verdict
+        # to give (#506). Kept as one operand for .hzr_selection_spec().
+        if (i <= length(ops) && .hzr_sas_is_macro(ops[[i]])) {
+          keep <- c(keep, paste(op, ops[[i]]))
+          i <- i + 1L
+          next
+        }
         if (eqp == 0L && i <= length(ops) &&
               .hzr_sas_lexer_number(ops[[i]])) {
           what <- paste(op, ops[[i]])
@@ -2287,7 +2294,9 @@
     }
     if (eqp > 0L) {
       bad[[op]] <- "a value on an option that takes none (hazard_y.y:174-181)"
-      keep <- c(keep, key)
+      # A printing option changes nothing, and keeping it adds a second row
+      # for the one operand (#506).
+      if (!token %in% c("NOPRINTS", "NOPRINTQ")) keep <- c(keep, key)
       next
     }
     keep <- c(keep, op)
@@ -2315,9 +2324,9 @@
 #'
 #' Operands are resolved in `STEP` lexer context, matching HAZARD's own
 #' `BEGIN STEP` start condition once inside a `SELECTION` statement. `SELECT`
-#' is the one spelling that only resolves in `STMT` context (it is also an
-#' alias for the statement keyword itself), so a `STEP`-context miss falls
-#' back to `STMT` before being recorded as untranslated.
+#' resolves only in `STMT` context, as an alias for the statement keyword, so
+#' `SELECTION SELECT;` is a syntax error; `.hzr_selection_syntax()` drops it
+#' before this is reached.
 #'
 #' `SLENTRY` and `SLSTAY` are kept under `NOSTEPWISE` too: the forward
 #' screen still applies its entry threshold.
@@ -2343,12 +2352,37 @@
     }
     val
   }
+  # A macro operand is not expanded here. Its row says so, and says which
+  # value the screen uses instead when it stood for one (#506).
+  macro_row <- function(op) {
+    token <- .hzr_sas_token(sub("[= ].*$", "", op), "HAZARD", "STEP")
+    field <- c(SLENTRY = "slentry", SLSTAY = "slstay", MOVE = "max_move",
+               MAXSTEPS = "max_steps")
+    used <- if (!is.na(token) && token %in% names(field)) {
+      earlier <- out[[field[[token]]]]
+      paste0("; the screen uses ",
+             if (is.null(earlier)) {
+               paste0("PROC HAZARD's default ", token, " unless a later ",
+                      "operand sets it")
+             } else {
+               paste0(token, "=", format(earlier), ", from an earlier ",
+                      "operand, unless a later one sets it")
+             })
+    }
+    out$untranslated <<- rbind(out$untranslated, .hzr_untranslated_frame(
+      NA_integer_, op, paste0(
+        "a SAS macro reference, which SAS expands before PROC HAZARD reads ",
+        "it and this translation does not expand", used)))
+  }
   for (op in operands) {
+    if (.hzr_sas_is_macro(op)) {
+      macro_row(op)
+      next
+    }
     eqp <- .idx(op, "=")
     key <- if (eqp > 0L) substring(op, 1L, eqp - 1L) else op
     val_txt <- if (eqp > 0L) substring(op, eqp + 1L) else NA_character_
     token <- .hzr_sas_token(key, "HAZARD", "STEP")
-    if (is.na(token)) token <- .hzr_sas_token(key, "HAZARD", "STMT")
     if (is.na(token)) {
       out$untranslated <- rbind(out$untranslated, .hzr_untranslated_frame(
         NA_integer_, key, "unknown SELECTION option"
@@ -2369,15 +2403,7 @@
       SLENTRY  = out$slentry <- num_opt(val_txt, key, "SLENTRY") %||% out$slentry,
       SLSTAY   = out$slstay <- num_opt(val_txt, key, "SLSTAY") %||% out$slstay,
       MAXSTEPS = {
-        v <- num_opt(val_txt, key, "MAXSTEPS")
-        # stpwprc.c:76-79 exits the job on a negative MAXSTEPS, so there is
-        # no run to translate.
-        if (!is.null(v) && v < 0) {
-          out$refuse <- c(out$refuse, paste0("MAXSTEPS=", format(v)))
-        } else if (!is.null(v)) {
-          # stpwprc.c:82 casts to int, so a fractional MAXSTEPS truncates.
-          out$max_steps <- trunc(v)
-        }
+        out$max_steps <- num_opt(val_txt, key, "MAXSTEPS") %||% out$max_steps
       },
       MOVE     = {
         out$max_move <- num_opt(val_txt, key, "MOVE") %||% out$max_move
@@ -2412,6 +2438,21 @@
       }
     )
   }
+  # stpwprc.c:76-79 exits the job on a negative MAXSTEPS, so there is no run
+  # to translate. It reads only the final value, and the last one written
+  # wins: `SELECTION MAXSTEPS=-1; SELECTION MAXSTEPS=5;` runs (#506).
+  if (!is.null(out$max_steps)) {
+    if (out$max_steps < 0) {
+      out$refuse <- c(out$refuse, paste0("MAXSTEPS=", format(out$max_steps)))
+      out["max_steps"] <- list(NULL)
+    } else {
+      # stpwprc.c:82 casts to int, so a fractional MAXSTEPS truncates.
+      out$max_steps <- trunc(out$max_steps)
+    }
+  }
+  # FAST or MAXVARS repeated across statements is one refusal (#506).
+  out$refuse <- unique(out$refuse)
+  out$robust <- unique(out$robust)
   for (kw in out$robust) {
     out$untranslated <- rbind(out$untranslated, .hzr_untranslated_frame(
       NA_integer_, kw, paste0(

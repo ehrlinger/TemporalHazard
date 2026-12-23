@@ -159,21 +159,11 @@ NULL
     return(Inf)
   }
 
-  # Build term values for event/lower/upper times. Using log-scale first keeps
-  # overflow checks centralized before exponentiation.
+  # Everything is computed from log(term), so a large term does not overflow
+  # (#535): log(1 + term) is finite wherever log(term) is.
   log_term <- log_alpha + beta * log(time) + eta
   log_term_l <- log_alpha + beta * log(lower) + eta
   log_term_u <- log_alpha + beta * log(upper) + eta
-
-  # Check for numerical overflow
-  max_log_term <- max(c(log_term, log_term_l, log_term_u), na.rm = TRUE)
-  if (max_log_term > 100) {
-    return(Inf)
-  }
-
-  term_event <- exp(log_term)
-  term_lower <- exp(log_term_l)
-  term_upper <- exp(log_term_u)
 
   idx_event <- status == 1
   idx_right <- status == 0
@@ -187,7 +177,7 @@ NULL
     sum(
       weights[idx_event] *
         (log_alpha + log_beta + (beta - 1) * log(time[idx_event]) +
-           eta[idx_event] - 2 * log1p(term_event[idx_event]))
+           eta[idx_event] - 2 * .hzr_log1pexp(log_term[idx_event]))
     )
   } else {
     0
@@ -195,7 +185,7 @@ NULL
 
   # Right-censored: w * log S = -w * log(1 + term)
   ll_right <- if (any(idx_right)) {
-    -sum(weights[idx_right] * log1p(term_event[idx_right]))
+    -sum(weights[idx_right] * .hzr_log1pexp(log_term[idx_right]))
   } else {
     0
   }
@@ -203,19 +193,22 @@ NULL
   # Left-censored: w * log F = w * log(term/(1+term))
   ll_left <- if (any(idx_left)) {
     sum(weights[idx_left] *
-          (log_term_u[idx_left] - log1p(term_upper[idx_left])))
+          (log_term_u[idx_left] - .hzr_log1pexp(log_term_u[idx_left])))
   } else {
     0
   }
 
   # Interval-censored: w * log(F(u) - F(l)).
-  # We compute on probability scale and then log, with positivity guard.
+  # With a = log(term), F = plogis(a), and F(u) - F(l) is
+  # F(u) * (1 - F(l)) * (1 - term(l) / term(u)), whose log does not lose the
+  # difference when both F round to 1.
   ll_interval <- if (any(idx_interval)) {
-    p_u <- term_upper[idx_interval] / (1 + term_upper[idx_interval])
-    p_l <- term_lower[idx_interval] / (1 + term_lower[idx_interval])
-    diff_p <- p_u - p_l
-    if (any(diff_p <= 0)) return(Inf)
-    sum(weights[idx_interval] * log(diff_p))
+    log_ratio <- beta * (log(lower[idx_interval]) - log(upper[idx_interval]))
+    if (!isTRUE(all(log_ratio < 0))) return(Inf)
+    sum(weights[idx_interval] *
+          (stats::plogis(log_term_u[idx_interval], log.p = TRUE) +
+             stats::plogis(-log_term_l[idx_interval], log.p = TRUE) +
+             log(-expm1(log_ratio))))
   } else {
     0
   }
@@ -232,8 +225,8 @@ NULL
   idx_start <- start_vec > 0
   ll_entry <- if (any(idx_start)) {
     sum(weights[idx_start] *
-          log1p(exp(log_alpha + beta * log(start_vec[idx_start]) +
-                      eta[idx_start])))
+          .hzr_log1pexp(log_alpha + beta * log(start_vec[idx_start]) +
+                          eta[idx_start]))
   } else {
     0
   }
@@ -251,12 +244,22 @@ NULL
       time_lower = time_lower, time_upper = time_upper, x = x,
       weights = weights,
       eta = eta, alpha = alpha, beta = beta,
-      log_alpha = log_alpha, log_beta = log_beta, term = term_event
+      log_alpha = log_alpha, log_beta = log_beta, term = exp(log_term)
     )
     attr(logl, "gradient") <- grad
   }
 
   logl
+}
+
+#' `log(1 + exp(a))` without overflow; past 100 the two differ by under 1e-43
+#' @noRd
+.hzr_log1pexp <- function(a) ifelse(a > 100, a, log1p(exp(a)))
+
+#' `term / (1 + term)`, which is 1 where `term` overflows
+#' @noRd
+.hzr_odds_to_p <- function(term) {
+  ifelse(is.infinite(term), 1, term / (1 + term))
 }
 
 #' Score vector (gradient of log-likelihood) for log-logistic
@@ -322,12 +325,12 @@ NULL
       eta <- rep(0, n)
     }
 
-    term <- alpha * (time ^ beta) * exp(eta)
+    term <- exp(log_alpha + beta * log(time) + eta)
   }
 
   # pw_i = term_i / (1 + term_i), wm_i = weights_i * (1 + delta_i) * pw_i
   # (wm is the weighted Mills building block used in every derivative term.)
-  pw <- term / (1 + term)
+  pw <- .hzr_odds_to_p(term)
   w_status <- weights * status
   wm <- weights * (1 + status) * pw
 
@@ -353,8 +356,8 @@ NULL
   }
   idx_start <- start_vec > 0
   log_s <- ifelse(idx_start, log(pmax(start_vec, .Machine$double.xmin)), 0)
-  term_s <- ifelse(idx_start, alpha * exp(beta * log_s + eta), 0)
-  ws <- weights * term_s / (1 + term_s)
+  term_s <- ifelse(idx_start, exp(log_alpha + beta * log_s + eta), 0)
+  ws <- weights * .hzr_odds_to_p(term_s)
   grad[1] <- grad[1] + sum(ws)
   grad[2] <- grad[2] + beta * sum(ws * log_s)
 
@@ -414,7 +417,7 @@ NULL
 
   log_t <- log(pmax(time, .Machine$double.xmin))
   term <- exp(log_alpha + beta * log_t + eta)
-  pr <- term / (1 + term)
+  pr <- .hzr_odds_to_p(term)
   delta <- as.numeric(status == 1)
 
   # Per-row design u = (1, beta*log t, x); diagonal weight D = w(1+delta)p(1-p).
@@ -438,7 +441,7 @@ NULL
   if (any(idx_start)) {
     log_s <- ifelse(idx_start, log(pmax(start_vec, .Machine$double.xmin)), 0)
     term_s <- ifelse(idx_start, exp(log_alpha + beta * log_s + eta), 0)
-    pr_s <- term_s / (1 + term_s)
+    pr_s <- .hzr_odds_to_p(term_s)
     u_s <- cbind(1, beta * log_s)
     if (has_cov) u_s <- cbind(u_s, x)
     hess <- hess - crossprod(u_s, (weights * pr_s * (1 - pr_s)) * u_s)

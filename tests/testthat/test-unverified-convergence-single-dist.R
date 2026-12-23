@@ -6,6 +6,10 @@
 # - loglogistic from c(-1e5, 1): converged TRUE, log-likelihood -4727490.72, the
 #   score non-finite at the returned point; only Hessian warnings.
 #
+# That start now reaches the maximum, because the log-logistic likelihood and
+# score no longer overflow (#535). The tests below make the score non-finite
+# there themselves.
+#
 # The sane starts are the known positives: each family converges to the same
 # log-likelihood it did before. Exponential from 50 must still reach -434.29.
 
@@ -28,7 +32,29 @@ n_class_518 <- function(classes, cls) {
   sum(vapply(classes, function(k) cls %in% k, logical(1)))
 }
 
+# The log-logistic score as it was before #535, with a NaN far from the data.
+nan_score_518 <- function(env = parent.frame()) {
+  orig <- .hzr_gradient_loglogistic
+  local_mocked_bindings(
+    .hzr_gradient_loglogistic = function(theta, time, status,
+                                         time_lower = NULL, time_upper = NULL,
+                                         x = NULL, weights = NULL) {
+      g <- orig(theta, time, status, time_lower, time_upper, x, weights)
+      if (theta[1L] < -100) g[1L] <- NaN
+      g
+    },
+    .env = env
+  )
+}
+
+test_that("a loglogistic start far from the data reaches the maximum (#535)", {
+  f <- fit_518("loglogistic", c(-1e5, 1))$fit$fit
+  expect_identical(f$converged, TRUE)
+  expect_equal(f$objective, -232.832, tolerance = 1e-5)
+})
+
 test_that("a loglogistic stop on a zeroed score is not converged (#518)", {
+  nan_score_518()
   res <- fit_518("loglogistic", c(-1e5, 1))
   f <- res$fit$fit
   # Premise: the probe reaches the case, a finite log-likelihood far below
@@ -94,6 +120,7 @@ test_that("the multiphase path keeps its own reading of a zeroed score (#518)", 
 })
 
 test_that("hzr_bootstrap() counts a replicate that did not converge as failed (#518)", {
+  nan_score_518()
   # From the loglogistic far start every replicate refits from c(-1e5, 1).
   # Before, all 10 counted as successes, with no warning and a param_1 mean
   # of -43435 where the maximum is about -2.07.

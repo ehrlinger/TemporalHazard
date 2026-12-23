@@ -393,7 +393,12 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
       # (`D[D$.hzr_keep, , drop = FALSE]`, #543, #395).
       dvars <- all.vars(r$call[["data"]])
       dname <- r$data_name %||% if (length(dvars)) dvars[[1L]] else NULL
-      if (!is.null(dname) && !is.null(repeat_scan[[dname]])) {
+      # A job SAS refuses fits nothing, so it gets no stop (#824). The scan is
+      # not moved past it, so the next job that reads the data still gets the
+      # stop; the refused job's own text is blanked, as it names the data too.
+      if (isTRUE(r$sas_refused)) {
+        substr(scan_txt, b$start, b$end) <- strrep(" ", b$end - b$start + 1L)
+      } else if (!is.null(dname) && !is.null(repeat_scan[[dname]])) {
         rs <- .hzr_rewrite_stops(substring(scan_txt, repeat_scan[[dname]] + 1L, b$start - 1L), dname)
         for (cl in rs$calls) calls[[.hzr_next_call_name(calls, "rewrite")]] <- cl
         untr <- rbind(untr, rs$untranslated)

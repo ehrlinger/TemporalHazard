@@ -191,15 +191,17 @@ NULL
     0
   }
 
-  # Interval-censored: w * log(F(u) - F(l)) with positivity guard.
+  # Interval-censored: w * log(F(u) - F(l)), taken in logs and in the tail the
+  # interval lies in, so it survives both F rounding to 1 (#535).
   ll_interval <- if (any(idx_interval)) {
     z_l <- (log(lower[idx_interval]) - eta[idx_interval]) / sigma
     z_u <- (log(upper[idx_interval]) - eta[idx_interval]) / sigma
-    f_l <- pnorm(z_l)
-    f_u <- pnorm(z_u)
-    diff_f <- f_u - f_l
-    if (any(diff_f <= 0)) return(Inf)
-    sum(weights[idx_interval] * log(diff_f))
+    flip <- z_l > 0
+    log_big <- pnorm(ifelse(flip, -z_l, z_u), log.p = TRUE)
+    log_small <- pnorm(ifelse(flip, -z_u, z_l), log.p = TRUE)
+    if (!isTRUE(all(log_small < log_big))) return(Inf)
+    sum(weights[idx_interval] *
+          (log_big + log(-expm1(log_small - log_big))))
   } else {
     0
   }

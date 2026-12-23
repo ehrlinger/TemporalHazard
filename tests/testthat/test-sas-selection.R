@@ -11,7 +11,7 @@ test_that("SELECTION FORWARD maps to direction = both, not forward", {
 })
 
 test_that("every forward/stepwise spelling reaches the same direction", {
-  for (kw in c("FORWARD", "FW", "SW", "SELECT", "STEPWISE")) {
+  for (kw in c("FORWARD", "FW", "SW", "STEPWISE")) {
     expect_equal(.hzr_selection_spec(kw)$direction, "both",
                  info = paste("spelling:", kw))
   }
