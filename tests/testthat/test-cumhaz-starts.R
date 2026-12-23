@@ -158,6 +158,22 @@ test_that("constant_low stays quiet without a bend and tracks the truth with one
   expect_lte(mean(err_mean), mean(err_edge))
 })
 
+test_that("with a late rise the mean rate is not offered as the constant rate", {
+  # The mean rate carries the late phase's hazard and reads high, so when
+  # late_rising is set print() must not offer it (review of #858).
+  reads <- read_seeds(h_early_late)
+  flagged <- Filter(function(r) isTRUE(r$constant_low), reads)
+  expect_gt(length(flagged), 0)
+  for (r in flagged) {
+    expect_true(r$late_rising)
+    expect_gt(r$mu_constant_mean, 0.004)
+    out <- utils::capture.output(print(r))
+    expect_true(any(grepl("add a late phase instead", out, fixed = TRUE)))
+    expect_false(any(grepl("the mean rate over the window is", out,
+                           fixed = TRUE)))
+  }
+})
+
 test_that("no starts come back with a reason when the edge has no slope", {
   # Coarse times: every early death at time 0, so the S-curve cannot rise.
   data(avc, package = "TemporalHazard", envir = environment())

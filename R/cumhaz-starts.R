@@ -70,12 +70,17 @@
 #'   cumulative hazard by the end of the window as the constant phase does
 #'   (`bend_share >= 0.25`), with or without `late_rising`. The edge's slope
 #'   is the rate at the start of the window, and a bend that size pulls it
-#'   below the rate an early-plus-constant fit finds. `mu_constant_mean`,
-#'   the constant rate that carries the same cumulative hazard as line and
-#'   bend together by the end of the window (`mu_c + b * t_end`), is then the
-#'   better guide. On simulated early-plus-constant data with no late phase,
-#'   the flag fires on a few draws at n = 300, and on those draws the edge's
-#'   slope does read low and `mu_constant_mean` reads closer to the truth.
+#'   below the rate an early-plus-constant fit finds. When `late_rising` is
+#'   `FALSE`, `mu_constant_mean`, the constant rate that carries the same
+#'   cumulative hazard as line and bend together by the end of the window
+#'   (`mu_c + b * t_end`), is the better guide. On simulated
+#'   early-plus-constant data with no late phase, the flag fires on a few
+#'   draws at n = 300 to 500, and on those draws the edge's slope usually
+#'   reads low and `mu_constant_mean` usually reads closer to the truth.
+#'   When `late_rising` is also `TRUE`, do not use `mu_constant_mean`: it
+#'   carries the late phase's hazard too and reads high (about twice the
+#'   true constant rate in simulation). Add a late phase instead, and start
+#'   the constant phase no higher than the edge's slope.
 #'
 #' When `phases` and `theta` are `NULL`, `reason` says why: no early phase,
 #' or a straight edge with no positive slope. The latter happens when times
@@ -351,8 +356,17 @@ print.hzr_cumhaz_starts <- function(x, digits = 4, ...) {
   if (isTRUE(x$constant_low)) {
     cat("  Constant mu may read low: the bend adds ",
         format(round(100 * x$bend_share)), "% as much hazard as the edge's ",
-        "slope; the mean rate over the window is ",
-        format(x$mu_constant_mean, digits = digits), ".\n", sep = "")
+        "slope", sep = "")
+    if (isTRUE(x$late_rising)) {
+      # The mean rate also carries the late phase's hazard, so it reads
+      # high; it is no guide to the constant phase here.
+      cat(". The mean rate over the window includes the late rise, so it\n",
+          "  is no guide to the constant phase: add a late phase instead.\n",
+          sep = "")
+    } else {
+      cat("; the mean rate over the window is ",
+          format(x$mu_constant_mean, digits = digits), ".\n", sep = "")
+    }
   }
   if (is.null(x$phases)) {
     cat("  No early + constant starts proposed: ", x$reason, ".\n", sep = "")

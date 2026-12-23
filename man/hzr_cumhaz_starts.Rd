@@ -108,12 +108,17 @@ in simulation. The early reading holds up better.
 cumulative hazard by the end of the window as the constant phase does
 (\code{bend_share >= 0.25}), with or without \code{late_rising}. The edge's slope
 is the rate at the start of the window, and a bend that size pulls it
-below the rate an early-plus-constant fit finds. \code{mu_constant_mean},
-the constant rate that carries the same cumulative hazard as line and
-bend together by the end of the window (\code{mu_c + b * t_end}), is then the
-better guide. On simulated early-plus-constant data with no late phase,
-the flag fires on a few draws at n = 300, and on those draws the edge's
-slope does read low and \code{mu_constant_mean} reads closer to the truth.
+below the rate an early-plus-constant fit finds. When \code{late_rising} is
+\code{FALSE}, \code{mu_constant_mean}, the constant rate that carries the same
+cumulative hazard as line and bend together by the end of the window
+(\code{mu_c + b * t_end}), is the better guide. On simulated
+early-plus-constant data with no late phase, the flag fires on a few
+draws at n = 300 to 500, and on those draws the edge's slope usually
+reads low and \code{mu_constant_mean} usually reads closer to the truth.
+When \code{late_rising} is also \code{TRUE}, do not use \code{mu_constant_mean}: it
+carries the late phase's hazard too and reads high (about twice the
+true constant rate in simulation). Add a late phase instead, and start
+the constant phase no higher than the edge's slope.
 }
 
 When \code{phases} and \code{theta} are \code{NULL}, \code{reason} says why: no early phase,
