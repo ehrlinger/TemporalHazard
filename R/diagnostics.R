@@ -2933,8 +2933,8 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
   # lookup. Re-evaluating `cl$weights` in `parent.frame()` is fragile -- the
   # original symbol/expression may no longer be in scope, or may now resolve to
   # a different value -- so fall back to it only for objects fitted before
-  # weights were stored on `object$data`. Each replicate is then rewired to a
-  # locally bound, resampled copy (mirroring `data`).
+  # weights were stored on `object$data`. Each replicate's call is then given
+  # the resampled values.
   orig_weights <- if (!is.null(object$data$weights)) {
     object$data$weights
   } else if (!is.null(cl$weights)) {
@@ -3064,12 +3064,10 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
   # set, so names are resolved per replicate inside the loop instead.
   param_names <- if (!select_mode) .hzr_bootstrap_param_names(object) else NULL
 
-  # Replicate calls must resolve two different things: `boot_data`/`boot_weights`
-  # (locals here) and every other argument the user passed by symbol (theta,
-  # phases, control), which only exist in the environment the call was written
-  # in. A child of that environment carrying the resample bindings resolves
-  # both. Falls back to parent.frame() for objects fitted before call_env was
-  # stored.
+  # Replicate calls carry the resampled rows as values. Every other argument
+  # the user passed by symbol (theta, phases, control) only exists in the
+  # environment the call was written in, so they are evaluated there. Falls
+  # back to parent.frame() for objects fitted before call_env was stored.
   eval_env <- object$call_env %||% parent.frame()
 
   # Run on the original after every refusal above, so those name what is
@@ -3199,24 +3197,14 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
   for (b in seq_len(n_boot)) {
     # Resample with replacement: rows, or whole patients under `id =`
     idx <- .hzr_bootstrap_index(n_obs, fraction, boot_id)
-    boot_data <- orig_data[idx, , drop = FALSE] # nolint: object_usage_linter.
-    # boot_weights is referenced via quote() inside eval -- lintr cannot trace it
-    boot_weights <- if (is.null(orig_weights)) NULL else orig_weights[idx] # nolint: object_usage_linter.
-    # Put in the call as a value, not a name: hazard() looks a name up in
-    # `data` first, so a column called boot_event_weights would replace it.
+    boot_data <- orig_data[idx, , drop = FALSE]
+    # The other per-row arguments follow the same index. All of them go in the
+    # call as values, not names: hazard() looks a name up in `data` first, so
+    # a column called boot_weights or boot_time would replace the resample,
+    # and a name bound for the call would hide the user's object of that name.
+    boot_weights <- orig_weights[idx]
     boot_event_weights <- orig_event_weights[idx]
-
-    # Fresh child of the fitting environment per replicate, carrying this
-    # replicate's resample bindings (referenced via quote() in the call below).
-    rep_env <- new.env(parent = eval_env)
-    assign("boot_data", boot_data, envir = rep_env)
-    if (!is.null(orig_weights)) assign("boot_weights", boot_weights, envir = rep_env)
-    # Vector-interface arguments follow the same index as the rows.
-    if (vector_interface) {
-      for (a in names(vec_orig)) {
-        assign(paste0("boot_", a), vec_orig[[a]][idx], envir = rep_env)
-      }
-    }
+    boot_vec <- lapply(vec_orig, function(v) v[idx])
 
     # Per-replicate fits routinely hit ill-conditioned Hessians and other
     # numerical warnings on individual resamples; these are not individually
@@ -3235,16 +3223,16 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
       boot_fit <- tryCatch(
         suppressWarnings(withCallingHandlers({
           cl_base <- cl
-          cl_base$data <- quote(boot_data)
-          if (!is.null(orig_weights)) cl_base$weights <- quote(boot_weights)
+          cl_base$data <- boot_data
+          if (!is.null(orig_weights)) cl_base$weights <- boot_weights
           if (!is.null(orig_event_weights)) {
             cl_base$event_weights <- boot_event_weights
           }
-          for (a in names(vec_orig)) {
-            cl_base[[a]] <- as.name(paste0("boot_", a))
+          for (a in names(boot_vec)) {
+            cl_base[[a]] <- boot_vec[[a]]
           }
           cl_base$fit <- TRUE
-          base_boot <- eval(cl_base, envir = rep_env)
+          base_boot <- eval(cl_base, envir = eval_env)
           pfm_state$base_fit <- base_boot
           # The same reason refit mode records below, rather than whatever
           # `$` on a non-list says, or a missing objective's "did not
@@ -3282,20 +3270,19 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
       )
     } else {
       # Refit using the same call but with resampled data (and weights, if any)
-      # (boot_data/boot_weights are referenced via quote() inside eval)
       boot_fit <- tryCatch(
         suppressWarnings(withCallingHandlers({
           cl_boot <- cl
-          cl_boot$data <- quote(boot_data)
-          if (!is.null(orig_weights)) cl_boot$weights <- quote(boot_weights)
+          cl_boot$data <- boot_data
+          if (!is.null(orig_weights)) cl_boot$weights <- boot_weights
           if (!is.null(orig_event_weights)) {
             cl_boot$event_weights <- boot_event_weights
           }
-          for (a in names(vec_orig)) {
-            cl_boot[[a]] <- as.name(paste0("boot_", a))
+          for (a in names(boot_vec)) {
+            cl_boot[[a]] <- boot_vec[[a]]
           }
           cl_boot$fit <- TRUE
-          eval(cl_boot, envir = rep_env)
+          eval(cl_boot, envir = eval_env)
         }, hzr_possible_false_maximum = pfm_flag)),
         # Keep the condition: its message is the replicate's failure reason.
         error = function(e) e

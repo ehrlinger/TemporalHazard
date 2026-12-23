@@ -390,3 +390,82 @@ test_that("a character scope naming a column is not probed as an expression", {
                                        criterion = "wald", slentry = 0.99))
   expect_equal(bs$n_success, 3)
 })
+
+# hazard() looks a name in its `weights`, `time` or `status` argument up in
+# `data` first. The replicates named their resampled vectors `boot_weights`,
+# `boot_time` and so on, so a column of that name replaced the resample, with
+# every replicate reported as a success.
+
+test_that("a column named like a resampled vector does not replace it", {
+  d <- avc_278
+  d$wt <- rep(c(1, 2, 3), length.out = nrow(d))
+  d_named <- d
+  d_named$boot_weights <- rev(d$wt) + 5
+  d_named$boot_time <- rev(d$int_dead) * 3 + 1
+  d_named$boot_status <- 1 - d$dead
+  reps <- function(fit, ...) {
+    b <- suppressWarnings(hzr_bootstrap(fit, n_boot = 3, seed = 11, ...))
+    expect_equal(b$n_success, 3)
+    b$replicates
+  }
+
+  formula_fit <- function(data) {
+    hazard(survival::Surv(int_dead, dead) ~ 1, data = data, weights = wt,
+           dist = "weibull", theta = c(0.3, 1), fit = TRUE)
+  }
+  vector_fit <- function(data) {
+    hazard(data = data, time = int_dead, status = dead, weights = wt,
+           dist = "weibull", theta = c(0.3, 1), fit = TRUE)
+  }
+  for (fit in list(formula_fit, vector_fit)) {
+    plain <- reps(fit(d))
+    # The replicates differ, so an equal result is not three equal fits.
+    expect_gt(stats::sd(plain$estimate[plain$parameter ==
+                                         plain$parameter[[1L]]]), 0)
+    expect_equal(reps(fit(d_named)), plain)
+  }
+
+  # Select mode refits the base through a call of its own.
+  sel <- function(data) {
+    reps(formula_fit(data), scope = ~ age, criterion = "wald", slentry = 0.99)
+  }
+  expect_equal(sel(d_named), sel(d))
+  sel_vector <- function(data) {
+    fit <- suppressWarnings(hazard(
+      data = data, time = int_dead, status = dead, weights = wt,
+      dist = "multiphase",
+      phases = list(
+        early    = hzr_phase("cdf", t_half = 0.15, nu = 1.4, m = 1,
+                             fixed = "shapes"),
+        constant = hzr_phase("constant")
+      ),
+      fit = TRUE, control = list(n_starts = 1L, conserve = FALSE)))
+    reps(fit, scope = list(early = ~ age), criterion = "wald", slentry = 0.99)
+  }
+  expect_equal(sel_vector(d_named), sel_vector(d))
+})
+
+test_that("the resampled data does not hide an object called boot_data", {
+  # The replicates bound the resampled data as `boot_data` where the call's
+  # own symbols are looked up, so a user's object of that name was replaced.
+  named <- function() {
+    boot_data <- list(age = 60)
+    weibull_278(survival::Surv(int_dead, dead) ~ I(age / boot_data$age[1]))
+  }
+  other <- function() {
+    bd <- list(age = 60)
+    weibull_278(survival::Surv(int_dead, dead) ~ I(age / bd$age[1]))
+  }
+  est <- function(fit) {
+    b <- suppressWarnings(hzr_bootstrap(fit, n_boot = 3, seed = 11))
+    expect_equal(b$n_success, 3)
+    b$replicates$estimate
+  }
+  expect_equal(est(named()), est(other()))
+  start <- function() {
+    boot_data <- list(s = c(0.3, 1))
+    hazard(survival::Surv(int_dead, dead) ~ 1, data = avc_278,
+           dist = "weibull", theta = boot_data$s, fit = TRUE)
+  }
+  expect_length(est(start()), 6L)
+})
