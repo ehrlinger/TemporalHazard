@@ -191,6 +191,10 @@ NULL
 #' @param at_limit `NULL`, or a function of theta returning `TRUE` where a
 #'   shape has reached a limit, a fit `hazard()` refuses. A restart that ends
 #'   there is not kept.
+#' @param has_se `NULL`, or a function of theta returning whether the standard
+#'   errors the caller reports can be computed there, `NA` when it cannot
+#'   say. `NULL` asks `hessian_fn`. Under Conservation of Events the search's
+#'   own Hessian leaves out the conserved `log_mu`, so it cannot tell.
 #' @param mark_infeasible Logical; `TRUE` (the default) reports a run that
 #'   ended on the 1e10 clamp as not converged, with no objective, and warns
 #'   with class `hzr_infeasible_start` (#486); likewise a run that ended at a
@@ -234,6 +238,7 @@ NULL
     sign_bounded = integer(0),
     limit_idx = integer(0),
     at_limit = NULL,
+    has_se = NULL,
     mark_infeasible = TRUE,
     objective_name = "log-likelihood") {
 
@@ -526,6 +531,14 @@ NULL
     unit_scale[length(theta_start) - k_x + which(ok)] <- 1 / sds[ok]
   }
   settled <- NA_character_
+  # In standardised coordinates when the caller gives them (#416).
+  invert_hessian <- function(H) {
+    if (is.null(hessian_scale)) return(.hzr_safe_solve(H))
+    ss <- outer(hessian_scale, hessian_scale)
+    inv <- .hzr_safe_solve(H * ss)
+    if (is.matrix(inv$vcov)) inv$vcov <- inv$vcov * ss
+    inv
+  }
   # Why the test was not run, for the NA the fit would otherwise carry alone.
   # Both routes to skipping it entirely are named here; the evaluated routes
   # overwrite this below. Convergence is asked FIRST: a bounded run that
@@ -625,15 +638,36 @@ NULL
         break
       }
       again$counts <- from$counts + again$counts
-      from <- best <- again
-      best$rel <- rel_again
+      from <- again
+      # A better point that fails the test by more than the one it would
+      # replace is still climbing, usually along a ridge that runs to a limit:
+      # a g3 gamma went from 219 to 68132 for 0.2 of log-likelihood and lost
+      # every usable standard error. It is no nearer a maximum, so it is not
+      # kept, though a pass from there may be.
+      if (met || isTRUE(rel_again$unit <= rel$unit)) {
+        best <- again
+        best$rel <- rel_again
+      } else {
+        settled <- "limit"
+      }
       if (met) break
     }
-    # A better point that fails the test by more than the one it would replace
-    # is still climbing, usually along a ridge that runs to a limit: a g3
-    # gamma went from 219 to 68132 for 0.2 of log-likelihood and lost every
-    # usable standard error. It is no nearer a maximum, so it is not kept.
-    if (!is.null(best) && !isTRUE(best$rel$unit <= rel$unit)) {
+    # Nor is a gain too small to matter worth the standard errors: 0.0016 of
+    # log-likelihood moved a fit to where its Hessian could not be inverted.
+    # The threshold is the limit check's own.
+    if (is.null(has_se) && !is.null(hessian_fn)) {
+      has_se <- function(par) {
+        H <- tryCatch(suppressWarnings(hessian_fn(par)),
+                      error = function(e) NULL)
+        if (!is.matrix(H)) return(NA)
+        v <- suppressWarnings(invert_hessian(H))$vcov
+        is.matrix(v) && all(is.finite(diag(v)))
+      }
+    }
+    if (!is.null(best) && !is.null(has_se) &&
+          result$value - best$value <
+            .hzr_limit_span_tau * (if (is.null(weights)) 1 else mean(weights)) &&
+          isFALSE(has_se(best$par)) && isTRUE(has_se(result$par))) {
       best <- NULL
       settled <- "limit"
     }
@@ -762,13 +796,8 @@ NULL
   }
 
   # Hardened inversion + conditioning diagnostics (Layer 1).
-  inv <- if (is.matrix(hess_result) && !is.null(hessian_scale)) {
-    ss <- outer(hessian_scale, hessian_scale)
-    inv_s <- .hzr_safe_solve(hess_result * ss)
-    if (is.matrix(inv_s$vcov)) inv_s$vcov <- inv_s$vcov * ss
-    inv_s
-  } else if (is.matrix(hess_result)) {
-    .hzr_safe_solve(hess_result)
+  inv <- if (is.matrix(hess_result)) {
+    invert_hessian(hess_result)
   } else {
     # Reached only when no Hessian could be produced at all.
     # .hzr_safe_solve() warns on every degenerate path it handles, but this

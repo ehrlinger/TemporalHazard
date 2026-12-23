@@ -37,6 +37,17 @@ test_that("unit_gradient does not depend on a covariate's units (#747)", {
   expect_equal(a$unit_gradient, b$unit_gradient, tolerance = 1e-6)
 })
 
+# BFGS and nlm() that stop where they start, so only the second search moves.
+.ss_stand_still <- function(env = parent.frame()) {
+  testthat::local_mocked_bindings(
+    optim = function(par, fn, ...) {
+      list(par = par, value = fn(par), counts = c(1L, 1L), convergence = 0L,
+           message = NULL)
+    }, .package = "TemporalHazard", .env = env)
+  testthat::local_mocked_bindings(
+    nlm = function(...) stop("no"), .package = "stats", .env = env)
+}
+
 # Minimised by hand-made functions of two parameters, so the outcome of the
 # second search is known. `ll` is maximised.
 .ss_generic <- function(ll, gr, start, ...) {
@@ -101,4 +112,51 @@ test_that("print() gives the outcome, with SAS's number labelled", {
   old <- .hzr_format_gradient_test(0.105, NA_integer_)
   expect_length(old, 1L)
   expect_match(old, "gradient:     relative 0.105", fixed = TRUE)
+})
+
+test_that("a pass that climbs on does not cost the pass before it", {
+  # Two scripted passes: better and nearer, then better but further.
+  ll <- function(p) -(p[1] - 3)^2 / 100
+  gr <- function(p) -(p[1] - 3) / 50
+  steps <- list(2, 2.5)
+  .ss_stand_still()
+  testthat::local_mocked_bindings(.hzr_rescaled_search = function(
+      objective, gradient, theta, s, maxit, gradtl) {
+    if (!length(steps)) return(NULL)
+    to <- steps[[1L]]
+    steps <<- steps[-1L]
+    list(par = to, value = objective(to), counts = c(1L, 1L),
+         code = NA_integer_)
+  })
+  # Kept wherever the second pass goes, since the first is acceptable.
+  flat <- function(p) if (p[1] > 2.2) -5 else gr(p)
+  f <- .ss_generic(ll, flat, 0)
+  expect_identical(f$settled, "improved")
+  expect_identical(f$par, 2)
+})
+
+test_that("a trivial gain does not cost the standard errors", {
+  # The Hessian exists only below 1; a second search past it gains 1e-3.
+  ll <- function(p) 1e-3 * p[1]
+  gr <- function(p) 0.1 - 0.01 * p[1]
+  gen <- function(gain) {
+    .ss_stand_still(environment())
+    testthat::local_mocked_bindings(.hzr_rescaled_search = function(
+        objective, gradient, theta, s, maxit, gradtl) {
+      if (theta >= 2) return(NULL)
+      list(par = 2, value = objective(theta) - gain, counts = c(1L, 1L),
+           code = NA_integer_)
+    })
+    .hzr_optim_generic(
+      logl_fn = function(theta, ...) ll(theta),
+      gradient_fn = function(theta, ...) gr(theta), time = 1, status = 1,
+      theta_start = 0, mark_infeasible = FALSE,
+      hessian_fn = function(theta) matrix(if (theta < 1) 1 else NaN)
+    )
+  }
+  small <- suppressWarnings(gen(0.01))
+  expect_identical(small$settled, "limit")
+  expect_true(is.matrix(small$vcov))
+  # A gain that matters is kept, standard errors or not.
+  expect_identical(suppressWarnings(gen(5))$settled, "improved")
 })

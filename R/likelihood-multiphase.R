@@ -3003,6 +3003,32 @@
     }, logical(1)))
   }
 
+  # Whether the standard errors the fit would report at `par` exist: the full
+  # information, with a conserved log_mu re-solved and free, as below.
+  se_usable <- function(par) {
+    full <- if (any_fixed) expand_theta(par) else par
+    mask <- free_mask
+    if (use_conserve && !is.null(fixmu_pos)) {
+      full <- .hzr_conserve_events(
+        full, fixmu_phase, fixmu_pos, .hzr_coe_time(time, status, time_upper),
+        status, phases, covariate_counts, x_list, total_events,
+        weights = weights, time_lower = time_lower)
+      mask[fixmu_pos] <- TRUE
+    }
+    H <- tryCatch(
+      .hzr_constrained_hessian(
+        full, time = time, status = status, time_lower = time_lower,
+        time_upper = time_upper, x = x, weights = weights,
+        event_weights = event_weights, phases = phases,
+        covariate_counts = covariate_counts, x_list = x_list),
+      error = function(e) NULL)
+    if (!is.matrix(H)) return(NA)
+    s <- .hzr_theta_parscale(phases, covariate_counts, x_list, weights)
+    H <- (H * outer(s, s))[mask, mask, drop = FALSE]
+    v <- suppressWarnings(.hzr_safe_solve(H))$vcov
+    is.matrix(v) && all(is.finite(diag(v)))
+  }
+
   # --- Multi-start optimization -----------------------------------------------
   n_starts <- if (!is.null(control$n_starts)) control$n_starts else 5L
   control$n_starts <- NULL  # remove before passing to optim
@@ -3139,7 +3165,7 @@
   # units. Neither path dominates, because the likelihood has several local
   # maxima and which one a path reaches depends on the path: standardising
   # alone moved some fixtures to better maxima and others to worse ones.
-  # Keeping the raw path means no fit ends lower than it did before.
+  # Keeping the raw path means a start ends no lower than it did before.
   # Both paths invert the Hessian in u (hessian_scale), so rcond and the
   # covariance's accuracy do not depend on the units either: in the raw
   # parameters the weak-direction check read the distorted correlations as a
@@ -3234,6 +3260,9 @@
           gradient_exact = TRUE,
           sign_bounded = m_free_idx,
           limit_idx = c(nu_free_idx, m_free_idx),
+          has_se = function(par) {
+            se_usable(if (is.null(scale)) par else scale * par)
+          },
           at_limit = function(par) {
             phase_at_limit(if (is.null(scale)) par else scale * par)
           },
@@ -3300,6 +3329,16 @@
         v_u > v_r + 1e-6 * max(1, abs(v_r))
       } else {
         is.finite(v_u)
+      }
+      # Nor is a trivial gain worth the standard errors, the rule the second
+      # search follows (#589). Not the reverse: a slightly worse point is not
+      # taken for its standard errors, which on a ridge can exist and be huge.
+      if (take_u && is.finite(v_r) &&
+            v_u - v_r < .hzr_limit_span_tau *
+              (if (is.null(weights)) 1 else mean(weights)) &&
+            isFALSE(se_usable(run_u$result$par)) &&
+            isTRUE(se_usable(run$result$par))) {
+        take_u <- FALSE
       }
       lost <- if (take_u) run else run_u
       if (take_u) {

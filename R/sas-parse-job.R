@@ -661,6 +661,11 @@
 #' @noRd
 .hzr_macro_step <- function(block) {
   txt <- gsub("'[^']*'|\"[^\"]*\"", " ", block$text)
+  # A step with no enclosing %HAZARD( ) runs on to the next PROC, DATA or RUN,
+  # so its text can hold macro code that is not the step's: everything from a
+  # %MEND on, and statements that produce no text.
+  txt <- sub("(?i)%MEND\\b.*$", " ", txt, perl = TRUE)
+  txt <- gsub("(?i)%(LET|PUT|GLOBAL|LOCAL)\\b[^;]*;", " ", txt, perl = TRUE)
   refs <- unique(regmatches(
     txt, gregexpr("%[A-Za-z_]\\w*|&+[A-Za-z_]\\w*", txt))[[1L]])
   if (!length(refs)) return(NULL)
@@ -678,8 +683,12 @@
       "before the procedure reads the step, and hzr_translate_sas() does not, ",
       "so the step is not translated. Run the job once in SAS with `options ",
       "mprint;` and translate the expanded PROC HAZARD step from its log."),
-    # Not a refusal by SAS, but rendered as one: no fit can stand in.
-    sas_refused = TRUE)
+    # Rendered as a job SAS refused, with no fit to stand in. But SAS runs
+    # this one and writes its OUTHAZ=, which `not_translated` says.
+    sas_refused = TRUE, not_translated = TRUE,
+    # OUTHAZ=E&X: the name is not known, so it could be any.
+    outhaz_unknown = !length(outhaz) &&
+      grepl("\\bOUTHAZ ?=", txt, perl = TRUE))
 }
 
 #' Parse a PROC HAZARD block into a hazard() call, or a stop() call when the

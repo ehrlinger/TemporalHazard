@@ -116,3 +116,32 @@ test_that("a macro step does not stop the rest of the job (#404)", {
     paste(deparse(x), collapse = " ")
   }, ""), fixed = TRUE)))
 })
+
+test_that("a prediction never reads a fit a macro step replaced (#404)", {
+  grid <- "DATA G; DO TT=1 TO 5; OUTPUT; END; RUN;"
+  one <- "%HAZARD( PROC HAZARD DATA=D OUTHAZ=L.ONE; EVENT DEAD; TIME TT; PARMS MUE=0.2; );"
+  pred <- "%HAZPRED( PROC HAZPRED DATA=G INHAZ=L.ONE OUT=P; TIME TT; );"
+  # SAS runs the macro step, which rewrites L.ONE (or may, when the name is
+  # itself a macro), so the first fit is not the one it predicts from.
+  for (outhaz in c("L.ONE", "L.&NAME")) {
+    macro <- paste0("%HAZARD( PROC HAZARD DATA=D2 OUTHAZ=", outhaz,
+                    "; EVENT DEAD; TIME TT; PARMS MUE=0.2; EARLY &VARS; );")
+    got <- .left_translate(c(one, macro, grid, pred))
+    txt <- paste(deparse(got$calls$pred), collapse = " ")
+    expect_match(txt, "SAS macros", info = outhaz)
+    expect_no_match(txt, "did not run", info = outhaz)
+    expect_no_match(txt, "predict(", fixed = TRUE, info = outhaz)
+  }
+  # The known negative: written before the plain fit, it changes nothing.
+  got <- .left_translate(c(macro, one, grid, pred))
+  expect_match(paste(deparse(got$calls$pred), collapse = " "), "predict(",
+               fixed = TRUE)
+})
+
+test_that("macro code after a step is not the step's (#404)", {
+  step <- "PROC HAZARD DATA=D OUTHAZ=L.ONE; EVENT DEAD; TIME TT; PARMS MUE=0.2;"
+  for (job in list(c(step, "%LET Z=1;", "PROC PRINT; RUN;"),
+                   c("%MACRO DOIT;", step, "%MEND DOIT;", "%DOIT;"))) {
+    expect_identical(.left_translate(job)$calls$fit[[3L]][[1L]], quote(hazard))
+  }
+})

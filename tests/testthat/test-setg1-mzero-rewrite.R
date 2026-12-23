@@ -250,23 +250,20 @@ test_that("the sign-flipped and NU-fixed fits reproduce the binary (#601)", {
   }
 })
 
-test_that("a rewrite row is conditional when a macro could change SETG1's case (#601)", {
+test_that("a rewrite row says what SAS does, and a macro job has none (#601, #404)", {
   row <- function(parms, start) {
     r <- .mz_job(parms)$untranslated$reason
     r[startsWith(r, start)]
   }
   plain <- row("MUE=0.2 THALF=1 M=0 NU=1", "SETG1 fixes")
-  macro <- row("MUE=0.2 THALF=1 M=0 NU=1 &FLAGS", "SETG1 fixes")
   expect_length(plain, 1L)
-  expect_length(macro, 1L)
   expect_match(plain, "as PROC HAZARD does:", fixed = TRUE)
   expect_no_match(plain, "macro", fixed = TRUE)
-  expect_match(macro, "as PROC HAZARD does if the macro reference",
-               fixed = TRUE)
   # The same for a moved starting value.
   plain <- row("MUE=0.2 THALF=1 M=-1 NU=-1", "SETG1 replaces")
-  macro <- row("MUE=0.2 THALF=1 M=-1 NU=-1 &FLAGS", "SETG1 replaces")
   expect_length(plain, 1L)
   expect_match(plain, "as PROC HAZARD does, and", fixed = TRUE)
-  expect_match(macro, "if the macro reference", fixed = TRUE)
+  # A macro could change SETG1's case, so the step is not translated at all.
+  expect_length(row("MUE=0.2 THALF=1 M=0 NU=1 &FLAGS", "SETG1"), 0L)
+  expect_length(row("MUE=0.2 THALF=1 M=0 NU=1 &FLAGS", "SAS macros"), 1L)
 })

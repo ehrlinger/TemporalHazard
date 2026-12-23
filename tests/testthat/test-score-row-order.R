@@ -200,8 +200,8 @@ test_that("a lookup-only `data` of another length is checked by time (#487)", {
     expect_false(any(src %in% hard))
   }
   # The default start's Hessian is unusable, so the limit layer tried the grid
-  # (#734). Before #787 no clean start beat it, at -553.0639; since, a grid
-  # start reaches -552.977 and replaces it. The fit sits on a ridge where
+  # (#734). At times one start clear of a limit reaches -552.977 and replaces
+  # it; at others none is clear and it is kept, at -553.0639. The fit sits on a ridge where
   # platforms differ, so either outcome is right as long as the fit returned
   # is the best of them and no worse than before.
   dflt <- cap$starts[[1L]]$default$fit
@@ -210,8 +210,10 @@ test_that("a lookup-only `data` of another length is checked by time (#487)", {
   expect_identical(nrow(dflt$limit$grid), 9L)
   g <- dflt$limit$grid
   clean <- is.finite(g$objective) & !g$triggered
-  # Premise: a clean start exists, or the comparison below holds over none.
-  expect_true(any(clean))
+  # With no clean start the comparison below holds over none, so the fit must
+  # then be the original.
+  expect_identical(dflt$limit$outcome,
+                   if (any(clean)) dflt$limit$outcome else "kept")
   # A grid start within the limit layer's 1e-6 relative tie is not taken.
   expect_true(all(g$objective[clean] <=
                     dflt$objective + 1e-6 * abs(dflt$objective)))
