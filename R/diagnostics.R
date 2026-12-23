@@ -3073,9 +3073,9 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
   # Replicate calls carry the resampled rows as values. Every other argument
   # the user passed by symbol (theta, phases, control) only exists in the
   # environment the call was written in, so they are evaluated in an empty
-  # child of it: an argument that assigns then changes neither the fit nor the
-  # next replicate. Falls back to parent.frame() for objects fitted before
-  # call_env was stored.
+  # child of it: an argument that assigns with `<-` then changes neither the
+  # fit nor the next replicate. Falls back to parent.frame() for objects
+  # fitted before call_env was stored.
   eval_env <- object$call_env %||% parent.frame()
 
   # Run on the original after every refusal above, so those name what is
