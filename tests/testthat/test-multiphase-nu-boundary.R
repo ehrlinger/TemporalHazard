@@ -44,7 +44,7 @@ test_that("a fit started at a conserved fit's estimates leaves them (#787)", {
   expect_gt(from_conserved$fit$objective, conserved$fit$objective + 1)
   expect_equal(from_conserved$fit$objective, free$fit$objective,
                tolerance = 1e-6)
-  expect_match(from_conserved$fit$message, "restarted with nu rescaled")
+  expect_match(from_conserved$fit$message, "restarted with a shape near 0 rescaled")
 
   # Both log_mu scores are at zero: moving either way lowers the likelihood.
   # The score on const.log_mu was 13.9.
@@ -56,17 +56,45 @@ test_that("a fit started at a conserved fit's estimates leaves them (#787)", {
   }
 })
 
-test_that(".hzr_small_nu_scale() acts only on a stopped search with a small nu", {
+test_that(".hzr_small_shape_scale() acts only on a stopped search with a small nu", {
   res <- function(nu, rel = 1e-2, conv = 0L) {
     list(par = c(-1, 0, nu, 1), rel_gradient = rel, convergence = conv)
   }
   s <- c(1, 1, 1, 1)
-  expect_identical(.hzr_small_nu_scale(res(-1e-5), 3L, s), c(1, 1, 1e-5, 1))
-  expect_null(.hzr_small_nu_scale(res(0.5), 3L, s))
-  expect_null(.hzr_small_nu_scale(res(0), 3L, s))
-  expect_null(.hzr_small_nu_scale(res(1e-5, rel = 1e-9), 3L, s))
-  expect_null(.hzr_small_nu_scale(res(1e-5, rel = NA_real_), 3L, s))
-  expect_null(.hzr_small_nu_scale(res(1e-5, conv = 1L), 3L, s))
-  expect_null(.hzr_small_nu_scale(res(1e-5), integer(0), s))
-  expect_null(.hzr_small_nu_scale(simpleError("x"), 3L, s))
+  expect_identical(.hzr_small_shape_scale(res(-1e-5), 3L, s), c(1, 1, 1e-5, 1))
+  expect_null(.hzr_small_shape_scale(res(0.5), 3L, s))
+  expect_null(.hzr_small_shape_scale(res(0), 3L, s))
+  expect_null(.hzr_small_shape_scale(res(1e-5, rel = 1e-9), 3L, s))
+  expect_null(.hzr_small_shape_scale(res(1e-5, rel = NA_real_), 3L, s))
+  expect_null(.hzr_small_shape_scale(res(1e-5, conv = 1L), 3L, s))
+  expect_null(.hzr_small_shape_scale(res(1e-5), integer(0), s))
+  expect_null(.hzr_small_shape_scale(simpleError("x"), 3L, s))
+})
+
+test_that("an m at its limit of 0 with nu negative does not stop the search", {
+  # Right-censored, with an early phase started at nu = -1. The search stopped
+  # at m = 8e-11 with a score of 12 on early.log_mu, converged = TRUE.
+  set.seed(14)
+  n <- 400
+  z <- stats::rnorm(n)
+  w <- stats::rnorm(n)
+  early <- stats::rexp(n, 1.5)
+  late <- stats::rexp(n, 0.08 * exp(0.3 * z))
+  t <- ifelse(stats::runif(n) < stats::plogis(-0.9 + 0.4 * z), early, late)
+  cens <- stats::runif(n, 1, 12)
+  fit <- suppressWarnings(hazard(
+    time = pmin(t, cens), status = as.integer(t <= cens), dist = "multiphase",
+    phases = list(early = hzr_phase("cdf", t_half = 0.3, nu = -1, m = 1),
+                  const = hzr_phase("constant")),
+    fit = TRUE,
+    control = list(n_starts = 1, conserve = FALSE, limit_restart = FALSE)
+  ))
+  expect_match(fit$fit$message, "restarted with a shape near 0 rescaled")
+  expect_gt(fit$fit$objective, -589.8)
+  th <- unname(fit$fit$theta)
+  ll <- function(theta) hzr_evaluate(fit, theta = theta)$logLik
+  for (j in c(1L, 5L)) {
+    step <- replace(numeric(5), j, 1e-3)
+    expect_lt(abs(ll(th + step) - ll(th - step)) / 2e-3, 0.05)
+  }
 })

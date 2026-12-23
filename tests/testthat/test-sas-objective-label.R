@@ -73,9 +73,12 @@ test_that("without interval-censored rows the SAS objective is the log-likelihoo
   expect_equal(fs$fit$objective, fl$fit$objective, tolerance = 1e-8)
   expect_match(printed(fs), "log-lik:", fixed = TRUE)
   expect_identical(summary(fs)$log_lik, fs$fit$objective)
-  # #735: the limit layer restarts this fixture; a change in that fails here.
-  expect_limit(fs, "restarted", "weak_na")
-  expect_limit(fl, "restarted", "weak_na")
+  # #735: the limit layer examines this fixture. Before #787 the first search
+  # stopped at -99.0 with nu at 0, and the layer restarted it; now that search
+  # reaches -84.8 on a flat direction. That it left -99 is what is pinned.
+  expect_limit(fs, c("restarted", "kept"), c("weak_na", "weak", "span"))
+  expect_limit(fl, c("restarted", "kept"), c("weak_na", "weak", "span"))
+  expect_gt(fl$fit$limit$original$objective, -86)
 })
 
 test_that("interval rows the fit did not read do not change the label (#544)", {

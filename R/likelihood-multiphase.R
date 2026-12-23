@@ -338,25 +338,26 @@
 }
 
 
-#' Coordinates for restarting a search stopped by a nu near 0 (#787)
+#' Coordinates for restarting a search stopped by a shape near 0 (#787)
 #'
 #' @param result One search's result, from `.hzr_optim_generic()`.
-#' @param nu_idx Integer positions of each free nu in `result$par`.
+#' @param shape_idx Integer positions, in `result$par`, of each free shape
+#'   that has a limit at 0: every nu, and m where its phase's nu is negative.
 #' @param opt_scale The standardised coordinates, from
 #'   `.hzr_theta_parscale()`.
-#' @return `opt_scale` with each nu below 1e-2 in size measured in units of
-#'   itself. `NULL` when the search errored, did not converge or met the
-#'   relative-gradient test, or when no nu is that small.
+#' @return `opt_scale` with each such shape below 1e-2 in size measured in
+#'   units of itself. `NULL` when the search errored, did not converge or met
+#'   the relative-gradient test, or when no shape is that small.
 #' @noRd
-.hzr_small_nu_scale <- function(result, nu_idx, opt_scale) {
+.hzr_small_shape_scale <- function(result, shape_idx, opt_scale) {
   if (inherits(result, "error") || !isTRUE(result$convergence == 0L) ||
       !isTRUE(result$rel_gradient > .Machine$double.eps^(1 / 3))) {
     return(NULL)
   }
-  size <- abs(result$par[nu_idx])
-  small <- size > 0 & size < 1e-2
+  size <- abs(result$par[shape_idx])
+  small <- is.finite(size) & size > 0 & size < 1e-2
   if (!any(small)) return(NULL)
-  opt_scale[nu_idx[small]] <- size[small]
+  opt_scale[shape_idx[small]] <- size[small]
   opt_scale
 }
 
@@ -3012,6 +3013,13 @@
   m_free_idx <- if (any_fixed) which(free_idx %in% m_full) else m_full
   # Each free nu, the parameter just before m.
   nu_free_idx <- if (any_fixed) which(free_idx %in% (m_full - 1L)) else m_full - 1L
+  # The free shapes with a limit at 0 (#787): every nu, and m where its
+  # phase's nu is negative, since the family is not defined with both below 0.
+  m_free_full <- if (any_fixed) intersect(m_full, free_idx) else m_full
+  limited_idx <- function(par) {
+    full <- if (any_fixed) expand_theta(par) else par
+    c(nu_free_idx, m_free_idx[full[m_free_full - 1L] < 0])
+  }
 
   # --- Multi-start optimization -----------------------------------------------
   n_starts <- if (!is.null(control$n_starts)) control$n_starts else 5L
@@ -3318,18 +3326,22 @@
     if (!is.null(lost) && inherits(lost$result, "error")) {
       lost_message[start_i] <- conditionMessage(lost$result)
     }
-    # A search can stop short because an early-phase nu sits at its limit of 0
-    # (#787). There the likelihood is not defined for nu < 0 (or changes over
-    # a distance of order nu), so a step of the size the other parameters need
-    # leaves the feasible region, the line search shrinks it to about nu, and
-    # nothing moves: convergence 0 with a score of 14 on a log_mu. Measuring
-    # nu in units of itself makes its step the size of the others'. Each pass
-    # starts where the last stopped and is kept only if it is better, so no
-    # start ends lower than it did.
+    # A search can stop short because an early-phase shape sits at its limit
+    # of 0: nu, or m when nu is negative (#787). Take nu. There the likelihood
+    # is not defined for nu < 0 (or changes over a distance of order nu), so a
+    # step of the size the other parameters need leaves the feasible region,
+    # the line search shrinks it to about nu, and nothing moves: convergence 0
+    # with a score of 14 on a log_mu. Measuring the shape in units of itself
+    # makes its step the size of the others'. Each pass starts where the last
+    # stopped and is kept only if it is better, so no start ends lower than it
+    # did.
     for (pass in seq_len(5L)) {
-      scale_nu <- .hzr_small_nu_scale(run$result, nu_free_idx, opt_scale)
-      if (is.null(scale_nu)) break
-      again <- search_once(run$result$par, scale_nu, opt_scale / scale_nu)
+      shape_idx <- if (!inherits(run$result, "error")) {
+        limited_idx(run$result$par)
+      }
+      scale_shape <- .hzr_small_shape_scale(run$result, shape_idx, opt_scale)
+      if (is.null(scale_shape)) break
+      again <- search_once(run$result$par, scale_shape, opt_scale / scale_shape)
       if (inherits(again$result, "error")) {
         lost_message[start_i] <- conditionMessage(again$result)
         break
@@ -3338,12 +3350,14 @@
       if (!isTRUE(search_value(again$result) >
                     v_run + 1e-6 * max(1, abs(v_run)))) break
       again$result$message <- paste0(
-        "restarted with nu rescaled",
+        "restarted with a shape near 0 rescaled",
         if (length(again$result$message) && nzchar(again$result$message)) {
           paste0("; ", again$result$message)
         }
       )
+      again$result$counts <- run$result$counts + again$result$counts
       run <- again
+      if (standardise) start_coords[start_i] <- "standardised"
     }
     result <- run$result
     # The kept path's warnings, once; the same missing package once per fit
