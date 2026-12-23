@@ -26,3 +26,16 @@
   phase, and `n_vanished_replicates` and `vanished_phases` hold the counts. In
   the package's `omc` data, whose early phase holds under one event, 92 of 300
   replicates lost that phase. With `scope`, such a replicate still fails (#662).
+* `hazard()` searches again when a fit looks short of its maximum (#589). It
+  starts from where the fit stopped, measures each parameter in units of its
+  own standard error, and keeps a better fit, so some fits, with or without
+  phases, reach a higher log-likelihood than before and their estimates change
+  with it. `fit$fit$settled` records whether the search was needed and what it
+  found, and `print()` and `summary()` show it. This replaces the restart
+  added for a small `nu` (#787).
+* Whether a fit looks short of its maximum no longer depends on a covariate's
+  units (#747). The gradient test is taken per standard deviation of each
+  covariate, as `fit$fit$unit_gradient`, and leaves out a `nu` or `m` pressed
+  against its limit of 0. The "may not be a maximum" warning and the counts in
+  `hzr_bootstrap()` use it. SAS's own number is still computed, in
+  `fit$fit$rel_gradient`, and is printed on a line labelled as SAS's.

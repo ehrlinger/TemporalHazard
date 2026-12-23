@@ -4188,5 +4188,5 @@ print.hzr_competing_risks <- function(x, digits = 4, ...) {
 .hzr_failed_gradient_stop <- function(fit_state) {
   isTRUE(fit_state$converged) &&
     isTRUE(fit_state$polish_code %in% c(4L, 5L)) &&
-    !isTRUE(fit_state$rel_gradient <= .Machine$double.eps^(1 / 3))
+    !isTRUE(.hzr_unit_gradient(fit_state) <= .Machine$double.eps^(1 / 3))
 }

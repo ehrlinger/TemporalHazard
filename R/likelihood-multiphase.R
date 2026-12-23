@@ -317,47 +317,19 @@
 #' @noRd
 .hzr_theta_parscale <- function(phases, covariate_counts, x_list,
                                 weights = NULL) {
-  wsd <- function(col, w) {
-    if (is.null(w)) w <- rep(1, length(col))
-    m <- sum(w * col) / sum(w)
-    sqrt(sum(w * (col - m)^2) / sum(w))
-  }
   out <- unlist(lapply(names(phases), function(nm) {
     np <- .hzr_phase_n_params(phases[[nm]],
                               n_covariates = covariate_counts[[nm]])
     k <- covariate_counts[[nm]]
     s <- rep(1, np)
     if (k > 0L && !is.null(x_list[[nm]])) {
-      sds <- apply(x_list[[nm]], 2L, wsd, w = weights)
+      sds <- apply(x_list[[nm]], 2L, .hzr_weighted_sd, w = weights)
       ok <- is.finite(sds) & sds > 0
       s[np - k + seq_len(k)][ok] <- 1 / sds[ok]
     }
     s
   }), use.names = FALSE)
   out
-}
-
-
-#' Coordinates for restarting a search stopped by a nu near 0 (#787)
-#'
-#' @param result One search's result, from `.hzr_optim_generic()`.
-#' @param nu_idx Integer positions of each free nu in `result$par`.
-#' @param opt_scale The standardised coordinates, from
-#'   `.hzr_theta_parscale()`.
-#' @return `opt_scale` with each nu below 1e-2 in size measured in units of
-#'   itself. `NULL` when the search errored, did not converge or met the
-#'   relative-gradient test, or when no nu is that small.
-#' @noRd
-.hzr_small_nu_scale <- function(result, nu_idx, opt_scale) {
-  if (inherits(result, "error") || !isTRUE(result$convergence == 0L) ||
-      !isTRUE(result$rel_gradient > .Machine$double.eps^(1 / 3))) {
-    return(NULL)
-  }
-  size <- abs(result$par[nu_idx])
-  small <- is.finite(size) & size > 0 & size < 1e-2
-  if (!any(small)) return(NULL)
-  opt_scale[nu_idx[small]] <- size[small]
-  opt_scale
 }
 
 
@@ -3013,6 +2985,24 @@
   # Each free nu, the parameter just before m.
   nu_free_idx <- if (any_fixed) which(free_idx %in% (m_full - 1L)) else m_full - 1L
 
+  # Whether a phase has collapsed to a step or left the data: a shape at its
+  # limit, which hazard() refuses. A restart that ends there is not a better
+  # fit (#589).
+  t_all <- c(time, time_lower, time_upper)
+  t_all <- t_all[is.finite(t_all) & t_all > 0]
+  phase_at_limit <- function(par) {
+    full <- if (any_fixed) expand_theta(par) else par
+    any(vapply(names(phases), function(nm) {
+      type <- phases[[nm]]$type
+      if (!type %in% c("cdf", "hazard")) return(FALSE)
+      th <- stats::setNames(full[mu_pos[[nm]] + 1:3],
+                            paste0(nm, c(".log_t_half", ".nu", ".m")))
+      !is.null(.hzr_phase_step_record(nm, type, th, time, time_lower,
+                                      time_upper)) ||
+        !is.null(.hzr_phase_beyond_data_record(nm, type, th, t_all))
+    }, logical(1)))
+  }
+
   # --- Multi-start optimization -----------------------------------------------
   n_starts <- if (!is.null(control$n_starts)) control$n_starts else 5L
   control$n_starts <- NULL  # remove before passing to optim
@@ -3243,6 +3233,10 @@
           # chain-rule term, so it is the gradient of the objective (#565).
           gradient_exact = TRUE,
           sign_bounded = m_free_idx,
+          limit_idx = c(nu_free_idx, m_free_idx),
+          at_limit = function(par) {
+            phase_at_limit(if (is.null(scale)) par else scale * par)
+          },
           # Each start is scored against the likelihood below and an
           # infeasible one recorded in `starts` (#486).
           mark_infeasible = FALSE,
@@ -3317,38 +3311,6 @@
     # search hides, so it is said below, as an errored start is.
     if (!is.null(lost) && inherits(lost$result, "error")) {
       lost_message[start_i] <- conditionMessage(lost$result)
-    }
-    # A search can stop short because an early-phase nu sits at its limit of 0
-    # (#787). There the likelihood is not defined for nu < 0 (or changes over
-    # a distance of order nu), so a step of the size the other parameters need
-    # leaves the feasible region, the line search shrinks it to about nu, and
-    # nothing moves: convergence 0 with a score of 14 on a log_mu. Measuring
-    # nu in units of itself makes its step the size of the others'. Each pass
-    # starts where the last stopped and is kept only if it is better, so no
-    # start ends lower than it did.
-    # An m at 0 with nu negative can stop a search the same way. It is left
-    # alone: on data with no early phase, freeing it climbed into a step at
-    # t_half, and a fit that used to return was refused instead.
-    for (pass in seq_len(5L)) {
-      scale_nu <- .hzr_small_nu_scale(run$result, nu_free_idx, opt_scale)
-      if (is.null(scale_nu)) break
-      again <- search_once(run$result$par, scale_nu, opt_scale / scale_nu)
-      if (inherits(again$result, "error")) {
-        lost_message[start_i] <- conditionMessage(again$result)
-        break
-      }
-      v_run <- search_value(run$result)
-      if (!isTRUE(search_value(again$result) >
-                    v_run + 1e-6 * max(1, abs(v_run)))) break
-      again$result$message <- paste0(
-        "restarted with nu rescaled",
-        if (length(again$result$message) && nzchar(again$result$message)) {
-          paste0("; ", again$result$message)
-        }
-      )
-      again$result$counts <- run$result$counts + again$result$counts
-      run <- again
-      start_coords[start_i] <- "standardised"
     }
     result <- run$result
     # The kept path's warnings, once; the same missing package once per fit

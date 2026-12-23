@@ -269,13 +269,22 @@ NULL
 #' applies it too: when the optimizer reports convergence and the test fails,
 #' the fit is continued with [stats::nlm()] at SAS's tolerances, and the
 #' continued point is kept if it improves the log-likelihood.
-#' A multiphase fit that still fails the test with an early-phase `nu` below
-#' 0.01 in size is restarted from where it stopped with that `nu` rescaled,
-#' because a `nu` at its limit of 0 can stop the other parameters from moving.
-#' The restart is kept only if it is better, and `fit$fit$message` says so. A
-#' fit whose maximum is at the limit can still fail the test afterwards,
-#' because the likelihood goes on rising toward the values the model does not
-#' allow.
+#'
+#' SAS's number depends on the units a covariate is measured in: the same
+#' sound fit can pass with a covariate in kilograms and fail with it in
+#' milligrams. `hazard()` therefore judges the fit by the same test taken per
+#' standard deviation of each covariate, `fit$fit$unit_gradient`, and leaves
+#' out a shape `nu` or `m` that is pressed against its limit of 0, where a
+#' slope is expected. A fit that fails that test is searched again from where
+#' it stopped, with each parameter measured in units of its own standard
+#' error, and a better fit is kept. `fit$fit$settled` records the outcome:
+#' `NA` when no second search was needed (or `control$maxit` had already run
+#' out), `"improved"`, `"no better point"`, or `"limit"` when the only better
+#' fit found has a shape parameter at a limit, or is further from passing the
+#' test than the fit it would replace, usually because a parameter is running
+#' off to one. `hazard()` keeps the fit it had. "No better point" does not prove a maximum, but nothing better was
+#' found nearby. `print()` and `summary()` show this result, and SAS's number
+#' on a line of its own.
 #'
 #' Every fit records the result in `fit$fit$rel_gradient` and, when the
 #' continuation improved the fit, its termination code in
@@ -301,21 +310,20 @@ NULL
 #' along some direction and the model may have no maximum. Codes 2 and 3,
 #' where SAS/C prints a caution, are recorded without
 #' one, except for the single-distribution fits: there a converged fit with
-#' a relative gradient above 1e-3 that did not stop on code 4 or 5 (in
+#' a `unit_gradient` above 1e-3 that did not stop on code 4 or 5 (in
 #' practice code 2 or 3, or no code, which is recorded only when the
 #' continuation's point
 #' was kept: none is when it found no better point, [stats::nlm()] raised
 #' an error, or its minimum was not finite) warns,
 #' with class `"hzr_possible_false_maximum"`, that the fit may not be a
 #' maximum, and suggests other starting values or centring or rescaling the
-#' covariates. Badly scaled covariates can put a good fit above 1e-3, where
-#' a restart does not help and rescaling does. [hzr_bootstrap()] counts
+#' covariates. [hzr_bootstrap()] counts
 #' the replicates in which any fit (the base refit, a stepwise refit or the
 #' final fit) meets the same rule, and warns once. Such a stop can be a false
 #' maximum far below the best one from an ordinary start, and the gradient
 #' test alone cannot always tell it from a good fit, so `converged` is left
 #' as it is. The warning is not a guarantee: a fit can stop short of its
-#' maximum with a relative gradient below 1e-3 and raise nothing.
+#' maximum with a gradient below 1e-3 and raise nothing.
 #' The test is relative to the size of the log-likelihood, so a fit that
 #' meets it is within SAS's tolerance of the maximum, not exactly at it.
 #'
@@ -981,7 +989,9 @@ NULL
 #'   \code{counts}, \code{message},
 #'   and \code{rel_gradient}, \code{rel_gradient_reason} and
 #'   \code{polish_code} and \code{polish_unkept}, the SAS/C acceptance
-#'   test described under "Convergence";
+#'   test, and \code{unit_gradient} and \code{settled}, the test that does
+#'   not depend on a covariate's units and the second search it calls for,
+#'   all described under "Convergence";
 #'   all \code{NULL} when \code{fit = FALSE}; multiphase fits add
 #'   \code{starts}, one row per optimisation start with its \code{status}
 #'   (\code{"ok"}, \code{"nonconverged"}, \code{"infeasible"},
@@ -2246,6 +2256,8 @@ hazard <- function(formula = NULL,
   if (fit_ran) {
     fit_state$rel_gradient <- optim_result$rel_gradient
     fit_state$rel_gradient_reason <- optim_result$rel_gradient_reason
+    fit_state$unit_gradient <- optim_result$unit_gradient
+    fit_state$settled <- optim_result$settled
     fit_state$polish_code  <- optim_result$polish_code
     fit_state$polish_unkept <- optim_result$polish_unkept
     # Codes 4 and 5 imply a failed test when nlm() and the statistic use the
@@ -2253,7 +2265,8 @@ hazard <- function(formula = NULL,
     # checked, which costs nothing.
     if (isTRUE(fit_state$converged) &&
         isTRUE(fit_state$polish_code %in% c(4L, 5L)) &&
-        !isTRUE(fit_state$rel_gradient <= .Machine$double.eps^(1 / 3))) {
+        !isTRUE(.hzr_unit_gradient(fit_state) <=
+                  .Machine$double.eps^(1 / 3))) {
       warning(
         "The optimizer reported convergence, but the estimates fail the ",
         "relative-gradient test SAS/C HAZARD requires (at most ",
@@ -2286,12 +2299,16 @@ hazard <- function(formula = NULL,
     if (.hzr_possible_false_maximum(fit_state, dist)) {
       warning(warningCondition(paste0(
         "The fit may not be a maximum: the optimizer stopped with a relative ",
-        "gradient of ", signif(fit_state$rel_gradient, 3),
+        "gradient of ", signif(.hzr_unit_gradient(fit_state), 3),
         if (!is.na(fit_state$polish_code %||% NA_integer_)) {
           paste0(" (nlm code ", fit_state$polish_code, ")")
         },
         ", where SAS/C HAZARD requires at most ",
-        signif(.Machine$double.eps^(1 / 3), 3), ". A stop like this can be ",
+        signif(.Machine$double.eps^(1 / 3), 3),
+        if (identical(fit_state$settled, "no better point")) {
+          ", and a second search from there found nothing better"
+        },
+        ". A stop like this can be ",
         "far below the best log-likelihood. Refit from other starting ",
         "values (`theta`) and keep the highest log-likelihood, or centre or ",
         "rescale the covariates."),
@@ -3512,7 +3529,9 @@ predict.hazard <- function(object, newdata = NULL,
 .hzr_format_gradient_test <- function(rel_gradient, polish_code,
                                       converged = TRUE,
                                       reason = NA_character_,
-                                      polish_unkept = NULL) {
+                                      polish_unkept = NULL,
+                                      unit_gradient = NULL,
+                                      settled = NULL) {
   if (!isTRUE(converged) || length(rel_gradient) != 1L) return(NULL)
   has_code <- length(polish_code) == 1L && !is.na(polish_code)
   # A continuation that ran and was not kept leaves the BFGS point. Saying
@@ -3530,9 +3549,27 @@ predict.hazard <- function(object, newdata = NULL,
   }
   gradtl <- .Machine$double.eps^(1 / 3)
   verdict <- if (rel_gradient <= gradtl) "met" else "not met"
-  paste0("  gradient:     relative ", signif(rel_gradient, 3),
+  has_unit <- length(unit_gradient) == 1L && !is.na(unit_gradient)
+  own <- if (has_unit) {
+    ok <- unit_gradient <= gradtl
+    paste0("  gradient:     ", signif(unit_gradient, 3),
+           " per covariate SD (", if (ok) "met: at most " else "above ",
+           signif(gradtl, 3), ")",
+           if (!ok) {
+             switch(settled %||% "",
+                    "no better point" =
+                      "; searched again from there, no better fit found",
+                    limit = paste0("; the only better fit found runs a ",
+                                   "parameter to a limit, so not kept"),
+                    improved = paste0("; searched again and improved, not to ",
+                                      "this level"),
+                    "")
+           })
+  }
+  c(own, paste0(if (has_unit) "  SAS gradient: " else "  gradient:     ",
+         "relative ", signif(rel_gradient, 3),
          " (SAS/C requires <= ", signif(gradtl, 3), "; ", verdict,
-         if (has_code) paste0(", nlm code ", polish_code), unkept, ")")
+         if (has_code) paste0(", nlm code ", polish_code), unkept, ")"))
 }
 
 # Why a fit has no objective, for print() and predict() (#513): the reason
@@ -3588,7 +3625,9 @@ print.hazard <- function(x, ...) {
                                   converged = x$fit$converged,
                                   reason = x$fit$rel_gradient_reason,
                                   polish_unkept =
-                                    x$fit$polish_unkept),
+                                    x$fit$polish_unkept,
+                                  unit_gradient = x$fit$unit_gradient,
+                                  settled = x$fit$settled),
         sep = "\n")
   } else if (isFALSE(x$fit$converged)) {
     # No objective because the fit ended where the likelihood is not defined
@@ -3740,6 +3779,8 @@ summary.hazard <- function(object, ...) {
     event_weights = !is.null(object$data$event_weights),
     converged = object$fit$converged,
     rel_gradient = object$fit$rel_gradient,
+    unit_gradient = object$fit$unit_gradient,
+    settled = object$fit$settled,
     rel_gradient_reason = object$fit$rel_gradient_reason,
     polish_code = object$fit$polish_code,
     polish_unkept = object$fit$polish_unkept,
@@ -3831,7 +3872,9 @@ print.summary.hazard <- function(x, ...) {
     cat(.hzr_format_gradient_test(x$rel_gradient, x$polish_code,
                                   converged = x$converged,
                                   reason = x$rel_gradient_reason,
-                                  polish_unkept = x$polish_unkept),
+                                  polish_unkept = x$polish_unkept,
+                                  unit_gradient = x$unit_gradient,
+                                  settled = x$settled),
         sep = "\n")
   }
   if (!is.null(x$log_lik) && !is.na(x$log_lik)) {
@@ -4602,11 +4645,12 @@ vcov.hazard <- function(object, ...) {
 #' gradient above 1e-3, where the `nlm()` continuation did not stop on code
 #' 4 or 5 (both of which warn on their own). 1e-3 sits above the worst good
 #' fit in the test suite (6.8e-4) and below the false maxima found (1.2e-3
-#' and up); badly scaled covariates can put a good fit above it. The code is
+#' and up). Read from the gradient per covariate standard deviation, so a
+#' covariate in large units does not put a good fit above it. The code is
 #' NA, rather than 2 or 3, wherever the continuation's point was not kept:
 #' it found no lower point, `nlm()` raised an error, or its minimum was not
-#' finite. Those stops are included. Multiphase fits are not checked yet
-#' (#589).
+#' finite. Those stops are included. Multiphase fits are not warned about:
+#' print() and summary() say what the second search found (#589).
 #' `hazard()` warns on it; `hzr_bootstrap()` counts that warning from every
 #' fit in a replicate.
 #'
@@ -4618,5 +4662,13 @@ vcov.hazard <- function(object, ...) {
 .hzr_possible_false_maximum <- function(fit_state, dist) {
   isTRUE(fit_state$converged) && !identical(dist, "multiphase") &&
     !isTRUE(fit_state$polish_code %in% c(4L, 5L)) &&
-    isTRUE(fit_state$rel_gradient > 1e-3)
+    isTRUE(.hzr_unit_gradient(fit_state) > 1e-3)
+}
+
+#' The gradient test that does not depend on a covariate's units (#747)
+#'
+#' A fit saved before it was recorded has SAS's number only.
+#' @noRd
+.hzr_unit_gradient <- function(fit_state) {
+  fit_state$unit_gradient %||% fit_state$rel_gradient
 }

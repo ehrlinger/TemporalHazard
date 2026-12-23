@@ -84,6 +84,7 @@ test_that("hazard() warns only on the polish's hard failures, and records every 
       r <- real(...)
       r$polish_code <- code
       r$rel_gradient <- rel
+      r$unit_gradient <- r$rel_gradient
       r$convergence <- conv
       r
     })
@@ -201,6 +202,9 @@ test_that("with an inexact score the recorded test uses the objective's own grad
   # known way: a hundredth of the truth in its first component, which is the
   # one that sets SAS's maximum near this optimum, and right in its second.
   # The continuation still follows that score; the recorded test must not.
+  # The second search (#589) is switched off: it reaches the optimum, where
+  # the two statistics no longer differ.
+  testthat::local_mocked_bindings(.hzr_rescaled_search = function(...) NULL)
   biased <- function(theta, ...) rosen_score(theta) * c(0.01, 1)
   rel_biased <- function(theta) {
     max(abs(biased(theta)) * pmax(abs(theta), 1)) /
@@ -538,6 +542,7 @@ test_that("hazard() records the reason on the fit, and print()/summary() show it
   testthat::local_mocked_bindings(.hzr_optim_exponential = function(...) {
     r <- real(...)
     r$rel_gradient <- NA_real_
+    r$unit_gradient <- r$rel_gradient
     r$rel_gradient_reason <- "a planted reason"
     r
   })

@@ -61,6 +61,72 @@ NULL
   }, numeric(1))
 }
 
+#' Standard deviation with the weights summing to the denominator
+#' @noRd
+.hzr_weighted_sd <- function(col, w = NULL) {
+  if (is.null(w)) w <- rep(1, length(col))
+  m <- sum(w * col) / sum(w)
+  sqrt(sum(w * (col - m)^2) / sum(w))
+}
+
+#' Each parameter's standard error with the others held, for a restart
+#'
+#' @param gradient Gradient of the objective being minimised.
+#' @param theta Where the search stopped.
+#' @param unit_scale The size of an ordinary change in each parameter, used
+#'   where the curvature is not positive.
+#' @param limit_idx Parameters with a limit at 0, stepped in units of
+#'   themselves so that the search does not leave the feasible region (#787).
+#' @return A positive scale for each parameter.
+#' @noRd
+.hzr_curvature_scale <- function(gradient, theta, unit_scale, limit_idx) {
+  size <- pmax(abs(theta), unit_scale)
+  near0 <- limit_idx[theta[limit_idx] != 0]
+  size[near0] <- abs(theta[near0])
+  s <- vapply(seq_along(theta), function(j) {
+    h <- 1e-4 * size[j]
+    up <- replace(theta, j, theta[j] + h)
+    dn <- replace(theta, j, theta[j] - h)
+    curv <- (gradient(up)[j] - gradient(dn)[j]) / (2 * h)
+    if (is.finite(curv) && curv > 0) 1 / sqrt(curv) else unit_scale[j]
+  }, numeric(1))
+  s[near0] <- pmin(s[near0], abs(theta[near0]))
+  s
+}
+
+#' One BFGS and nlm() search in coordinates scaled by `s`
+#'
+#' @return List of `par`, `value`, `counts` and `code`, or `NULL` when both
+#'   searches failed.
+#' @noRd
+.hzr_rescaled_search <- function(objective, gradient, theta, s, maxit,
+                                 gradtl) {
+  f <- function(u) objective(s * u)
+  g <- function(u) s * gradient(s * u)
+  bfgs <- tryCatch(
+    suppressWarnings(stats::optim(theta / s, f, g, method = "BFGS",
+                                  control = list(maxit = maxit,
+                                                 reltol = 1e-12))),
+    error = function(e) NULL
+  )
+  if (is.null(bfgs) || !is.finite(bfgs$value)) return(NULL)
+  out <- list(par = s * bfgs$par, value = bfgs$value, counts = bfgs$counts,
+              code = NA_integer_)
+  nl <- tryCatch(
+    suppressWarnings(stats::nlm(
+      function(u) structure(f(u), gradient = g(u)), bfgs$par,
+      gradtol = gradtl, steptol = .Machine$double.eps^(2 / 3),
+      iterlim = maxit, check.analyticals = FALSE)),
+    error = function(e) NULL
+  )
+  if (!is.null(nl) && is.finite(nl$minimum) && nl$minimum < out$value) {
+    out$par <- s * nl$estimate
+    out$value <- nl$minimum
+    out$code <- as.integer(nl$code)
+  }
+  out
+}
+
 #' Generic optimizer for parametric hazard likelihoods
 #'
 #' Maximises a log-likelihood by minimising its negation via \code{stats::optim}.
@@ -118,6 +184,13 @@ NULL
 #'   finite-difference stencil must not cross 0 (the multiphase shape `m`,
 #'   where the phase families meet in a cusp). Used only when
 #'   `gradient_exact = FALSE`.
+#' @param limit_idx Integer positions in `theta_start` of the parameters that
+#'   can run to a limit at 0 (the multiphase shapes `nu` and `m`). One that
+#'   sits near 0 with the likelihood still rising towards it is at its limit,
+#'   not short of a maximum, so its slope is left out of `unit_gradient`.
+#' @param at_limit `NULL`, or a function of theta returning `TRUE` where a
+#'   shape has reached a limit, a fit `hazard()` refuses. A restart that ends
+#'   there is not kept.
 #' @param mark_infeasible Logical; `TRUE` (the default) reports a run that
 #'   ended on the 1e10 clamp as not converged, with no objective, and warns
 #'   with class `hzr_infeasible_start` (#486); likewise a run that ended at a
@@ -159,6 +232,8 @@ NULL
     coord_scale = NULL,
     gradient_exact = TRUE,
     sign_bounded = integer(0),
+    limit_idx = integer(0),
+    at_limit = NULL,
     mark_infeasible = TRUE,
     objective_name = "log-likelihood") {
 
@@ -422,15 +497,35 @@ NULL
                "penalty at a point the finite-difference score needs")
       }, zeroed = gradient_exact))
     }
+    # The same test per unit of each covariate's standard deviation, which
+    # does not change with the covariate's units (#747).
+    gu <- g * unit_scale
+    at <- limit_idx[abs(theta[limit_idx]) < 1e-2 &
+                      -g[limit_idx] * theta[limit_idx] >= 0]
+    gu[at] <- 0
+    unit <- max(abs(gu) * pmax(abs(theta / unit_scale), 1)) /
+      max(abs(value), 1)
     if (!is.null(coord_scale)) {
       # The test is SAS's in theta, whatever coordinates the search used.
       g <- g / coord_scale
       theta <- theta * coord_scale
     }
     list(value = max(abs(g) * pmax(abs(theta), 1)) / max(abs(value), 1),
-         reason = NA_character_, zeroed = FALSE)
+         reason = NA_character_, zeroed = FALSE, unit = unit)
   }
   rel_grad <- NA_real_
+  # 1 / sd for a covariate's coefficient and 1 for the rest, in the search's
+  # own coordinates. The multiphase path passes it as `hessian_scale`; the
+  # other models' coefficients are the last ncol(x) of theta.
+  unit_scale <- hessian_scale %||% rep(1, length(theta_start))
+  k_x <- if (is.null(x)) 0L else ncol(as.matrix(x))
+  if (is.null(hessian_scale) && is.null(coord_scale) && k_x > 0L &&
+        k_x < length(theta_start)) {
+    sds <- apply(as.matrix(x), 2L, .hzr_weighted_sd, w = weights)
+    ok <- is.finite(sds) & sds > 0
+    unit_scale[length(theta_start) - k_x + which(ok)] <- 1 / sds[ok]
+  }
+  settled <- NA_character_
   # Why the test was not run, for the NA the fit would otherwise carry alone.
   # Both routes to skipping it entirely are named here; the evaluated routes
   # overwrite this below. Convergence is asked FIRST: a bounded run that
@@ -501,6 +596,63 @@ NULL
     }
   }
 
+  # A fit that still fails the unit-free test may be stuck or may be at a
+  # maximum the arithmetic cannot confirm, and the size of the slope does not
+  # tell which (#589). Searching again does: start where the fit stopped,
+  # measure each parameter in units of its own standard error, and keep the
+  # result if it is better. If nothing better turns up, say that. A
+  # continuation that ran out of iterations is left where the caller's maxit
+  # stopped it.
+  if (!use_bounds && result$convergence == 0L && isTRUE(rel$unit > gradtl) &&
+        !identical(polish_code, 4L)) {
+    settled <- "no better point"
+    best <- NULL
+    from <- list(par = result$par, value = result$value,
+                 counts = result$counts)
+    for (pass in seq_len(3L)) {
+      s <- .hzr_curvature_scale(gradient, from$par, unit_scale, limit_idx)
+      again <- .hzr_rescaled_search(objective, gradient, from$par, s,
+                                    control$maxit, gradtl)
+      if (is.null(again)) break
+      rel_again <- rel_gradient(again$par, again$value)
+      met <- isTRUE(rel_again$unit <= gradtl)
+      gain <- from$value - again$value
+      if (!(gain > 1e-6 * max(1, abs(from$value)) || (gain >= 0 && met))) break
+      # Refused even where the search was at the limit already: raised, it could
+      # win the choice between starts over one that is not.
+      if (!is.null(at_limit) && isTRUE(at_limit(again$par))) {
+        settled <- "limit"
+        break
+      }
+      again$counts <- from$counts + again$counts
+      from <- best <- again
+      best$rel <- rel_again
+      if (met) break
+    }
+    # A better point that fails the test by more than the one it would replace
+    # is still climbing, usually along a ridge that runs to a limit: a g3
+    # gamma went from 219 to 68132 for 0.2 of log-likelihood and lost every
+    # usable standard error. It is no nearer a maximum, so it is not kept.
+    if (!is.null(best) && !isTRUE(best$rel$unit <= rel$unit)) {
+      best <- NULL
+      settled <- "limit"
+    }
+    if (!is.null(best)) {
+      settled <- "improved"
+      result$message <- paste0(
+        if (length(result$message)) paste0(result$message, "; ") else "",
+        "restarted with the parameters rescaled, ", objective_name, " up by ",
+        signif(result$value - best$value, 3))
+      result$par <- stats::setNames(best$par, names(result$par))
+      result$value <- best$value
+      result$counts <- best$counts
+      polish_code <- best$code
+      polish_unkept <- NA_character_
+      rel <- best$rel
+      rel_grad <- rel$value
+      rel_reason <- rel$reason
+    }
+  }
   # convergence 0 from optim() says only that BFGS stopped (#518). It stops
   # on the relative change in the objective, never on the gradient, and the
   # gradient it follows is the wrapped one above, which is zero wherever the
@@ -642,6 +794,12 @@ NULL
     # when it was not evaluated, for any of the reasons rel_gradient_reason
     # names -- the bounded path and a non-converged stop among them.
     rel_gradient = rel_grad,
+    # The same per covariate standard deviation, less any shape at its limit
+    # (#747), and what the restart it triggers found: NA (not needed),
+    # "improved", "no better point", or "limit" when the only better point
+    # has a shape at its limit or on its way to one (#589).
+    unit_gradient = if (is.na(rel_grad)) NA_real_ else rel$unit,
+    settled = settled,
     # Why `rel_gradient` is NA; NA_character_ when the test was evaluated. A
     # test that could not run and a test that failed are different findings,
     # and only the second is a statement about the estimates (#351).

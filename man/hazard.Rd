@@ -286,7 +286,9 @@ under \code{objective = "sas"} (\code{summary()} reports which, as its
 \code{counts}, \code{message},
 and \code{rel_gradient}, \code{rel_gradient_reason} and
 \code{polish_code} and \code{polish_unkept}, the SAS/C acceptance
-test described under "Convergence";
+test, and \code{unit_gradient} and \code{settled}, the test that does
+not depend on a covariate's units and the second search it calls for,
+all described under "Convergence";
 all \code{NULL} when \code{fit = FALSE}; multiphase fits add
 \code{starts}, one row per optimisation start with its \code{status}
 (\code{"ok"}, \code{"nonconverged"}, \code{"infeasible"},
@@ -739,13 +741,22 @@ different test, the relative gradient
 applies it too: when the optimizer reports convergence and the test fails,
 the fit is continued with \code{\link[stats:nlm]{stats::nlm()}} at SAS's tolerances, and the
 continued point is kept if it improves the log-likelihood.
-A multiphase fit that still fails the test with an early-phase \code{nu} below
-0.01 in size is restarted from where it stopped with that \code{nu} rescaled,
-because a \code{nu} at its limit of 0 can stop the other parameters from moving.
-The restart is kept only if it is better, and \code{fit$fit$message} says so. A
-fit whose maximum is at the limit can still fail the test afterwards,
-because the likelihood goes on rising toward the values the model does not
-allow.
+
+SAS's number depends on the units a covariate is measured in: the same
+sound fit can pass with a covariate in kilograms and fail with it in
+milligrams. \code{hazard()} therefore judges the fit by the same test taken per
+standard deviation of each covariate, \code{fit$fit$unit_gradient}, and leaves
+out a shape \code{nu} or \code{m} that is pressed against its limit of 0, where a
+slope is expected. A fit that fails that test is searched again from where
+it stopped, with each parameter measured in units of its own standard
+error, and a better fit is kept. \code{fit$fit$settled} records the outcome:
+\code{NA} when no second search was needed (or \code{control$maxit} had already run
+out), \code{"improved"}, \code{"no better point"}, or \code{"limit"} when the only better
+fit found has a shape parameter at a limit, or is further from passing the
+test than the fit it would replace, usually because a parameter is running
+off to one. \code{hazard()} keeps the fit it had. "No better point" does not prove a maximum, but nothing better was
+found nearby. \code{print()} and \code{summary()} show this result, and SAS's number
+on a line of its own.
 
 Every fit records the result in \code{fit$fit$rel_gradient} and, when the
 continuation improved the fit, its termination code in
@@ -771,21 +782,20 @@ log-likelihood, or the SAS objective under \code{objective = "sas"}, kept rising
 along some direction and the model may have no maximum. Codes 2 and 3,
 where SAS/C prints a caution, are recorded without
 one, except for the single-distribution fits: there a converged fit with
-a relative gradient above 1e-3 that did not stop on code 4 or 5 (in
+a \code{unit_gradient} above 1e-3 that did not stop on code 4 or 5 (in
 practice code 2 or 3, or no code, which is recorded only when the
 continuation's point
 was kept: none is when it found no better point, \code{\link[stats:nlm]{stats::nlm()}} raised
 an error, or its minimum was not finite) warns,
 with class \code{"hzr_possible_false_maximum"}, that the fit may not be a
 maximum, and suggests other starting values or centring or rescaling the
-covariates. Badly scaled covariates can put a good fit above 1e-3, where
-a restart does not help and rescaling does. \code{\link[=hzr_bootstrap]{hzr_bootstrap()}} counts
+covariates. \code{\link[=hzr_bootstrap]{hzr_bootstrap()}} counts
 the replicates in which any fit (the base refit, a stepwise refit or the
 final fit) meets the same rule, and warns once. Such a stop can be a false
 maximum far below the best one from an ordinary start, and the gradient
 test alone cannot always tell it from a good fit, so \code{converged} is left
 as it is. The warning is not a guarantee: a fit can stop short of its
-maximum with a relative gradient below 1e-3 and raise nothing.
+maximum with a gradient below 1e-3 and raise nothing.
 The test is relative to the size of the log-likelihood, so a fit that
 meets it is within SAS's tolerance of the maximum, not exactly at it.
 

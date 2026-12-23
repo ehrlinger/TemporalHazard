@@ -1,0 +1,104 @@
+# Too slow for the CRAN check time budget; runs on CI and locally.
+skip_on_cran()
+
+# The unit-free gradient test (#747) and the second search it asks for (#589).
+
+.ss_fit <- function(k = 1, ...) {
+  set.seed(747)
+  x <- stats::rnorm(200, 2)
+  t <- stats::rexp(200, 0.3 * exp(0.4 * x))
+  d <- data.frame(time = pmin(t, 3), status = as.integer(t <= 3), x = k * x)
+  hazard(survival::Surv(time, status) ~ x, data = d, dist = "weibull",
+         theta = c(0.3, 1, 0), fit = TRUE, ...)
+}
+
+test_that("unit_gradient does not depend on a covariate's units (#747)", {
+  one <- .ss_fit()
+  big <- .ss_fit(1e5)
+  gradtl <- .Machine$double.eps^(1 / 3)
+  expect_equal(big$fit$objective, one$fit$objective, tolerance = 1e-8)
+  expect_lte(one$fit$unit_gradient, gradtl)
+  expect_lte(big$fit$unit_gradient, gradtl)
+  # The same point, read in both units: only SAS's number moves.
+  at <- function(k, b) {
+    f <- suppressWarnings(.ss_fit(k))
+    d <- f$data
+    r <- .hzr_optim_generic(
+      logl_fn = .hzr_logl_exponential, gradient_fn = .hzr_gradient_exponential,
+      time = d$time, status = d$status, x = d$x, weights = d$weights,
+      theta_start = c(-1, b / k), control = list(maxit = 0, reltol = 1e9),
+      hessian_fn = function(theta) diag(2)
+    )
+    r
+  }
+  a <- at(1, 0.3)
+  b <- at(1e5, 0.3)
+  skip_if(is.na(a$unit_gradient))
+  expect_equal(a$unit_gradient, b$unit_gradient, tolerance = 1e-6)
+})
+
+# Minimised by hand-made functions of two parameters, so the outcome of the
+# second search is known. `ll` is maximised.
+.ss_generic <- function(ll, gr, start, ...) {
+  .hzr_optim_generic(
+    logl_fn = function(theta, ...) ll(theta),
+    gradient_fn = function(theta, ...) gr(theta),
+    time = 1, status = 1, theta_start = start,
+    hessian_fn = function(theta) diag(length(theta)), mark_infeasible = FALSE,
+    ...
+  )
+}
+
+test_that("a slope towards a parameter's limit at 0 is left out", {
+  # The first parameter can only shrink towards 0 (its slope there is -5); the
+  # second has its maximum at 1. Clamped below 1e-9, as a limit is.
+  ll <- function(p) if (p[1] < 1e-9) -Inf else -5 * p[1] - (p[2] - 1)^2
+  gr <- function(p) c(-5, -2 * (p[2] - 1))
+  with <- .ss_generic(ll, gr, c(1e-8, 1), limit_idx = 1L)
+  without <- .ss_generic(ll, gr, c(1e-8, 1))
+  expect_gt(without$unit_gradient, 1)
+  expect_lt(with$unit_gradient, 1e-6)
+  expect_true(is.na(with$settled))
+  expect_identical(without$settled, "no better point")
+  # SAS's own number is the same either way.
+  expect_equal(with$rel_gradient, without$rel_gradient)
+})
+
+test_that("a better point at a limit is refused, and the outcome says so", {
+  # A curved valley BFGS and nlm() both leave early when they get no
+  # iterations, so the second search has something to find.
+  ll <- function(p) -100 * (p[2] - p[1]^2)^2 - (1 - p[1])^2
+  gr <- function(p) {
+    c(400 * p[1] * (p[2] - p[1]^2) + 2 * (1 - p[1]), -200 * (p[2] - p[1]^2))
+  }
+  stuck <- function(...) {
+    testthat::local_mocked_bindings(nlm = function(...) stop("no"),
+                                    .package = "stats")
+    .ss_generic(ll, gr, c(-1.2, 1), control = list(reltol = 0.9), ...)
+  }
+  free <- stuck()
+  expect_identical(free$settled, "improved")
+  expect_match(free$message, "log-likelihood up by")
+  expect_equal(free$par, c(1, 1), tolerance = 1e-3)
+  held <- stuck(at_limit = function(par) par[1] > 0)
+  expect_identical(held$settled, "limit")
+  expect_lt(held$value, free$value)
+})
+
+test_that("print() gives the outcome, with SAS's number labelled", {
+  line <- function(unit, settled = NA_character_) {
+    .hzr_format_gradient_test(0.105, NA_integer_, unit_gradient = unit,
+                              settled = settled)
+  }
+  ok <- line(4e-6)
+  expect_match(ok[[1L]], "4e-06 per covariate SD (met: at most 6.06e-06)",
+               fixed = TRUE)
+  expect_match(ok[[2L]], "SAS gradient: relative 0.105", fixed = TRUE)
+  expect_match(line(0.1, "no better point")[[1L]], "no better fit found")
+  expect_match(line(0.1, "limit")[[1L]], "runs a parameter to a limit")
+  expect_match(line(0.1, "improved")[[1L]], "not to this level")
+  # A fit saved before the unit-free number has SAS's line alone.
+  old <- .hzr_format_gradient_test(0.105, NA_integer_)
+  expect_length(old, 1L)
+  expect_match(old, "gradient:     relative 0.105", fixed = TRUE)
+})
