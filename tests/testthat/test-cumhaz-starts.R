@@ -134,6 +134,21 @@ test_that("no starts come back with a reason when the edge has no slope", {
   expect_output(print(st), "No early \\+ constant starts proposed: ")
 })
 
+test_that("print gives the reason for no early phase, not a wrong one", {
+  # A Weibull with shape 0.8: the S-curve fits only with t_half at the top of
+  # its range, while the edge meets the axis at a fifth of the curve's height.
+  n <- 200
+  st <- hzr_cumhaz_starts(stats::qweibull((seq_len(n) - 0.5) / n, 0.8),
+                          rep(1, n))
+  expect_true(st$no_early)
+  early_edge <- st$curve$line[1] - st$starts[["mu_constant"]] * st$curve$time[1]
+  expect_gt(early_edge / max(st$curve$cumhaz), 0.15)
+  out <- capture.output(print(st))
+  expect_false(any(grepl("near zero", out)))
+  expect_match(out, "no early phase: the S-curve carries almost nothing",
+               fixed = TRUE, all = FALSE)
+})
+
 test_that("bad input is refused with a message that names the problem", {
   expect_error(hzr_cumhaz_starts(c(1, 2, 3), c(1, 2, 0)),
                class = "hzr_cumhaz_starts_censoring")

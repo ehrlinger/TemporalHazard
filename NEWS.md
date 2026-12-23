@@ -7,10 +7,19 @@ release, but some calls that ran under 1.4.2 now give a different result:
   `hzr_translate_sas()`, gives different estimates, because `WEIGHT` is now
   written as `event_weights` (#840). A file translated by an earlier version
   keeps the old likelihood until it is translated again.
+- The newly translated job stops if any row's `WEIGHT` value is missing or
+  negative, and asks you to drop those rows, as SAS does. Before, a censored
+  row with a missing weight stayed in the fit.
 - `hzr_stepwise()` and `hzr_bootstrap()` with `direction = "backward"` and
   no `slstay` now remove terms at 0.05, not 0.20, as PROC HAZARD does.
 - `hzr_kaplan()` and `hzr_gof()` give a cumulative hazard of `Inf`, not
   708.4, where Kaplan-Meier survival is 0.
+- A row subset of an `hzr_gof()` table, such as `head(gof)`, is now a plain
+  data frame without the `"summary"` attribute (#842). Read the totals from
+  the whole table.
+- `print()` on an `hzr_gof()` table divides by the observed events even when
+  they total less than 1, as they can with small case weights. Before, it
+  divided by 1, so the conservation ratio (E/O) read too low.
 
 * New `hzr_cumhaz_starts()` reads starting values for an early-plus-constant
   multiphase model off the Nelson cumulative hazard, as the PROC HAZARD
@@ -21,12 +30,15 @@ release, but some calls that ran under 1.4.2 now give a different result:
   Right-censored data only; `time` may be a `Surv` object.
 
 * The SAS-to-R migration vignette explains why `PROC HAZARD` and `hazard()`
-  standard errors can differ. When a shape is estimated, `PROC HAZARD` uses a
-  forward-difference Hessian, which can understate the standard errors of
-  strongly correlated parameters; `hazard()` uses analytic second derivatives
-  for event, right-censored and start/stop rows. The vignette also flags
-  start/stop fits with every shape fixed under conservation of events, whose
-  `PROC HAZARD` standard errors are unreliable for a different reason (#826).
+  standard errors can differ. When a shape is estimated, HAZARD releases
+  before 4.4.7 use a forward-difference Hessian, which can understate the
+  standard errors of strongly correlated parameters; `hazard()` uses analytic
+  second derivatives for event, right-censored and start/stop rows. The
+  vignette also flags start/stop fits with every shape fixed under
+  conservation of events, whose standard errors from those releases are
+  unreliable for a different reason. HAZARD 4.4.7 fixes both (#826). The
+  vignette no longer says its example fit warns of an ill-conditioned
+  Hessian, which it does not.
 
 * `print()` on a row subset of an `hzr_gof()` table, such as
   `head(gof)`, prints the rows instead of failing on the missing totals
