@@ -279,7 +279,8 @@ Figure 2: Single Weibull vs. Kaplan-Meier
 <span><span class="co">#&gt; Starting values read off the cumulative hazard</span></span>
 <span><span class="co">#&gt;   early mu    (edge intercept): 0.1161</span></span>
 <span><span class="co">#&gt;   early t_half                : 1.059</span></span>
-<span><span class="co">#&gt;   constant mu (edge slope)    : 0.002181</span></span></code></pre></div>
+<span><span class="co">#&gt;   constant mu (edge slope)    : 0.002181</span></span>
+<span><span class="co">#&gt;   Constant mu may read low: the bend adds 55% as much hazard as the edge's slope; the mean rate over the window is 0.003375.</span></span></code></pre></div>
 </div>
 <p>We hold the early phase’s <code>m</code> at 1 and estimate its half-life and <code>nu</code> along with the two scales. Conservation of Events (<code>conserve = TRUE</code>) solves one phase’s scale in closed form so that the fit predicts as many deaths as were observed.</p>
 <div class="cell">
@@ -566,11 +567,11 @@ Figure 5: Decile calibration: age vs. logit(P(death))
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="va">fit_step</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">phases</span>, <span class="va">`[[`</span>, <span class="st">"formula"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; $early</span></span>
 <span><span class="co">#&gt; ~nyha + double_ + mitral + age_cop + ao_pinc</span></span>
-<span><span class="co">#&gt; &lt;environment: 0x55d040f8dcf8&gt;</span></span>
+<span><span class="co">#&gt; &lt;environment: 0x55918a99bda0&gt;</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $constant</span></span>
 <span><span class="co">#&gt; ~black + i_path + age_cop</span></span>
-<span><span class="co">#&gt; &lt;environment: 0x55d03ec0bf08&gt;</span></span></code></pre></div>
+<span><span class="co">#&gt; &lt;environment: 0x55918a87d0a0&gt;</span></span></code></pre></div>
 </div>
 </section><section class="level3" data-number="5.2"><h3 data-number="5.2" id="b--refit-with-the-shape-free">
 <span class="header-section-number">5.2</span> 4b. Refit with the shape free<a class="anchor" aria-label="anchor" href="#b--refit-with-the-shape-free"></a>

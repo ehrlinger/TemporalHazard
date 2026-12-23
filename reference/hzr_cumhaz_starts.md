@@ -70,7 +70,18 @@ An object of class `hzr_cumhaz_starts`, a list with:
 
   The coefficient `b` of the `t^2` term.
 
-- `no_early`, `late_rising`:
+- `bend_share`:
+
+  The bend's cumulative hazard at the end of the window as a share of
+  the constant phase's, `b * t_end / mu_c`; `NA` without a constant
+  phase.
+
+- `mu_constant_mean`:
+
+  `mu_c + b * t_end`, the mean rate of line and bend over the window;
+  `NA` without a constant phase.
+
+- `no_early`, `late_rising`, `constant_low`:
 
   Logical flags; see Details.
 
@@ -120,7 +131,7 @@ pass a constant hazard off as an early phase.
 The curve is read only while at least `tail_share` of the rows are still
 at risk, because its tail rests on a few patients.
 
-Two flags say when the proposal does not fit the curve:
+Three flags say when the proposal does not fit the curve:
 
 - `no_early` is `TRUE` when the early scale is zero, or below
   `early_min_share` of the cumulative hazard at the end of the window,
@@ -137,6 +148,23 @@ Two flags say when the proposal does not fit the curve:
   late phase need not be, so when this flag is set the constant scale
   can read low, by a factor of two or more in simulation. The early
   reading holds up better.
+
+- `constant_low` is `TRUE` when the bend adds at least a quarter as much
+  cumulative hazard by the end of the window as the constant phase does
+  (`bend_share >= 0.25`), with or without `late_rising`. The edge's
+  slope is the rate at the start of the window, and a bend that size
+  pulls it below the rate an early-plus-constant fit finds. When
+  `late_rising` is `FALSE`, `mu_constant_mean`, the constant rate that
+  carries the same cumulative hazard as line and bend together by the
+  end of the window (`mu_c + b * t_end`), is the better guide. On
+  simulated early-plus-constant data with no late phase, the flag fires
+  on a few draws at n = 300 to 500, and on those draws the edge's slope
+  usually reads low and `mu_constant_mean` usually reads closer to the
+  truth. When `late_rising` is also `TRUE`, do not use
+  `mu_constant_mean`: it carries the late phase's hazard too and reads
+  high (about twice the true constant rate in simulation). Add a late
+  phase instead, and start the constant phase no higher than the edge's
+  slope.
 
 When `phases` and `theta` are `NULL`, `reason` says why: no early phase,
 or a straight edge with no positive slope. The latter happens when times

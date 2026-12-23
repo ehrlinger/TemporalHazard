@@ -140,8 +140,18 @@ support is <code>NA</code>.</p></dd>
 <dt><code>bend</code></dt>
 <dd><p>The coefficient <code>b</code> of the <code>t^2</code> term.</p></dd>
 
-<dt><code>no_early</code>, <code>late_rising</code></dt>
-<dd><p>Logical flags; see Details.</p></dd>
+<dt><code>bend_share</code></dt>
+<dd><p>The bend's cumulative hazard at the end of the
+window as a share of the constant phase's, <code>b * t_end / mu_c</code>; <code>NA</code>
+without a constant phase.</p></dd>
+
+<dt><code>mu_constant_mean</code></dt>
+<dd><p><code>mu_c + b * t_end</code>, the mean rate of line
+and bend over the window; <code>NA</code> without a constant phase.</p></dd>
+
+<dt><code>no_early</code>, <code>late_rising</code>, <code>constant_low</code></dt>
+<dd><p>Logical flags; see
+Details.</p></dd>
 
 <dt><code>phases</code></dt>
 <dd><p>A named list, <code>early</code> and <code>constant</code>, of
@@ -181,7 +191,7 @@ slow S-curve is close enough to a straight line to pass a constant hazard
 off as an early phase.</p>
 <p>The curve is read only while at least <code>tail_share</code> of the rows are still
 at risk, because its tail rests on a few patients.</p>
-<p>Two flags say when the proposal does not fit the curve:</p><ul><li><p><code>no_early</code> is <code>TRUE</code> when the early scale is zero, or below
+<p>Three flags say when the proposal does not fit the curve:</p><ul><li><p><code>no_early</code> is <code>TRUE</code> when the early scale is zero, or below
 <code>early_min_share</code> of the cumulative hazard at the end of the window, or when the
 S-curve fits only with <code>t_half</code> at the top of its range. There is then
 no early phase worth reading. Fit a single Weibull, or a late phase
@@ -195,6 +205,21 @@ phase is likely; consider adding a <code>"g3"</code> phase with a small scale.
 The bend is a quadratic and a real late phase need not be, so when this
 flag is set the constant scale can read low, by a factor of two or more
 in simulation. The early reading holds up better.</p></li>
+<li><p><code>constant_low</code> is <code>TRUE</code> when the bend adds at least a quarter as much
+cumulative hazard by the end of the window as the constant phase does
+(<code>bend_share &gt;= 0.25</code>), with or without <code>late_rising</code>. The edge's slope
+is the rate at the start of the window, and a bend that size pulls it
+below the rate an early-plus-constant fit finds. When <code>late_rising</code> is
+<code>FALSE</code>, <code>mu_constant_mean</code>, the constant rate that carries the same
+cumulative hazard as line and bend together by the end of the window
+(<code>mu_c + b * t_end</code>), is the better guide. On simulated
+early-plus-constant data with no late phase, the flag fires on a few
+draws at n = 300 to 500, and on those draws the edge's slope usually
+reads low and <code>mu_constant_mean</code> usually reads closer to the truth.
+When <code>late_rising</code> is also <code>TRUE</code>, do not use <code>mu_constant_mean</code>: it
+carries the late phase's hazard too and reads high (about twice the
+true constant rate in simulation). Add a late phase instead, and start
+the constant phase no higher than the edge's slope.</p></li>
 </ul><p>When <code>phases</code> and <code>theta</code> are <code>NULL</code>, <code>reason</code> says why: no early phase,
 or a straight edge with no positive slope. The latter happens when times
 are coarse (early deaths recorded at time 0, say) or the read window is
