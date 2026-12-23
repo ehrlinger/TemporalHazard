@@ -121,7 +121,7 @@ test_that("an error in the search not kept is still said (#416)", {
                                    eta = 1, fixed = "eta", formula = ~ z)),
     fit = TRUE, control = list(n_starts = 1L)))
   expect_identical(fit$fit$starts$coords, "raw")
-  hit <- grepl("one of the start's two searches", w, fixed = TRUE)
+  hit <- grepl("one of the start's searches", w, fixed = TRUE)
   expect_identical(sum(hit), 1L)
   expect_match(w[hit], "planted u-search error", fixed = TRUE)
 })
