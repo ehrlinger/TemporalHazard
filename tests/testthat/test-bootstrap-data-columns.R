@@ -569,3 +569,108 @@ test_that("replicates do not change the fit or each other", {
     expect_identical(run()$replicates, first$replicates)
   }
 })
+
+# A fit made at top level: the call and everything it names sit in
+# globalenv(), under names no other test uses. `names` is a list of values,
+# `call` an unevaluated hazard() call.
+at_top_level <- function(names, call, env = parent.frame()) {
+  names$tl_data <- avc_278
+  list2env(names, envir = globalenv())
+  withr::defer(rm(list = names(names), envir = globalenv()), envir = env)
+  suppressWarnings(eval(call, globalenv()))
+}
+
+test_that("reusing a name after a top-level fit does not change the model", {
+  est <- function(fit, ...) {
+    b <- suppressWarnings(hzr_bootstrap(fit, n_boot = 3, seed = 11, ...))
+    expect_equal(b$n_success, 3)
+    b$replicates[c("parameter", "estimate")]
+  }
+  reuse <- function(...) list2env(list(...), envir = globalenv())
+  shapes <- function(t_half) {
+    list(early    = hzr_phase("cdf", t_half = t_half, nu = 1.4, m = 1,
+                              fixed = "shapes"),
+         constant = hzr_phase("constant"))
+  }
+
+  mp <- quote(TemporalHazard::hazard(
+    survival::Surv(int_dead, dead) ~ 1, data = tl_data, dist = tl_dist,
+    phases = tl_phases, fit = TRUE, control = list(n_starts = 1L)))
+  fit <- at_top_level(list(tl_dist = "multiphase", tl_phases = shapes(0.15)),
+                      mp)
+  before <- est(fit)
+  sel <- list(scope = list(early = ~ age), criterion = "wald", slentry = 0.99)
+  before_sel <- do.call(est, c(list(fit), sel))
+  reuse(tl_phases = shapes(3))
+  expect_equal(est(fit), before)
+  expect_equal(do.call(est, c(list(fit), sel)), before_sel)
+  # The other phases give another answer, so the matches above say they were
+  # not used.
+  other <- suppressWarnings(eval(mp, globalenv()))
+  expect_false(isTRUE(all.equal(est(other), before)))
+  reuse(tl_dist = "weibull")
+  expect_equal(est(fit), before)
+
+  # The formula, by name; its coefficient was reported under the old label.
+  # And a constant and a helper in a formula written in the call.
+  wb <- at_top_level(
+    list(tl_form = survival::Surv(int_dead, dead) ~ age,
+         tl_start = c(0.3, 1, 0)),
+    quote(TemporalHazard::hazard(tl_form, data = tl_data, dist = "weibull",
+                                 theta = tl_start, fit = TRUE)))
+  before <- est(wb)
+  reuse(tl_form = survival::Surv(int_dead, dead) ~ mal, tl_start = 1)
+  expect_equal(est(wb), before)
+
+  lit <- at_top_level(
+    list(tl_cut = 50, tl_over = function(x, k) as.numeric(x > k)),
+    quote(TemporalHazard::hazard(
+      survival::Surv(int_dead, dead) ~ tl_over(age, tl_cut), data = tl_data,
+      dist = "weibull", theta = c(0.3, 1, 0), fit = TRUE)))
+  before <- est(lit)
+  reuse(tl_cut = 150, tl_over = function(x, k) as.numeric(x < k))
+  expect_equal(est(lit), before)
+
+  # `data` is on the fit already, and is not saved a second time.
+  expect_false(exists("tl_data", envir = lit$call_env, inherits = FALSE))
+})
+
+test_that("a formula that no longer builds the fitted design is refused", {
+  boot <- function(fit) {
+    suppressWarnings(hzr_bootstrap(fit, n_boot = 3, seed = 11))
+  }
+  # Inside a formula object, or a phase, a constant is read when it is used.
+  cutoff <- 50
+  form <- survival::Surv(int_dead, dead) ~ I(age > cutoff)
+  wb <- hazard(form, data = avc_278, dist = "weibull", theta = c(0.3, 1, 0),
+               fit = TRUE)
+  phase_form <- ~ I(age > cutoff)
+  mp <- suppressWarnings(hazard(
+    survival::Surv(int_dead, dead) ~ 1, data = avc_278, dist = "multiphase",
+    phases = list(early    = hzr_phase("cdf", t_half = 0.15, nu = 1.4, m = 1,
+                                       fixed = "shapes",
+                                       formula = phase_form),
+                  constant = hzr_phase("constant")),
+    fit = TRUE, control = list(n_starts = 1L)))
+  days <- 1
+  resp <- survival::Surv(int_dead * days, dead) ~ 1
+  rs <- hazard(resp, data = avc_278, dist = "weibull", theta = c(0.3, 1),
+               fit = TRUE)
+  expect_equal(boot(wb)$n_success, 3)
+  expect_equal(boot(mp)$n_success, 3)
+  expect_equal(boot(rs)$n_success, 3)
+
+  cutoff <- 150
+  days <- 30
+  expect_error(boot(wb), "the model formula no longer gives")
+  expect_error(boot(mp), "the formula of phase 'early' no longer gives")
+  expect_error(boot(rs), "the model formula no longer gives")
+
+  # A fit saved by an earlier version did not keep the formula it was given
+  # by name, so another one may now hold that name.
+  form <- survival::Surv(int_dead, dead) ~ 1
+  old <- hazard(form, data = avc_278, dist = "weibull", theta = c(0.3, 1),
+                fit = TRUE)
+  assign("form", survival::Surv(int_dead, dead) ~ age, envir = old$call_env)
+  expect_error(boot(old), "the model formula no longer gives")
+})

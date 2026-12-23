@@ -2133,6 +2133,56 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
   NULL
 }
 
+#' Formulas of a fit that no longer build the design it was fitted on
+#'
+#' Rebuilds the response, the global design and each phase's own design on
+#' the fit's data and compares them with the ones the fit stored. A part that
+#' cannot be compared is passed over: one the fit did not store, one whose
+#' formula stops (every replicate then fails, and says why), and a phase
+#' design with another number of rows, since the fit drops rows with a missing
+#' value in any phase.
+#'
+#' @param object A fitted `hazard` object.
+#' @param stored Its resolved global formula, or `NULL` for a vector fit.
+#' @param data The fit's data frame.
+#' @return Character vector describing the formulas that differ.
+#' @keywords internal
+#' @noRd
+.hzr_bootstrap_changed_design <- function(object, stored, data) {
+  quietly <- function(expr) {
+    tryCatch(suppressWarnings(expr), error = function(e) NULL)
+  }
+  differs <- function(now, then) {
+    !isTRUE(all.equal(unname(now), unname(then), check.attributes = FALSE)) ||
+      !identical(colnames(now), colnames(then))
+  }
+  changed <- character()
+  parsed <- if (!is.null(stored)) quietly(.hzr_parse_formula(stored, data))
+  if (!is.null(parsed)) {
+    parts <- c("time", "status", "time_lower", "time_upper", "x")
+    # A stored NULL `x` is a model without covariates, not a missing record.
+    parts <- parts[parts == "x" |
+                     !vapply(object$data[parts], is.null, logical(1))]
+    if (any(vapply(parts, function(a) {
+      differs(parsed[[a]], object$data[[a]])
+    }, logical(1)))) {
+      changed <- "the model formula"
+    }
+  }
+  phases <- Filter(function(ph) inherits(ph$formula, "formula"),
+                   object$spec$phases)
+  for (nm in names(phases)) {
+    then <- object$fit$x_list[[nm]]
+    now <- quietly(.hzr_formula_design(phases[[nm]]$formula, data)$x)
+    if (is.null(then) || is.null(now)) next
+    now <- now[stats::complete.cases(now), , drop = FALSE]
+    if (nrow(now) == nrow(then) && differs(now, then)) {
+      changed <- c(changed, paste0("the formula of phase '", nm, "'"))
+    }
+  }
+  changed
+}
+
 # hzr_bootstrap(id =) as one value per row of the fit's `data` (or, without
 # a `data` frame, per stored row). A character scalar names a column of
 # `data`; anything else is the identifier vector itself (#667).
@@ -2634,6 +2684,14 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
       names(object$spec$control), c("conserve_applied", "conserve_disabled_reason")
     )]
   }
+  # So may the variables that name the model. At top level nothing keeps the
+  # value a name held at the fit, so with `ph` reused for another model every
+  # replicate fitted that one. Use what the fit stored; a stored NULL is an
+  # argument the fit did not use, and drops out of the call.
+  for (a in intersect(c("dist", "phases", "time_windows", "objective"),
+                      intersect(names(cl), names(object$spec)))) {
+    cl[[a]] <- object$spec[[a]]
+  }
   # CoE's default follows the data (#778): off when any interval- or
   # left-censored row carries weight under objective = "likelihood". A
   # resample that happens to draw none of those rows would turn it back on,
@@ -2829,6 +2887,23 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
              "argument, and refit.", call. = FALSE)
       }
     }
+
+    # A formula reads its constants and helpers by name, so `cutoff` in
+    # `~ I(age > cutoff)` may hold another value than it did at the fit. The
+    # fit kept the design it was estimated on: every replicate must build
+    # that one.
+    changed <- .hzr_bootstrap_changed_design(object, stored, orig_data)
+    if (length(changed) > 0L) {
+      stop("hzr_bootstrap(): evaluated on the data the fit kept, ",
+           paste(changed, collapse = " and "), " no longer ",
+           if (length(changed) == 1L) "gives" else "give",
+           " the values the model was fitted to. Something it reads, such as ",
+           "a cutoff, a helper function or `options(\"contrasts\")`, has ",
+           "changed since the fit, so the replicates would be of another ",
+           "model. Restore it, or refit, and bootstrap that.", call. = FALSE)
+    }
+    # The formula just checked is the one the replicates use.
+    if (!is.null(stored)) cl$formula <- stored
   }
 
   # A design matrix passed directly as `x` on the vector interface is never

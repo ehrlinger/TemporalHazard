@@ -4026,13 +4026,20 @@ vcov.hazard <- function(object, ...) {
   # alone. Called from a script the chain is simply frame -> globalenv(), but
   # under testthat and R CMD check the package namespace sits in the chain
   # BEFORE globalenv(), so a globalenv()-only stop would still capture
-  # `hazard`. When `envir` IS globalenv() the loop body never runs and nothing
-  # is captured -- correct, since every symbol resolves through the parent.
+  # `hazard`. When `envir` IS globalenv() the loop body never runs.
   is_pkg_env <- function(e) {
     identical(e, globalenv()) || identical(e, emptyenv()) ||
       identical(e, baseenv()) || isNamespace(e)
   }
+  #
+  # At top level that leaves a name free to be reused for something else, and
+  # a refit would then read the new value. The names the formula uses, and a
+  # variable given as `theta`, are copied from globalenv() too. The other
+  # arguments are left: the fit stores their values, and `data` copied here
+  # would be saved twice.
   syms <- unique(all.names(cl))
+  keep_global <- c(all.names(cl$formula),
+                   if (is.symbol(cl$theta)) as.character(cl$theta))
   found <- character()
   for (nm in syms) {
     e <- envir
@@ -4042,6 +4049,10 @@ vcov.hazard <- function(object, ...) {
         break
       }
       e <- parent.env(e)
+    }
+    if (identical(e, globalenv()) && nm %in% keep_global &&
+          exists(nm, envir = e, inherits = FALSE)) {
+      found <- c(found, nm)
     }
   }
   # Parented to globalenv(), deliberately NOT to `envir`: parenting to the
