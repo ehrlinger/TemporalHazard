@@ -50,7 +50,7 @@
 #' The curve is read only while at least `tail_share` of the rows are still
 #' at risk, because its tail rests on a few patients.
 #'
-#' Two flags say when the proposal does not fit the curve:
+#' Three flags say when the proposal does not fit the curve:
 #'
 #' * `no_early` is `TRUE` when the early scale is zero, or below
 #'   `early_min_share` of the cumulative hazard at the end of the window, or when the
@@ -66,6 +66,21 @@
 #'   The bend is a quadratic and a real late phase need not be, so when this
 #'   flag is set the constant scale can read low, by a factor of two or more
 #'   in simulation. The early reading holds up better.
+#' * `constant_low` is `TRUE` when the bend adds at least a quarter as much
+#'   cumulative hazard by the end of the window as the constant phase does
+#'   (`bend_share >= 0.25`), with or without `late_rising`. The edge's slope
+#'   is the rate at the start of the window, and a bend that size pulls it
+#'   below the rate an early-plus-constant fit finds. When `late_rising` is
+#'   `FALSE`, `mu_constant_mean`, the constant rate that carries the same
+#'   cumulative hazard as line and bend together by the end of the window
+#'   (`mu_c + b * t_end`), is the better guide. On simulated
+#'   early-plus-constant data with no late phase, the flag fires on a few
+#'   draws at n = 300 to 500, and on those draws the edge's slope usually
+#'   reads low and `mu_constant_mean` usually reads closer to the truth.
+#'   When `late_rising` is also `TRUE`, do not use `mu_constant_mean`: it
+#'   carries the late phase's hazard too and reads high (about twice the
+#'   true constant rate in simulation). Add a late phase instead, and start
+#'   the constant phase no higher than the edge's slope.
 #'
 #' When `phases` and `theta` are `NULL`, `reason` says why: no early phase,
 #' or a straight edge with no positive slope. The latter happens when times
@@ -92,7 +107,13 @@
 #'       `mu_constant` on the natural scale. An entry the curve does not
 #'       support is `NA`.}
 #'     \item{`bend`}{The coefficient `b` of the `t^2` term.}
-#'     \item{`no_early`, `late_rising`}{Logical flags; see Details.}
+#'     \item{`bend_share`}{The bend's cumulative hazard at the end of the
+#'       window as a share of the constant phase's, `b * t_end / mu_c`; `NA`
+#'       without a constant phase.}
+#'     \item{`mu_constant_mean`}{`mu_c + b * t_end`, the mean rate of line
+#'       and bend over the window; `NA` without a constant phase.}
+#'     \item{`no_early`, `late_rising`, `constant_low`}{Logical flags; see
+#'       Details.}
 #'     \item{`phases`}{A named list, `early` and `constant`, of
 #'       [hzr_phase()] objects, or `NULL`.}
 #'     \item{`theta`}{Named starting vector for those phases, on the scale
@@ -280,13 +301,25 @@ hzr_cumhaz_starts <- function(time, status, tail_share = 0.1,
     )
   }
 
+  # The edge's slope is the rate where the window starts. A bend pulls it
+  # below the rate a two-phase fit finds (#845), so report the bend's share
+  # and the mean rate of line and bend over the window, and flag a share of
+  # a quarter or more.
+  bend_share <- if (is.na(mu_constant)) NA_real_ else bend * t_end / mu_constant
+  mu_constant_mean <- if (is.na(mu_constant)) NA_real_ else
+    mu_constant + bend * t_end
+  constant_low <- isTRUE(bend_share >= 0.25)
+
   structure(
     list(
       starts = c(mu_early = mu_early, t_half = t_half,
                  mu_constant = mu_constant),
       bend = bend,
+      bend_share = bend_share,
+      mu_constant_mean = mu_constant_mean,
       no_early = no_early,
       late_rising = late_rising,
+      constant_low = constant_low,
       phases = phases,
       theta = theta,
       reason = reason,
@@ -319,6 +352,21 @@ print.hzr_cumhaz_starts <- function(x, digits = 4, ...) {
   }
   if (isTRUE(x$late_rising)) {
     cat("  Late rate still rising: consider a late phase.\n")
+  }
+  if (isTRUE(x$constant_low)) {
+    cat("  Constant mu may read low: the bend adds ",
+        format(round(100 * x$bend_share)), "% as much hazard as the edge's ",
+        "slope", sep = "")
+    if (isTRUE(x$late_rising)) {
+      # The mean rate also carries the late phase's hazard, so it reads
+      # high; it is no guide to the constant phase here.
+      cat(". The mean rate over the window includes the late rise, so it\n",
+          "  is no guide to the constant phase: add a late phase instead.\n",
+          sep = "")
+    } else {
+      cat("; the mean rate over the window is ",
+          format(x$mu_constant_mean, digits = digits), ".\n", sep = "")
+    }
   }
   if (is.null(x$phases)) {
     cat("  No early + constant starts proposed: ", x$reason, ".\n", sep = "")
