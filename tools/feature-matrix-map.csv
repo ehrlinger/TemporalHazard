@@ -19,6 +19,7 @@ Covariates,Phase-specific covariates,^phase-specific-covariates$|^phase-formula-
 Inference,Standard errors and the Hessian,hessian|^numeric-hessian-step$|^gradient-weibull$,,tested,
 Inference,Convergence and degraded-fit reporting,^possible-false-maximum$|^false-max-honesty-595$|^stuck-start-single-dist$|^unverified-convergence-single-dist$|^infeasible-start-single-dist$|^sas-gradient-check$|^degraded|^not-done-print$|^unfitted-warning-scope$|^multiphase-case3l-runaway$,,in progress,Single-distribution false maxima warn (#531); the multiphase criterion is open (#589).
 Inference,Prediction (predict.hazard),^predict-|^log-surv$,,tested,
+Inference,Restricted mean survival time (hzr_rmst),^rmst$,,tested,
 Inference,Decomposition and evaluation,^decompos|^decomposition$|^evaluate-at-parameters$,,tested,
 Inference,Goodness of fit and deciles,^gof-|^deciles-|^diagnostics$,,tested,
 Selection,Stepwise selection (hzr_stepwise),^stepwise-|^scope-resolved-pins$|^candidate-score$|^refit-|^pin-343-behaviours$|^vignette-fit-step$,,tested,

@@ -1,3 +1,8 @@
+* New function `hzr_rmst()` gives the restricted mean survival time from a
+  fitted model: the area under the survival curve up to a horizon `tau`, for
+  one or more covariate profiles and the difference between two, with a
+  delta-method standard error of the area itself (#572). A weighted fit gets
+  the area without a standard error.
 * The log-logistic likelihood no longer returns "not defined" for a large
   scale: it is computed in logs, so `hzr_evaluate()` reports the
   log-likelihood where it used to report `-Inf`, and a fit started far from
