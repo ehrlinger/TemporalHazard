@@ -2138,9 +2138,8 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 #' Rebuilds the response, the global design and each phase's own design on
 #' the fit's data and compares them with the ones the fit stored. A part that
 #' cannot be compared is passed over: one the fit did not store, one whose
-#' formula stops (every replicate then fails, and says why), and a phase
-#' design with another number of rows, since the fit drops rows with a missing
-#' value in any phase.
+#' formula stops (every replicate then fails, and says why), and, for a fit
+#' saved without the rows it used, a phase design with another number of rows.
 #'
 #' @param object A fitted `hazard` object.
 #' @param stored Its resolved global formula, or `NULL` for a vector fit.
@@ -2160,9 +2159,9 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
   parsed <- if (!is.null(stored)) quietly(.hzr_parse_formula(stored, data))
   if (!is.null(parsed)) {
     parts <- c("time", "status", "time_lower", "time_upper", "x")
-    # A stored NULL `x` is a model without covariates, not a missing record.
-    parts <- parts[parts == "x" |
-                     !vapply(object$data[parts], is.null, logical(1))]
+    # A stored NULL is a model without covariates or entry times, not a
+    # missing record.
+    parts <- intersect(parts, names(object$data))
     if (any(vapply(parts, function(a) {
       differs(parsed[[a]], object$data[[a]])
     }, logical(1)))) {
@@ -2175,7 +2174,10 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
     then <- object$fit$x_list[[nm]]
     now <- quietly(.hzr_formula_design(phases[[nm]]$formula, data)$x)
     if (is.null(then) || is.null(now)) next
-    now <- now[stats::complete.cases(now), , drop = FALSE]
+    # The rows the fit used: one missing a value in any phase is dropped.
+    used <- object$fit$rows_used
+    if (length(used) != nrow(now)) used <- stats::complete.cases(now)
+    now <- now[used, , drop = FALSE]
     if (nrow(now) == nrow(then) && differs(now, then)) {
       changed <- c(changed, paste0("the formula of phase '", nm, "'"))
     }
@@ -2902,8 +2904,6 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
            "changed since the fit, so the replicates would be of another ",
            "model. Restore it, or refit, and bootstrap that.", call. = FALSE)
     }
-    # The formula just checked is the one the replicates use.
-    if (!is.null(stored)) cl$formula <- stored
   }
 
   # A design matrix passed directly as `x` on the vector interface is never

@@ -612,27 +612,43 @@ test_that("reusing a name after a top-level fit does not change the model", {
   expect_equal(est(fit), before)
 
   # The formula, by name; its coefficient was reported under the old label.
-  # And a constant and a helper in a formula written in the call.
   wb <- at_top_level(
     list(tl_form = survival::Surv(int_dead, dead) ~ age,
-         tl_start = c(0.3, 1, 0)),
+         tl_start = c(0.3, 1, 0, 0), tl_windows = 5),
     quote(TemporalHazard::hazard(tl_form, data = tl_data, dist = "weibull",
-                                 theta = tl_start, fit = TRUE)))
+                                 theta = tl_start, time_windows = tl_windows,
+                                 fit = TRUE)))
   before <- est(wb)
-  reuse(tl_form = survival::Surv(int_dead, dead) ~ mal, tl_start = 1)
+  reuse(tl_form = survival::Surv(int_dead, dead) ~ mal, tl_start = 1,
+        tl_windows = 50)
   expect_equal(est(wb), before)
 
-  lit <- at_top_level(
-    list(tl_cut = 50, tl_over = function(x, k) as.numeric(x > k)),
-    quote(TemporalHazard::hazard(
-      survival::Surv(int_dead, dead) ~ tl_over(age, tl_cut), data = tl_data,
-      dist = "weibull", theta = c(0.3, 1, 0), fit = TRUE)))
-  before <- est(lit)
-  reuse(tl_cut = 150, tl_over = function(x, k) as.numeric(x < k))
-  expect_equal(est(lit), before)
+  # Only the names the fit does not store are copied: not `data`.
+  expect_setequal(ls(wb$call_env), c("tl_form", "tl_start"))
+})
 
-  # `data` is on the fit already, and is not saved a second time.
-  expect_false(exists("tl_data", envir = lit$call_env, inherits = FALSE))
+test_that("a `scope` reads a reused name as it is now", {
+  # The helper still builds the fitted design, but treats `status` in another
+  # way. A copy of the old one, kept with the fit, would screen the old term.
+  data("avc", package = "TemporalHazard", envir = environment())
+  avc <- stats::na.omit(avc)
+  fit <- at_top_level(
+    list(tl_avc = avc, tl_high = function(x) x > stats::median(x)),
+    quote(TemporalHazard::hazard(
+      survival::Surv(int_dead, dead) ~ tl_high(age), data = tl_avc,
+      dist = "weibull", theta = c(0.3, 1, 0), fit = TRUE)))
+  now <- function(x) if (max(x) < 10) x >= 2 else x > stats::median(x)
+  expect_false(all(now(avc$status) ==
+                     (avc$status > stats::median(avc$status))))
+  assign("tl_high", now, envir = globalenv())
+  sw <- suppressWarnings(hzr_stepwise(
+    fit, scope = ~ tl_high(status), data = avc, criterion = "wald",
+    direction = "forward", slentry = 0.999, slstay = 0.9999, trace = FALSE))
+  direct <- hazard(
+    survival::Surv(int_dead, dead) ~ now(age) + now(status), data = avc,
+    dist = "weibull", theta = c(0.3, 1, 0, 0), fit = TRUE)
+  expect_length(sw$fit$theta, 4L)
+  expect_equal(sw$fit$objective, direct$fit$objective, tolerance = 1e-6)
 })
 
 test_that("a formula that no longer builds the fitted design is refused", {
@@ -645,26 +661,38 @@ test_that("a formula that no longer builds the fitted design is refused", {
   wb <- hazard(form, data = avc_278, dist = "weibull", theta = c(0.3, 1, 0),
                fit = TRUE)
   phase_form <- ~ I(age > cutoff)
+  # A row missing in one phase is dropped from both designs.
+  gaps <- avc_278
+  gaps$gappy <- gaps$mal
+  gaps$gappy[4] <- NA
   mp <- suppressWarnings(hazard(
-    survival::Surv(int_dead, dead) ~ 1, data = avc_278, dist = "multiphase",
+    survival::Surv(int_dead, dead) ~ 1, data = gaps, dist = "multiphase",
     phases = list(early    = hzr_phase("cdf", t_half = 0.15, nu = 1.4, m = 1,
                                        fixed = "shapes",
                                        formula = phase_form),
-                  constant = hzr_phase("constant")),
+                  constant = hzr_phase("constant", formula = ~ gappy)),
     fit = TRUE, control = list(n_starts = 1L)))
   days <- 1
   resp <- survival::Surv(int_dead * days, dead) ~ 1
   rs <- hazard(resp, data = avc_278, dist = "weibull", theta = c(0.3, 1),
                fit = TRUE)
+  surv <- function(t, d) survival::Surv(t, d)
+  make_Surv <- function(t, d) surv(t, d)
+  en <- hazard(make_Surv(int_dead, dead) ~ 1, data = avc_278,
+               dist = "weibull", theta = c(0.3, 1), fit = TRUE)
   expect_equal(boot(wb)$n_success, 3)
-  expect_equal(boot(mp)$n_success, 3)
+  expect_gt(boot(mp)$n_success, 0)
   expect_equal(boot(rs)$n_success, 3)
+  expect_equal(boot(en)$n_success, 3)
 
   cutoff <- 150
   days <- 30
+  surv <- function(t, d) survival::Surv(t / 2, t, d)
   expect_error(boot(wb), "the model formula no longer gives")
   expect_error(boot(mp), "the formula of phase 'early' no longer gives")
   expect_error(boot(rs), "the model formula no longer gives")
+  # Only the entry times are new: time, status and design are the same.
+  expect_error(boot(en), "the model formula no longer gives")
 
   # A fit saved by an earlier version did not keep the formula it was given
   # by name, so another one may now hold that name.

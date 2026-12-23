@@ -11,7 +11,8 @@
   model, and nothing said so; with another formula, the coefficient of one
   covariate could be reported under the name of a different one. The same happened when a
   formula read a constant, such as `cutoff` in `age > cutoff`, that had
-  changed since. Replicates now use what the fit was given. Where a formula no
+  changed since. Replicates now use the phases, distribution and formula the
+  fit was given. When something a formula reads has changed, so that it no
   longer builds the design the model was fitted to, `hzr_bootstrap()` stops
   and says which formula. If you reused a name between fitting and
   bootstrapping, run the bootstrap again.
