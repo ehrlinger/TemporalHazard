@@ -469,3 +469,103 @@ test_that("the resampled data does not hide an object called boot_data", {
   }
   expect_length(est(start()), 6L)
 })
+
+# An unweighted fit stores NULL weights, which the bootstrap read as "saved
+# before weights were stored", so it looked the call's `weights = w` up again
+# and used whatever `w` had become.
+
+test_that("a fit whose `weights` was NULL stays unweighted", {
+  wt <- rep(c(1, 20), length.out = nrow(avc_278))
+  est <- function(fit, ...) {
+    b <- suppressWarnings(hzr_bootstrap(fit, n_boot = 3, seed = 11, ...))
+    expect_equal(b$n_success, 3)
+    b$replicates$estimate
+  }
+  sel <- list(scope = ~ age, criterion = "wald", slentry = 0.99)
+  plain_fit <- weibull_278(survival::Surv(int_dead, dead) ~ 1,
+                           theta = c(0.3, 1))
+  plain <- est(plain_fit)
+  plain_sel <- do.call(est, c(list(plain_fit), sel))
+  wrapped <- function(w_null = NULL) {
+    hazard(survival::Surv(int_dead, dead) ~ 1, data = avc_278,
+           weights = w_null, dist = "weibull", theta = c(0.3, 1), fit = TRUE)
+  }
+  fit <- wrapped()
+  expect_null(fit$data$weights)
+
+  # No `w_null` where the bootstrap is called: this stopped, "not found".
+  expect_equal(est(fit), plain)
+
+  # An unrelated one where the bootstrap is called.
+  from_caller <- function(...) {
+    w_null <- wt # nolint: object_usage_linter.
+    b <- suppressWarnings(hzr_bootstrap(fit, n_boot = 3, seed = 11, ...))
+    b$replicates$estimate
+  }
+  expect_equal(from_caller(), plain)
+
+  # Reassigned where the fit was made, which is where a replicate's call
+  # looks its names up.
+  assign("w_null", wt, envir = fit$call_env)
+  expect_equal(est(fit), plain)
+  expect_equal(do.call(est, c(list(fit), sel)), plain_sel)
+
+  # The weights would have changed the answer, so the matches above say
+  # they were not used.
+  weighted <- hazard(survival::Surv(int_dead, dead) ~ 1, data = avc_278,
+                     weights = wt, dist = "weibull", theta = c(0.3, 1),
+                     fit = TRUE)
+  expect_false(isTRUE(all.equal(est(weighted), plain)))
+})
+
+test_that("a fit whose `event_weights` was NULL stays without them", {
+  ew <- ifelse(avc_278$dead == 1, rep(c(1, 20), length.out = nrow(avc_278)), 1)
+  mp <- function(ew_null = NULL) {
+    suppressWarnings(hazard(
+      survival::Surv(int_dead, dead) ~ 1, data = avc_278,
+      event_weights = ew_null, dist = "multiphase",
+      phases = list(
+        early    = hzr_phase("cdf", t_half = 0.15, nu = 1.4, m = 1,
+                             fixed = "shapes"),
+        constant = hzr_phase("constant")
+      ),
+      fit = TRUE, control = list(n_starts = 1L, conserve = FALSE)))
+  }
+  est <- function(fit) {
+    b <- suppressWarnings(hzr_bootstrap(fit, n_boot = 3, seed = 11))
+    expect_equal(b$n_success, 3)
+    b$replicates$estimate
+  }
+  fit <- mp()
+  plain <- est(fit)
+  assign("ew_null", ew, envir = fit$call_env)
+  expect_equal(est(fit), plain)
+  expect_false(isTRUE(all.equal(est(mp(ew)), plain)))
+})
+
+test_that("replicates do not change the fit or each other", {
+  # The refits ran in the fit's own environment, so an argument that assigns
+  # to a variable it reads moved the start of every later replicate, and the
+  # same seed gave another answer the second time.
+  make <- function() {
+    k <- 1
+    hazard(survival::Surv(int_dead, dead) ~ 1, data = avc_278,
+           dist = "weibull", theta = {
+             k <- k * 1.5
+             c(0.3 * k, 1)
+           }, fit = TRUE)
+  }
+  fit <- make()
+  k0 <- fit$call_env$k
+  for (extra in list(list(), list(scope = ~ age, criterion = "wald",
+                                  slentry = 0.99))) {
+    run <- function() {
+      suppressWarnings(do.call(hzr_bootstrap, c(
+        list(fit, n_boot = 3, seed = 11), extra)))
+    }
+    first <- run()
+    expect_equal(fit$call_env$k, k0)
+    expect_equal(first$n_success, 3)
+    expect_identical(run()$replicates, first$replicates)
+  }
+})
