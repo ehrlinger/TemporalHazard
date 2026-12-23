@@ -123,6 +123,41 @@ test_that("avc reads near the notes' AV canal values and fits from them", {
   expect_equal(st_surv$starts, st$starts)
 })
 
+test_that("a bend that pulls the constant rate low is flagged (#845)", {
+  # valves with NYHA recorded: the edge's slope reads 0.00218 per month,
+  # below every early-plus-constant fit (0.00257 to 0.00357 across the four
+  # early shapes in #845), and late_rising stays FALSE. The reading must say
+  # so, and its mean rate must land inside the fits' range.
+  data(valves, package = "TemporalHazard", envir = environment())
+  v <- valves[!is.na(valves$nyha), ]
+  st <- hzr_cumhaz_starts(v$int_dead, v$dead)
+  expect_false(st$late_rising)
+  expect_lt(st$starts[["mu_constant"]], 0.00257)
+  expect_true(st$constant_low)
+  expect_gte(st$bend_share, 0.25)
+  expect_gte(st$mu_constant_mean, 0.00257)
+  expect_lte(st$mu_constant_mean, 0.00357)
+  expect_output(print(st), "Constant mu may read low")
+})
+
+test_that("constant_low stays quiet without a bend and tracks the truth with one", {
+  data(avc, package = "TemporalHazard", envir = environment())
+  st <- hzr_cumhaz_starts(avc$int_dead, avc$dead)
+  expect_false(st$constant_low)
+  expect_equal(st$mu_constant_mean, st$starts[["mu_constant"]])
+
+  # Early + constant with no late phase, at n = 2000: the flag is rare, and
+  # where the bend is non-zero the mean rate is no further from the true
+  # 0.004 than the edge's slope.
+  reads <- read_seeds(h_early_const, n = 2000)
+  expect_lte(flag_rate(reads, "constant_low"), 0.1)
+  err_edge <- vapply(reads, function(r) abs(r$starts[["mu_constant"]] - 0.004),
+                     numeric(1))
+  err_mean <- vapply(reads, function(r) abs(r$mu_constant_mean - 0.004),
+                     numeric(1))
+  expect_lte(mean(err_mean), mean(err_edge))
+})
+
 test_that("no starts come back with a reason when the edge has no slope", {
   # Coarse times: every early death at time 0, so the S-curve cannot rise.
   data(avc, package = "TemporalHazard", envir = environment())
