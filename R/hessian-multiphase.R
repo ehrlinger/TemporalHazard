@@ -406,7 +406,13 @@ NULL
   # Coverage contract: decline for left/interval-censored rows
   if (any(status %in% c(-1L, 2L))) return(NULL)
 
-  idx_event <- which(status == 1L)
+  # The rows with a log h term, which Terms B and C sum over: an event whose
+  # event weight is 0 has none (#840).
+  idx_event <- if (is.null(event_weights)) {
+    which(status == 1L)
+  } else {
+    which(status == 1L & weights * event_weights > 0)
+  }
   n_e       <- length(idx_event)
 
   # Counting-process start-time handling (mirrors gradient)

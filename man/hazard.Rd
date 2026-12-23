@@ -265,8 +265,9 @@ and the parameter count does not, so AIC-based selection
 when they are rescaled. \eqn{\exp(-H)} is no longer the probability of
 remaining event-free, so \code{predict(type = "survival")} and the
 Kaplan-Meier overlay in \code{\link[=hzr_gof]{hzr_gof()}} do not compare as they do for an
-unweighted fit. A fit with event weights that sum to 0 over the event
-rows is refused.}
+unweighted fit. An event with weight 0 adds its follow-up and no event.
+A fit with event weights that sum to 0 over the event rows it uses,
+after rows with a missing covariate are dropped, is refused.}
 
 \item{...}{Additional named arguments retained for parity with legacy calling
 conventions.}

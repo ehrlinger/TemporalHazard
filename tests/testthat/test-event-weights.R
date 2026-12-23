@@ -635,3 +635,140 @@ test_that("the emitted WEIGHT chunk stops on a hazard() without event_weights", 
   expect_equal(eval(got$status_expr, list(EV = c(1, 0), T = c(1, 2),
                                           W = c(2, 1))), c(1, 0))
 })
+
+# ---------------------------------------------------------------------------
+# Copilot's review of #853, posted after the merge
+# ---------------------------------------------------------------------------
+
+test_that("hzr_deciles() refuses a status that leaves no weighted event", {
+  d <- ew_data()
+  f <- ew_fit(d, weights = w, event_weights = ew)
+  # It used to return NA in every group and an overall chi-square of 0.
+  expect_error(hzr_deciles(f, time = 2, status = rep(0, nrow(d))),
+               "no event with a positive event weight")
+})
+
+test_that("a column named boot_event_weights does not replace the resample's", {
+  d <- ew_data()
+  d_named <- transform(d, boot_event_weights = rev(ew) + 5)
+  fit <- function(data) {
+    suppressWarnings(hazard(
+      survival::Surv(time, status) ~ 1, data = data, dist = "multiphase",
+      phases = ew_phases(), fit = TRUE, weights = w, event_weights = d$ew,
+      control = list(n_starts = 1L, conserve = FALSE)))
+  }
+  plain <- fit(d)
+  named <- fit(d_named)
+  boot <- function(f, ...) {
+    suppressWarnings(hzr_bootstrap(f, n_boot = 2L, seed = 11, ...))$replicates
+  }
+  refit <- boot(plain)
+  expect_gt(nrow(refit), 0L)
+  expect_equal(boot(named), refit)
+  select <- boot(plain, scope = list(const = ~ x), criterion = "aic")
+  expect_gt(nrow(select), 0L)
+  expect_equal(boot(named, scope = list(const = ~ x), criterion = "aic"),
+               select)
+})
+
+test_that("the G3 corner threshold follows the event weights' units", {
+  withr::local_seed(16)
+  e <- stats::rexp(300)
+  t <- ifelse(e <= 0.7, sqrt(e / 0.7), (e / 0.7)^0.25)
+  status <- as.numeric(t <= 20)
+  time <- pmin(t, 20)
+  ew <- ifelse(status == 1, rep(c(1, 3), length.out = 300), 1)
+  fit <- suppressWarnings(hazard(
+    time = time, status = status, event_weights = ew,
+    dist = "multiphase", fit = TRUE,
+    phases = list(late = hzr_phase("g3", tau = 1.5, gamma = 4, alpha = 0.5,
+                                   fixed = "alpha", constraint = "eta_gamma")),
+    control = list(n_starts = 1L)))
+  # The same fit with the event weights in units of 1 / k: log_mu moves by
+  # log(k), nothing else does, and every gain is k times as large.
+  gain <- function(k) {
+    theta <- fit$fit$theta
+    theta[["late.log_mu"]] <- theta[["late.log_mu"]] + log(k)
+    p <- .hzr_evaluate_prepare(fit)
+    ll <- function(th) {
+      .hzr_logl_multiphase(unname(th), p$time, p$status,
+                           time_lower = p$time_lower,
+                           time_upper = p$time_upper, x = p$x,
+                           weights = p$weights,
+                           event_weights = k * p$event_weights,
+                           phases = p$phases,
+                           covariate_counts = p$covariate_counts,
+                           x_list = p$x_list)
+    }
+    rec <- .hzr_g3_corner_supremum(
+      theta, ll(theta), TRUE, ll, p$phases, p$covariate_counts, p$x_list,
+      p$time, p$status, p$time_lower, p$weights,
+      event_weights = k * p$event_weights)
+    if (length(rec)) rec[[1L]]$gain else NA_real_
+  }
+  one <- gain(1)
+  small <- gain(1e-4)
+  # The small-unit gain is under the threshold for unit weights.
+  expect_lt(1e-4 * one, 0.01)
+  expect_equal(small, 1e-4 * one, tolerance = 1e-3)
+})
+
+test_that("an event of weight 0 adds only its exposure in a saturated tail", {
+  # The early phase alone, finished long before the last row, whose hazard
+  # underflows to 0 there. With event weight 0 that row is a censored one.
+  phases <- list(early = hzr_phase("cdf", t_half = 0.4, nu = 0.01, m = 0))
+  time <- c(0.399, 0.4, 0.405, 1e5)
+  th <- c(0.2, log(0.4), 0.01, 0)
+  args <- function(status, ew) {
+    list(th, time = time, status = status, event_weights = ew,
+         phases = phases, covariate_counts = c(early = 0L),
+         x_list = list(early = NULL))
+  }
+  zero <- args(c(1, 1, 1, 1), c(2, 1, 3, 0))
+  cens <- args(c(1, 1, 1, 0), c(2, 1, 3, 1))
+  expect_identical(
+    .hzr_multiphase_hazard(time, th, phases, c(early = 0L),
+                           list(early = NULL))[[4L]], 0)
+  ll <- do.call(.hzr_logl_multiphase, zero)
+  expect_true(is.finite(ll))
+  expect_equal(ll, do.call(.hzr_logl_multiphase, cens), tolerance = 1e-12)
+  g <- do.call(.hzr_gradient_multiphase, c(zero, sanitize = FALSE))
+  expect_false(anyNA(g))
+  expect_equal(g, do.call(.hzr_gradient_multiphase,
+                          c(cens, sanitize = FALSE)), tolerance = 1e-12)
+  h <- do.call(.hzr_hessian_multiphase, zero)
+  expect_false(anyNA(h))
+  expect_equal(h, do.call(.hzr_hessian_multiphase, cens), tolerance = 1e-12)
+  # A weighted event there is still infeasible.
+  expect_identical(
+    do.call(.hzr_logl_multiphase, args(c(1, 1, 1, 1), c(2, 1, 3, 1))), -Inf)
+})
+
+test_that("an interval of event weight 0 adds only its exposure", {
+  # The second row's cumulative hazards round to the same value.
+  zero <- .hzr_logl_interval(c(0.1, 2), c(0.3, 2), c(1, 8), c(2, 9),
+                             weights = c(1, 3), objective = "sas",
+                             event_weights = c(2, 0))
+  expect_equal(zero, 2 * log(0.3 - 0.1) - 0.3 - 3 * 2, tolerance = 1e-12)
+  expect_identical(
+    .hzr_logl_interval(c(0.1, 2), c(0.3, 2), c(1, 8), c(2, 9),
+                       weights = c(1, 3), objective = "sas",
+                       event_weights = c(2, 1)), -Inf)
+})
+
+test_that("losing every weighted event to missing covariates is refused", {
+  d <- ew_data()
+  # Only the first event carries weight, and its covariate is missing.
+  first <- which(d$status == 1)[[1L]]
+  d$ew <- as.numeric(seq_len(nrow(d)) == first)
+  phases <- list(early = ew_phases()$early,
+                 const = hzr_phase("constant", formula = ~ x))
+  fit <- function(d) {
+    suppressWarnings(hazard(
+      survival::Surv(time, status) ~ 1, data = d, dist = "multiphase",
+      phases = phases, fit = TRUE, event_weights = ew,
+      control = list(n_starts = 1L)))
+  }
+  d$x[[first]] <- NA
+  expect_error(fit(d), "left after dropping rows with a missing covariate")
+})

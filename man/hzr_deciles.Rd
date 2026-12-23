@@ -21,7 +21,8 @@ are accumulated over each subject's full follow-up.}
 If \code{NULL} (default), extracted from the fitted object's stored data.
 For a fit with \code{event_weights}, a \code{status} that makes an event of a row
 the fit stored as censored is refused: that row's event weight is a
-placeholder, not an event size.}
+placeholder, not an event size. So is one that leaves no event with a
+positive event weight, which leaves the test no variance to use.}
 
 \item{event_time}{Optional numeric vector of observed event/censoring
 times.  If \code{NULL} (default), extracted from the fitted object. On a

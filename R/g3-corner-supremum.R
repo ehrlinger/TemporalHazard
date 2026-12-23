@@ -37,7 +37,8 @@
 #' @param k Index of the phase in `phases`.
 #' @param phases,covariate_counts,x_list The fit's phase specification.
 #' @param time,status,time_lower,weights The rows the likelihood read.
-#' @param delta The gain the certificate must exceed.
+#' @param delta The gain the certificate must exceed, at unit event weights.
+#'   It is scaled by `.hzr_event_weight_scale()`, as the gain is (#840).
 #' @param event_weights `NULL`, or the fit's event weights (#840).
 #' @return A boundary record, or `NULL`.
 #' @keywords internal
@@ -68,9 +69,11 @@
   w <- if (is.null(weights)) rep(1, length(time)) else weights
   entry <- .hzr_multiphase_entry(time, status, time_lower)
   if (is.null(entry)) entry <- rep(0, length(time))
-  ev <- status == 1 & w > 0
-  # The weight on an event's log h (#840); the exposure keeps `w`.
+  # The weight on an event's log h (#840); the exposure keeps `w`. A row whose
+  # weight is 0 has no event term, as in the likelihood.
   w_ev <- if (is.null(event_weights)) w else w * event_weights
+  ev <- status == 1 & w_ev > 0
+  delta <- delta * .hzr_event_weight_scale(event_weights, status, w)
 
   # Every other phase at the fit: this phase's intercept sent to exp(-745).
   split <- .hzr_split_theta(theta, phases, covariate_counts)
