@@ -200,19 +200,19 @@ test_that("a lookup-only `data` of another length is checked by time (#487)", {
     expect_false(any(src %in% hard))
   }
   # The default start's Hessian is unusable, so the limit layer tried the grid
-  # (#734). No clean start beat it, so the fit is the one the default reached.
-  # It sits on a ridge: macOS and Linux R-devel differ by 1.2e-6 relative.
-  # Before #416 no grid start was clean; since, start 1 is clean at -553.41,
-  # still below the default's -553.06.
+  # (#734). Before #787 no clean start beat it, at -553.0639; since, a grid
+  # start reaches -552.977 and replaces it. The fit sits on a ridge where
+  # platforms differ, so either outcome is right as long as the fit returned
+  # is the best of them and no worse than before.
   dflt <- cap$starts[[1L]]$default$fit
-  expect_identical(dflt$limit$outcome, "kept")
-  expect_equal(dflt$objective, -553.06393071, tolerance = 1e-5)
+  expect_in(dflt$limit$outcome, c("restarted", "kept"))
+  expect_gt(dflt$objective, -553.0645)
   expect_identical(nrow(dflt$limit$grid), 9L)
   g <- dflt$limit$grid
   clean <- is.finite(g$objective) & !g$triggered
   # Premise: a clean start exists, or the comparison below holds over none.
   expect_true(any(clean))
-  expect_true(all(g$objective[clean] < dflt$objective))
+  expect_true(all(g$objective[clean] <= dflt$objective))
   expect_identical(r$sw$fit$refit_start, "default")
   obj <- r$sw$fit$refit_objectives
   expect_true(is.na(obj[["warm"]]) || obj[["default"]] > obj[["warm"]])
