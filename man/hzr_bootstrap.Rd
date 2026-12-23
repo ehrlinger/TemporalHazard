@@ -53,7 +53,8 @@ shape of the object it returns may change in a future release; see the
 "Selection mode is experimental" section below. \code{NULL} (default)
 preserves the
 original fixed-formula bootstrap: every replicate refits \code{object}'s
-exact model, and \code{summary$pct} is always ~100. When supplied (a
+exact model, and \code{summary$pct} is ~100 unless replicates fail or a
+phase vanishes in some. When supplied (a
 one-sided formula, character vector, or, for multiphase fits, a
 named list of one-sided formulas keyed by phase, matching
 \code{\link[=hzr_stepwise]{hzr_stepwise()}}'s \code{scope}; a two-sided formula is an error), each
@@ -185,6 +186,14 @@ replicates by the limit that triggered the restart, for example
 \code{"limit: early.nu ran to 0"}, most common first. It sums to
 \code{n_restarted}, and is an empty named integer vector when none were
 restarted.}
+\item{n_vanished_replicates, vanished_phases}{The number of successful
+replicates in which a phase of a multiphase fit had no events left
+to fit, and a named integer vector counting them by phase. Such a phase's
+estimates are not determined, so the replicate gives none for it and
+keeps those of the other phases. The \code{n} of that phase's rows in
+\code{summary} is then below \code{n_success}, and their statistics describe
+only the resamples in which the phase was found. Refit mode only: in
+select mode such a replicate fails.}
 \item{n_uncomputable_replicates}{Select mode only: number of otherwise
 successful replicates whose screen stopped because no remaining
 candidate could be tested (its score statistic, or for a removal its

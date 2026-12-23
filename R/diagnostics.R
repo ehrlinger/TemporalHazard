@@ -1880,11 +1880,13 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 #'   coefficient's ray.
 #' @param n_sd Standard errors or deviations to step.
 #' @param tol Fall in the log-likelihood below which a ray counts as flat.
+#' @param without Names of multiphase phases to leave out: their parameters
+#'   are held, so the verdict is on the others (#662).
 #' @return `TRUE` or `FALSE`.
 #' @keywords internal
 #' @noRd
 .hzr_monotone_likelihood <- function(fit_obj, step = 10, n_sd = 3,
-                                     tol = 1e-4) {
+                                     tol = 1e-4, without = character(0)) {
   theta <- unname(fit_obj$fit$theta)
   prepared <- .hzr_evaluate_prepare(fit_obj)
   if (length(theta) != prepared$n_par) {
@@ -1922,6 +1924,10 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
     fixed <- rep(FALSE, length(theta))
   }
   free <- !fixed %in% TRUE
+  if (length(without)) {
+    free[unlist(.hzr_split_theta(seq_along(theta), prepared$phases,
+                                 prepared$covariate_counts)[without])] <- FALSE
+  }
   if (!any(free)) {
     return(FALSE)
   }
@@ -1960,7 +1966,7 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
   # coefficient. Since #652 a conserved log_mu is free there too, so only an
   # object saved before #652 marks one fixed, and it is still a parameter
   # the data determine, which Conservation of Events re-solves.
-  for (b in split(seq_len(ncol(design)), block)) {
+  for (b in split(seq_len(ncol(design)), block)[setdiff(unique(block), without)]) {
     m <- design[, b, drop = FALSE]
     if (!multiphase && free[1L]) m <- cbind(1, m)
     if (qr(m)$rank < ncol(m)) {
@@ -2104,6 +2110,28 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
   flat_along(dir, len, min(tol, expect / 2))
 }
 
+#' The phases of a multiphase fit that contribute no events
+#'
+#' A phase the data do not support sends its `log_mu` to -Inf (#662). Read as
+#' its expected events over the fitted rows, which does not depend on the
+#' units of time or of a covariate: under 1e-3 of an event, per unit of mean
+#' weight.
+#' @param fit_obj A fitted `hazard` object.
+#' @return The phases' names, never all of them; `character(0)` for a fit of
+#'   one distribution.
+#' @noRd
+.hzr_vanished_phases <- function(fit_obj) {
+  if (!identical(fit_obj$spec$dist, "multiphase")) return(character(0))
+  d <- .hzr_evaluate_prepare(fit_obj)
+  h <- .hzr_multiphase_cumhaz(pmax(d$time, d$time_upper %||% d$time, na.rm = TRUE),
+                              fit_obj$fit$theta, d$phases,
+                              d$covariate_counts, d$x_list, per_phase = TRUE)
+  w <- d$weights %||% rep(1, length(d$time))
+  events <- vapply(names(d$phases), function(nm) sum(w * h[[nm]]) / mean(w), 0)
+  gone <- names(events)[events < 1e-3 & is.finite(events)]
+  if (length(gone) == length(events)) character(0) else gone
+}
+
 #' Why a bootstrap refit's return value is not a fit, if it is not
 #'
 #' `hzr_bootstrap()` reads `$fit$objective` and `$fit$theta` off each
@@ -2242,7 +2270,8 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 #'   "Selection mode is experimental" section below. `NULL` (default)
 #'   preserves the
 #'   original fixed-formula bootstrap: every replicate refits `object`'s
-#'   exact model, and `summary$pct` is always ~100. When supplied (a
+#'   exact model, and `summary$pct` is ~100 unless replicates fail or a
+#'   phase vanishes in some. When supplied (a
 #'   one-sided formula, character vector, or, for multiphase fits, a
 #'   named list of one-sided formulas keyed by phase, matching
 #'   [hzr_stepwise()]'s `scope`; a two-sided formula is an error), each
@@ -2392,6 +2421,14 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 #'     `"limit: early.nu ran to 0"`, most common first. It sums to
 #'     `n_restarted`, and is an empty named integer vector when none were
 #'     restarted.}
+#'   \item{n_vanished_replicates, vanished_phases}{The number of successful
+#'     replicates in which a phase of a multiphase fit had no events left
+#'     to fit, and a named integer vector counting them by phase. Such a phase's
+#'     estimates are not determined, so the replicate gives none for it and
+#'     keeps those of the other phases. The `n` of that phase's rows in
+#'     `summary` is then below `n_success`, and their statistics describe
+#'     only the resamples in which the phase was found. Refit mode only: in
+#'     select mode such a replicate fails.}
 #'   \item{n_uncomputable_replicates}{Select mode only: number of otherwise
 #'     successful replicates whose screen stopped because no remaining
 #'     candidate could be tested (its score statistic, or for a removal its
@@ -3096,6 +3133,9 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
   # to a limit. They are successes, so without this tally a run where many
   # were rescued reads like a clean one (#683).
   n_restarted <- 0L
+  # Replicates kept without the estimates of a phase that vanished (#662).
+  n_vanished_reps <- 0L
+  vanished_phases <- integer(0)
   restart_reasons <- stats::setNames(integer(0), character(0))
   monotone_reason <- paste("likelihood flat or still rising past the",
                            "estimate (not a unique finite maximum)")
@@ -3292,6 +3332,7 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
     # A replicate fails when its refit stopped with an error, or ran and came
     # back with a non-finite objective. isTRUE() also counts a missing
     # objective as non-finite, where `&&` would have met if (NA).
+    gone <- character(0)
     failure <- if (inherits(boot_fit, "error")) {
       # A reason is a name in the tally, and R cannot index by the name "":
       # a bare stop() would drop out, and the tally would stop summing to
@@ -3331,6 +3372,20 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
       # refit, the check fails only its own replicate, and quietly.
       mono <- tryCatch(suppressWarnings(.hzr_monotone_likelihood(boot_fit)),
                        error = function(e) e)
+      # A phase with no events in the resample is flat in its own parameters
+      # only. If the rest is at a maximum, the replicate is kept without that
+      # phase's estimates (#662). Not under selection, where a missing
+      # variable would count as not selected.
+      if (isTRUE(mono) && !select_mode) {
+        gone <- tryCatch(suppressWarnings(.hzr_vanished_phases(boot_fit)),
+                         error = function(e) character(0))
+        if (length(gone)) {
+          mono <- tryCatch(
+            suppressWarnings(.hzr_monotone_likelihood(boot_fit, without = gone)),
+            error = function(e) e
+          )
+        }
+      }
       if (inherits(mono, "error")) {
         paste("likelihood check failed:", conditionMessage(mono))
       } else if (isTRUE(mono)) {
@@ -3448,6 +3503,16 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
       # estimated, and re-solved per replicate, so it is not marked (#652).
       fixed_names <- union(fixed_names,
                            names_b[as.logical(boot_fit$fit$fixed_mask)])
+      if (length(gone)) {
+        vanished_phases <- .hzr_merge_reasons(
+          vanished_phases, stats::setNames(rep(1L, length(gone)), gone))
+        n_vanished_reps <- n_vanished_reps + 1L
+        ph <- boot_fit$fit$phases
+        kept <- -unlist(.hzr_split_theta(seq_along(theta_b), ph,
+                                         boot_fit$fit$covariate_counts)[gone])
+        theta_b <- theta_b[kept]
+        names_b <- names_b[kept]
+      }
       rep_list[[b]] <- data.frame(
         replicate = b,
         parameter = names_b,
@@ -3722,6 +3787,18 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
             "everything else. See `$n_wald_fallbacks`.", call. = FALSE)
   }
 
+  if (n_vanished_reps > 0L) {
+    warning("hzr_bootstrap(): in ", n_vanished_reps, " of ", n_success,
+            " successful replicates a phase had no events left to fit (",
+            paste0("`", names(vanished_phases), "` in ", vanished_phases,
+                   collapse = ", "),
+            "). Those replicates keep the other phases' estimates and give ",
+            "none for that phase, so its rows of the summary describe only ",
+            "the resamples in which it was found, as their `n` shows. A ",
+            "phase that vanishes often is weakly supported by the data.",
+            call. = FALSE)
+  }
+
   n_monotone <- unname(failure_reasons[monotone_reason])
   if (n_success > 0L && isTRUE(n_monotone > 0L)) {
     warning("hzr_bootstrap(): ", n_monotone, " of ", n_boot, " replicates ",
@@ -3767,6 +3844,8 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
       NA_integer_
     },
     restart_reasons = restart_reasons,
+    n_vanished_replicates     = n_vanished_reps,
+    vanished_phases           = vanished_phases,
     n_uncomputable_replicates = n_uncomputable_reps,
     uncomputable_reasons      = uncomputable_reasons,
     n_nonmonotone_replicates  = n_nonmonotone_reps,
@@ -3815,6 +3894,12 @@ print.hzr_bootstrap <- function(x, digits = 4, ...) {
   if (!is.null(x$n_restarted) && !is.na(x$n_restarted)) {
     cat("Restarted replicates:", x$n_restarted, "of", x$n_success,
         "successful\n")
+  }
+  if (isTRUE(x$n_vanished_replicates > 0L)) {
+    cat("Replicates missing a phase's estimates: ", x$n_vanished_replicates,
+        " of ", x$n_success, " successful (",
+        paste0(names(x$vanished_phases), " in ", x$vanished_phases,
+               collapse = ", "), ")\n", sep = "")
   }
   # Flagged replicates (#606): pooled as successes, so the line above alone
   # reads as clean. Shown even when none is flagged, as n_restarted is: a

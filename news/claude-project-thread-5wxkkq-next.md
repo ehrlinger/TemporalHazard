@@ -19,3 +19,10 @@
   step. Such a step used to stop the translation, or give a call with a
   macro name in it; it now gives one message naming the macros and no fit, and
   the rest of the job is translated.
+* `hzr_bootstrap()` keeps a replicate in which one phase of a multiphase fit
+  had no events left to fit. It leaves out that phase's estimates and pools the
+  others, where it dropped the whole replicate before. `n` in the summary is
+  then the number of replicates behind each estimate, a warning names the
+  phase, and `n_vanished_replicates` and `vanished_phases` hold the counts. In
+  the package's `omc` data, whose early phase holds under one event, 92 of 300
+  replicates lost that phase. With `scope`, such a replicate still fails (#662).
