@@ -199,22 +199,27 @@ test_that("a lookup-only `data` of another length is checked by time (#487)", {
     src <- vapply(.hzr_limit_trigger(warm, unusable = FALSE), `[[`, "", "source")
     expect_false(any(src %in% hard))
   }
-  # The default start's Hessian is unusable, so the limit layer tried the grid
-  # (#734). Before #787 no clean start beat it, at -553.0639; since, a grid
-  # start reaches -552.977 and replaces it. The fit sits on a ridge where
-  # platforms differ, so either outcome is right as long as the fit returned
-  # is the best of them and no worse than before.
-  dflt <- cap$starts[[1L]]$default$fit
-  expect_in(dflt$limit$outcome, c("restarted", "kept"))
+  # The default start sits on a ridge where platforms differ. On macOS its
+  # Hessian is unusable, so the limit layer tries the grid (#734), and either
+  # a start clear of a limit replaces it or none is better and it is kept. On
+  # Linux its Hessian is usable, so no grid is tried and `limit` is NULL.
+  # Every outcome is right as long as the fit returned is no worse than
+  # before #787, -553.0639, and is the best of the starts tried.
+  default <- cap$starts[[1L]]$default
+  dflt <- default$fit
   expect_gt(dflt$objective, -553.0645)
-  expect_identical(nrow(dflt$limit$grid), 9L)
-  g <- dflt$limit$grid
-  clean <- is.finite(g$objective) & !g$triggered
-  # Premise: a clean start exists, or the comparison below holds over none.
-  expect_true(any(clean))
-  # A grid start within the limit layer's 1e-6 relative tie is not taken.
-  expect_true(all(g$objective[clean] <=
-                    dflt$objective + 1e-6 * abs(dflt$objective)))
+  if (is.null(dflt$limit)) {
+    expect_length(.hzr_limit_trigger(default), 0L)
+  } else {
+    expect_in(dflt$limit$outcome, c("restarted", "kept"))
+    g <- dflt$limit$grid
+    expect_identical(nrow(g), 9L)
+    clean <- is.finite(g$objective) & !g$triggered
+    if (!any(clean)) expect_identical(dflt$limit$outcome, "kept")
+    # A grid start within the limit layer's 1e-6 relative tie is not taken.
+    expect_true(all(g$objective[clean] <=
+                      dflt$objective + 1e-6 * abs(dflt$objective)))
+  }
   expect_identical(r$sw$fit$refit_start, "default")
   obj <- r$sw$fit$refit_objectives
   expect_true(is.na(obj[["warm"]]) || obj[["default"]] > obj[["warm"]])
