@@ -33,7 +33,8 @@ hzr_deciles(object, time, groups = 10L, status = NULL, event_time = NULL)
   If `NULL` (default), extracted from the fitted object's stored data.
   For a fit with `event_weights`, a `status` that makes an event of a
   row the fit stored as censored is refused: that row's event weight is
-  a placeholder, not an event size.
+  a placeholder, not an event size. So is one that leaves no event with
+  a positive event weight, which leaves the test no variance to use.
 
 - event_time:
 

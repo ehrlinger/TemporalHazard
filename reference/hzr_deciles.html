@@ -99,7 +99,8 @@ are accumulated over each subject's full follow-up.</p></dd>
 If <code>NULL</code> (default), extracted from the fitted object's stored data.
 For a fit with <code>event_weights</code>, a <code>status</code> that makes an event of a row
 the fit stored as censored is refused: that row's event weight is a
-placeholder, not an event size.</p></dd>
+placeholder, not an event size. So is one that leaves no event with a
+positive event weight, which leaves the test no variance to use.</p></dd>
 
 
 <dt id="arg-event-time">event_time<a class="anchor" aria-label="anchor" href="#arg-event-time"></a></dt>

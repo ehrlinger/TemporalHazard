@@ -78,7 +78,7 @@
       <h1>Complete Clinical Analysis Walkthrough</h1>
       <p class="subtitle">From Kaplan-Meier baseline to validated multivariable model</p>
       <p class="author">John Ehrlinger</p>
-      <p class="date">2026-12-22</p>
+      <p class="date">2026-12-23</p>
 
       <small class="dont-index">Source: <a href="https://github.com/ehrlinger/TemporalHazard/blob/main/vignettes/clinical-analysis-walkthrough.qmd" class="external-link"><code>vignettes/clinical-analysis-walkthrough.qmd</code></a></small>
       <div class="d-none name"><code></code></div>
@@ -566,11 +566,11 @@ Figure 5: Decile calibration: age vs. logit(P(death))
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="va">fit_step</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">phases</span>, <span class="va">`[[`</span>, <span class="st">"formula"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; $early</span></span>
 <span><span class="co">#&gt; ~nyha + double_ + mitral + age_cop + ao_pinc</span></span>
-<span><span class="co">#&gt; &lt;environment: 0x55a3e33dce80&gt;</span></span>
+<span><span class="co">#&gt; &lt;environment: 0x55d040f8dcf8&gt;</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $constant</span></span>
 <span><span class="co">#&gt; ~black + i_path + age_cop</span></span>
-<span><span class="co">#&gt; &lt;environment: 0x55a3e62b1ea8&gt;</span></span></code></pre></div>
+<span><span class="co">#&gt; &lt;environment: 0x55d03ec0bf08&gt;</span></span></code></pre></div>
 </div>
 </section><section class="level3" data-number="5.2"><h3 data-number="5.2" id="b--refit-with-the-shape-free">
 <span class="header-section-number">5.2</span> 4b. Refit with the shape free<a class="anchor" aria-label="anchor" href="#b--refit-with-the-shape-free"></a>
