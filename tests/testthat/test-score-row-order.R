@@ -212,7 +212,9 @@ test_that("a lookup-only `data` of another length is checked by time (#487)", {
   clean <- is.finite(g$objective) & !g$triggered
   # Premise: a clean start exists, or the comparison below holds over none.
   expect_true(any(clean))
-  expect_true(all(g$objective[clean] <= dflt$objective))
+  # A grid start within the limit layer's 1e-6 relative tie is not taken.
+  expect_true(all(g$objective[clean] <=
+                    dflt$objective + 1e-6 * abs(dflt$objective)))
   expect_identical(r$sw$fit$refit_start, "default")
   obj <- r$sw$fit$refit_objectives
   expect_true(is.na(obj[["warm"]]) || obj[["default"]] > obj[["warm"]])
