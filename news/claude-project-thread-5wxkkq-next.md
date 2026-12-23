@@ -12,10 +12,10 @@
 * `hzr_translate_sas()` no longer writes a stop for a rewritten `%REPEAT`
   dataset ahead of a `PROC HAZARD` step that SAS refuses (#824). The next step
   that reads the dataset still gets it.
-* `hzr_translate_sas()` reads more of the selection syntax as SAS does (#506).
-  A negative `MAXSTEPS` that a later one replaces no longer stops the job, and
-  an option whose value is a macro variable, such as `SLE=&X`, is reported
-  once, with the value the screen uses.
-* `hzr_translate_sas()` reports a `PARMS` flag given a value, such as
-  `FIXNU=&X`, as a syntax error (#431), and reads a macro call inside `%NRSTR()`
-  as text (#560).
+* A negative `MAXSTEPS` that a later one replaces no longer stops a job
+  translated by `hzr_translate_sas()`, as in SAS (#506).
+* `hzr_translate_sas()` no longer tries to translate a `PROC HAZARD` step that
+  contains SAS macros (#404). SAS expands them before the procedure reads the
+  step. Such a step used to stop the translation, or give a call with a
+  macro name in it; it now gives one message naming the macros and no fit, and
+  the rest of the job is translated.

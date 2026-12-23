@@ -266,24 +266,16 @@ test_that("the rewrite scan fails closed: any step naming OUT= stops, bar a plai
 })
 
 test_that("a fit whose block encloses the %repeat call cannot render a fit", {
-  # The fit's parse reads PROC HAZARD options from the block's first
-  # statement, which here is the %repeat call, so DATA= is lost and the
-  # rewrite scan never runs. That is loud, not silent: evaluation stops before
-  # a fit exists. If a parser change ever keeps DATA= here, the first
-  # assertion fails, and the rewrite scan must then handle an enclosing block.
+  # The enclosing call makes the block one macro step, which is out of scope
+  # (#404), so no fit is made from data the rewrite scan did not check.
   job <- translate_lines(c(
     "%run( %repeat(in=bd_card, id=ccfid, eventype=ce_card);",
     "data events; set events; x=1;",
     "proc hazard data=events; event ce_card; time iv_event; parms muc=0.5; );"
   ))
-  # With DATA= lost the no-DATA= refusal stops the fit chunk (#497). It must
-  # not claim SAS refuses the job, because SAS reads the DATA= this missed.
-  expect_identical(job$calls$fit[[3L]][[1L]], as.name("stop"))
-  env <- new.env(parent = globalenv())
-  env$BD_CARD <- bd_card()
-  expect_error(for (nm in names(job$calls)) eval(job$calls[[nm]], env),
-               "not the PROC HAZARD statement", fixed = TRUE)
-  expect_false(exists("fit", envir = env, inherits = FALSE))
+  expect_null(job$calls$fit[[3L]])
+  expect_warning(eval(job$calls$refusal), "uses SAS macros (%REPEAT)",
+                 fixed = TRUE)
 })
 
 test_that("a step between chained %repeat calls that changes the first OUT= stops", {

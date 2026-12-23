@@ -649,6 +649,39 @@
   }, error = function(e) FALSE)
 }
 
+#' A PROC HAZARD step that holds a SAS macro reference, or `NULL` (#404).
+#'
+#' SAS expands macros before PROC HAZARD reads the step, from definitions and
+#' `%LET` values this file need not hold. What the step then says is not known
+#' here, so it is out of scope: one row, one message and no fit. A `%` or `&`
+#' in a quoted string is text (a title, a label) and does not count.
+#' @param block One block from `.hzr_sas_blocks()`.
+#' @return `NULL` when the step holds no reference, else the parts of
+#'   `.hzr_parse_hazard()`'s result that a job with no fit needs.
+#' @noRd
+.hzr_macro_step <- function(block) {
+  txt <- gsub("'[^']*'|\"[^\"]*\"", " ", block$text)
+  refs <- unique(regmatches(
+    txt, gregexpr("%[A-Za-z_]\\w*|&+[A-Za-z_]\\w*", txt))[[1L]])
+  if (!length(refs)) return(NULL)
+  shown <- paste(refs, collapse = ", ")
+  outhaz <- regmatches(txt, regexec(
+    "\\bOUTHAZ ?= ?([A-Za-z_][\\w.]*)(?![\\w.&%])", txt, perl = TRUE))[[1L]]
+  list(
+    outhaz = if (length(outhaz)) outhaz[[2L]],
+    untranslated = .hzr_untranslated_frame(NA_integer_, shown, paste(
+      "SAS macros in a PROC HAZARD step, which SAS expands before the",
+      "procedure reads it; the step is not translated")),
+    tokens_seen = length(refs), tokens_mapped = 0L,
+    refusal_warnings = paste0(
+      "This PROC HAZARD step uses SAS macros (", shown, "). SAS expands them ",
+      "before the procedure reads the step, and hzr_translate_sas() does not, ",
+      "so the step is not translated. Run the job once in SAS with `options ",
+      "mprint;` and translate the expanded PROC HAZARD step from its log."),
+    # Not a refusal by SAS, but rendered as one: no fit can stand in.
+    sas_refused = TRUE)
+}
+
 #' Parse a PROC HAZARD block into a hazard() call, or a stop() call when the
 #' block requests something this translator refuses (see .hzr_censor_spec()'s
 #' LCENSOR + ICENSOR refusal and the SELECTION stepwise refusal below).
@@ -2248,16 +2281,12 @@
   while (i <= length(ops)) {
     op <- ops[[i]]
     i <- i + 1L
-    eqp <- .idx(op, "=")
-    key <- if (eqp > 0L) substring(op, 1L, eqp - 1L) else op
-    # `BACKWARD=&X` is an error whatever `&X` holds: no expansion removes the
-    # `=`, as with a PARMS flag (#431).
-    bare_with_value <- eqp > 0L && !.hzr_sas_is_macro(key) &&
-      !(.hzr_sas_token(key, "HAZARD", "STEP") %in% c(numeric_opts, NA))
-    if (.hzr_sas_is_macro(op) && !bare_with_value) {
+    if (.hzr_sas_is_macro(op)) {
       keep <- c(keep, op)
       next
     }
+    eqp <- .idx(op, "=")
+    key <- if (eqp > 0L) substring(op, 1L, eqp - 1L) else op
     val <- if (eqp > 0L) substring(op, eqp + 1L) else ""
     # STEP context only. `SELECT` and the other statement keywords resolve
     # only in STMT context (hazard_l.l:112-114), so inside SELECTION they
@@ -2273,13 +2302,6 @@
       if (!nzchar(val)) {
         # `SLE 0.2`: the number written without `=` is the same error.
         what <- op
-        # `SLE &X`: the macro may expand to `= NUMBER`, so there is no verdict
-        # to give (#506). Kept as one operand for .hzr_selection_spec().
-        if (i <= length(ops) && .hzr_sas_is_macro(ops[[i]])) {
-          keep <- c(keep, paste(op, ops[[i]]))
-          i <- i + 1L
-          next
-        }
         if (eqp == 0L && i <= length(ops) &&
               .hzr_sas_lexer_number(ops[[i]])) {
           what <- paste(op, ops[[i]])
@@ -2356,20 +2378,7 @@
     }
     val
   }
-  # A macro operand is not expanded here. Its row is written once the values
-  # the screen uses are settled, below, so that it can name one (#506).
-  macro_ops <- character(0)
   for (op in operands) {
-    if (.hzr_sas_is_macro(op)) {
-      # Whatever number it stands for, MAXVARS caps the screen or stops the
-      # job (stpwprc.c:84-93), so it is refused as a written one is.
-      if (identical(.hzr_sas_token(sub("[= ].*$", "", op), "HAZARD", "STEP"),
-                    "MAXVARS")) {
-        out$refuse <- c(out$refuse, "MAXVARS")
-      }
-      macro_ops <- c(macro_ops, op)
-      next
-    }
     eqp <- .idx(op, "=")
     key <- if (eqp > 0L) substring(op, 1L, eqp - 1L) else op
     val_txt <- if (eqp > 0L) substring(op, eqp + 1L) else NA_character_
@@ -2499,24 +2508,6 @@
   # refused, not translated. Named as the job wrote it.
   if (out$max_move < 1) {
     out$refuse <- c(out$refuse, paste0("MOVE=", format(move_given)))
-  }
-  fields <- c(SLENTRY = "slentry", SLSTAY = "slstay", MOVE = "max_move",
-              MAXSTEPS = "max_steps")
-  for (op in macro_ops) {
-    token <- .hzr_sas_token(sub("[= ].*$", "", op), "HAZARD", "STEP")
-    # A refused job runs no screen, so there is no value to name.
-    used <- if (token %in% names(fields) && !length(out$refuse)) {
-      val <- out[[fields[[token]]]]
-      paste0("; the screen uses ", if (is.null(val)) {
-        paste0("PROC HAZARD's default ", token)
-      } else {
-        paste0(token, "=", format(val))
-      })
-    }
-    out$untranslated <- rbind(out$untranslated, .hzr_untranslated_frame(
-      NA_integer_, op, paste0(
-        "a SAS macro reference, which SAS expands before PROC HAZARD reads ",
-        "it and this translation does not expand", used)))
   }
   out
 }

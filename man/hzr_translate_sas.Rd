@@ -143,6 +143,18 @@ confidence limits unless the SAS job says \code{NOCL}, so such a job stops at
 its \code{predict()} chunks.
 }
 
+\section{SAS macros}{
+
+SAS expands macros before \verb{PROC HAZARD} reads its statements, from
+definitions and \verb{\%LET} values that often live outside the job file. The
+translator does not expand them. A \verb{PROC HAZARD} step holding a macro
+reference (\verb{&VARS}, \verb{\%SCREEN(...)}) gets one warning that names the
+references, a row in \verb{$untranslated}, and \code{NULL} in place of its fit; the
+rest of the file is translated. Run the job once in SAS with
+\verb{options mprint;} and translate the expanded step from its log. The
+\verb{\%HAZARD( )} and \verb{\%HAZPRED( )} wrappers do not count as macros here.
+}
+
 \section{Repeated events}{
 
 A job that builds its fit input with the SAS macro \verb{\%repeat} has that call

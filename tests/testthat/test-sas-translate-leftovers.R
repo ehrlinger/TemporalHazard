@@ -2,9 +2,8 @@
 # See "Where the check's time actually goes" in AGENTS.md.
 skip_on_cran()
 
-# What the translator records and emits for SELECTION, PARMS and phase
-# statements that hold a macro or a value it cannot use (#431, #506, #560),
-# and where a %repeat rewrite stop goes when SAS refuses a job (#824).
+# How the translator reads SELECTION (#506), where a %repeat rewrite stop goes
+# when SAS refuses a job (#824), and what a step with SAS macros gives (#404).
 
 .left_job <- function(parms = "PARMS MUE=0.2 THALF=0.3 NU=1 M=0.5;",
                       rest = "EARLY AGE;", before = NULL, data = "D") {
@@ -23,19 +22,6 @@ skip_on_cran()
   .left_translate(.left_job(rest = c("EARLY AGE;", sel)))
 }
 
-test_that("a flag given a macro value is a syntax error, not an unknown (#431)", {
-  parms <- "PARMS MUE=0.2 THALF=0.3 NU=1 M=0.5 FIXNU=&X;"
-  got <- .left_translate(.left_job(parms, rest = NULL))
-  row <- got$untranslated[got$untranslated$construct == "FIXNU=&X", ]
-  expect_equal(nrow(row), 1L)
-  expect_match(row$reason, "FIXNU takes no value")
-  # A value operand is still SAS's to expand.
-  got <- .left_translate(.left_job("PARMS MUE=0.2 THALF=0.3 NU=&X M=0.5;",
-                                   rest = NULL))
-  row <- got$untranslated[got$untranslated$construct == "NU=&X", ]
-  expect_match(row$reason, "cannot tell what it becomes")
-})
-
 test_that("only the last MAXSTEPS decides whether the screen runs (#506)", {
   runs <- .left_screen("SELECTION MAXSTEPS=-1; SELECTION MAXSTEPS=5;")
   expect_equal(runs$calls$fit[[3L]][[1L]], quote(hzr_stepwise))
@@ -47,50 +33,6 @@ test_that("only the last MAXSTEPS decides whether the screen runs (#506)", {
   expect_equal(.hzr_selection_spec("MAXSTEPS=-0.5")$refuse, "MAXSTEPS=-0.5")
 })
 
-test_that("a macro in SELECTION is named with the value the screen uses (#506)", {
-  got <- .left_screen("SELECTION SLE=0.05; SELECTION SLE=&LEV;")
-  expect_equal(got$calls$fit[[3L]]$slentry, 0.05)
-  row <- got$untranslated[got$untranslated$construct == "SLE=&LEV", ]
-  expect_match(row$reason, "the screen uses SLENTRY=0.05", fixed = TRUE)
-
-  got <- .left_screen("SELECTION SLE &X;")
-  expect_equal(got$calls$fit[[3L]]$slentry, 0.3)
-  row <- got$untranslated[got$untranslated$construct == "SLE &X", ]
-  expect_match(row$reason, "the screen uses SLENTRY=0.3", fixed = TRUE)
-  # The macro may expand to `= NUMBER`, so nothing says the job is refused.
-  expect_null(got$calls$refusal)
-  # The value named is the one left after PROC HAZARD's own clamps.
-  used <- function(sel, op) {
-    got <- .left_screen(sel)
-    list(call = got$calls$fit[[3L]],
-         row = got$untranslated$reason[got$untranslated$construct == op])
-  }
-  x <- used("SELECTION SLE=5; SELECTION SLE=&X;", "SLE=&X")
-  expect_equal(x$call$slentry, 0.3)
-  expect_match(x$row, "the screen uses SLENTRY=0.3", fixed = TRUE)
-  x <- used("SELECTION MOVE=3 NOSW; SELECTION MOVE=&X;", "MOVE=&X")
-  expect_equal(x$call$max_move, 1)
-  expect_match(x$row, "the screen uses MOVE=1", fixed = TRUE)
-  # Known positive: a number without `=` is refused.
-  expect_false(is.null(.left_screen("SELECTION SLE 0.2;")$calls$refusal))
-})
-
-test_that("a macro value does not lift a cap or a syntax error (#506)", {
-  # Every number MAXVARS can hold caps the screen or stops the job.
-  for (sel in c("SELECTION MAXVARS=&N;", "SELECTION MAXVARS &N;")) {
-    got <- .left_screen(sel)
-    expect_match(paste(deparse(got$calls$fit), collapse = ""),
-                 "SELECTION carries MAXVARS", info = sel)
-  }
-  # No expansion of `&X` removes the `=` from a keyword that takes no value.
-  got <- .left_screen("SELECTION BACKWARD=&X;")
-  expect_equal(got$calls$fit[[3L]]$direction, "backward")
-  expect_equal(got$calls$fit[[3L]]$slstay, 0.05)
-  expect_false(is.null(got$calls$refusal))
-  row <- got$untranslated[got$untranslated$construct == "BACKWARD=&X", ]
-  expect_match(row$reason, "takes none")
-})
-
 test_that("one rejected or repeated SELECTION option is recorded once (#506)", {
   rows <- .left_screen("SELECTION NOPRINTS=1;")$untranslated$construct
   expect_equal(grep("NOPRINTS", rows, value = TRUE), "NOPRINTS=1")
@@ -98,25 +40,6 @@ test_that("one rejected or repeated SELECTION option is recorded once (#506)", {
                c("FAST", "MAXVARS"))
   robust <- .hzr_selection_spec(c("ROBUST", "ROBUST"))
   expect_equal(sum(robust$untranslated$construct == "ROBUST"), 1L)
-})
-
-test_that("a call inside %NRSTR() is text, so its empty item is seen (#560)", {
-  empty <- function(stmt) {
-    rows <- .left_translate(.left_job(rest = stmt))$untranslated$reason
-    any(grepl("needs at least one variable", rows))
-  }
-  expect_true(empty("EARLY %NRSTR(%F(A,,B));"))
-  # SAS runs these calls, and an empty macro argument is valid.
-  expect_false(empty("EARLY %F(A,,B);"))
-  expect_false(empty("EARLY %STR(%F(A,,B));"))
-  # %NRBQUOTE() runs the call and masks its result; only %NRSTR() stops it.
-  expect_false(empty("EARLY %NRBQUOTE(%F(A,,B));"))
-  expect_equal(.hzr_sas_split_items("%NRBQUOTE(%F(A,B)),C"),
-               c("%NRBQUOTE(%F(A,B))", "C"))
-  expect_equal(.hzr_sas_split_items("%NRSTR(%F(A,B)),C"),
-               c("%NRSTR(%F(A", "B))", "C"))
-  expect_equal(.hzr_sas_split_items("%STR(%F(A,B)),C"),
-               c("%STR(%F(A,B))", "C"))
 })
 
 test_that("a %repeat rewrite stop skips a job SAS refuses (#824)", {
@@ -148,4 +71,48 @@ test_that("a %repeat rewrite stop skips a job SAS refuses (#824)", {
   stop_at <- grep("^rewrite", nms)
   expect_gt(stop_at, fits[1L])
   expect_lt(stop_at, fits[2L])
+})
+
+test_that("a step with SAS macros gives one message and no fit (#404)", {
+  msg_of <- function(x) tryCatch(eval(x$calls$refusal), warning = conditionMessage)
+  # Each was a different failure: an error about EVENT, an R parse error, a
+  # fit on a column named `&EV`, a screen at a value the job did not give.
+  steps <- list(
+    c("%HAZARD( PROC HAZARD DATA=D; &CENS; TIME TT; PARMS MUE=0.2; );", "&CENS"),
+    c("%HAZARD( PROC HAZARD DATA=D; EVENT DEAD; TIME TT; PARMS MUE=0.2; EARLY %VARS(A,B); );",
+      "%VARS"),
+    c("%HAZARD( PROC HAZARD DATA=D; EVENT &EV; TIME TT; PARMS MUE=0.2; );", "&EV"),
+    c("%HAZARD( PROC HAZARD DATA=D; EVENT DEAD; TIME TT; PARMS MUE=0.2; EARLY AGE; SELECTION SLE=&A SLS=&B; );",
+      "&A, &B")
+  )
+  for (s in steps) {
+    got <- .left_translate(s[[1L]])
+    expect_identical(got$calls$fit, quote(fit <- NULL), info = s[[2L]])
+    expect_identical(got$untranslated$construct, s[[2L]])
+    expect_match(msg_of(got), paste0("uses SAS macros (", s[[2L]], ")"),
+                 fixed = TRUE)
+    expect_match(msg_of(got), "options mprint;", fixed = TRUE)
+  }
+  # Known negatives: the %HAZARD wrapper itself, and text in quotes.
+  plain <- .left_translate(.left_job())
+  expect_identical(plain$calls$fit[[3L]][[1L]], quote(hazard))
+  quoted <- .left_translate(.left_job(rest = c("EARLY AGE;", "TITLE 'A&B %C';")))
+  expect_identical(quoted$calls$fit[[3L]][[1L]], quote(hazard))
+})
+
+test_that("a macro step does not stop the rest of the job (#404)", {
+  got <- .left_translate(c(
+    "%HAZARD( PROC HAZARD DATA=D OUTHAZ=L.ONE; EVENT &EV; TIME TT; PARMS MUE=0.2; );",
+    "%HAZPRED( PROC HAZPRED DATA=G INHAZ=L.ONE OUT=P; TIME TT; );",
+    .left_job()
+  ))
+  fits <- grep("^fit", names(got$calls), value = TRUE)
+  expect_length(fits, 2L)
+  expect_null(got$calls[[fits[1L]]][[3L]])
+  expect_identical(got$calls[[fits[2L]]][[3L]][[1L]], quote(hazard))
+  # The prediction from the untranslated fit is not made from the other one.
+  preds <- got$calls[grepl("^pred", names(got$calls))]
+  expect_false(any(grepl(fits[2L], vapply(preds, function(x) {
+    paste(deparse(x), collapse = " ")
+  }, ""), fixed = TRUE)))
 })

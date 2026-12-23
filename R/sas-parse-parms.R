@@ -69,14 +69,8 @@
     if (is.na(close)) return(x)
     close <- open + close - 1L
     name <- toupper(trimws(substring(x, m + 1L, open - 1L)))
-    # %NRSTR() also masks `%`, so a call inside it is text too (#560): its `%`
-    # is dropped, so the next pass does not set it aside. %NRQUOTE() and
-    # %NRBQUOTE() are not the same: SAS runs a call inside them first and
-    # masks the result.
-    arg <- substring(x, open + 1L, close - 1L)
-    if (identical(name, "NRSTR")) arg <- gsub("%", "", arg, fixed = TRUE)
     x <- paste0(substring(x, 1L, m - 1L),
-                if (name %in% quoting) arg
+                if (name %in% quoting) substring(x, open + 1L, close - 1L)
                 else "%CALL",
                 substring(x, close + 1L))
   }
@@ -105,9 +99,7 @@
     close <- open + close - 1L
     name <- toupper(trimws(substring(x, from + m, open - 1L)))
     if (name %in% quoting) {
-      # A call inside %NRSTR() is text, so its commas split too (#560).
-      from <- if (identical(name, "NRSTR")) close + 1L else open + 1L
-      if (from > length(chars)) break
+      from <- open + 1L
       next
     }
     inside[open:close] <- TRUE
@@ -1450,9 +1442,6 @@
 
   operands <- .hzr_sas_join_spaced(.hzr_sas_join_macro_calls(operands))
   spaced_piece <- .hzr_parms_spaced_pieces(operands)
-  # Bare tokens in the grammar (hazard_y.y:148-160).
-  flag_only <- c("WEIBULL", "FIXGE2", "FIXGAE2", "FIXMNU1", "FIXDELTA",
-                 names(.hzr_parms_fix_map))
   for (i in seq_along(operands)) {
     op <- operands[[i]]
     if (identical(op, "=") && spaced_piece[i] == 0L) {
@@ -1490,15 +1479,6 @@
       if (is.na(token)) {
         unreadable <- TRUE
         flag_unresolved(op)
-      } else if (token %in% flag_only) {
-        # A flag keyword given a value: the grammar has it as a bare token
-        # (hazard_y.y:148-160), so `FIXNU=1` is a syntax error and the job
-        # does not run (U1). So is `FIXNU=&X`: no expansion of `&X` removes
-        # the `=` (#431).
-        unreadable <- TRUE
-        flag_syntax(op, paste0(
-          key, " takes no value in PROC HAZARD (hazard_y.y:148-160), so PROC ",
-          "HAZARD rejects this job with a syntax error and it does not run"))
       } else if (is.na(val)) {
         unreadable <- TRUE
         if (.hzr_sas_is_macro(raw)) {
@@ -1562,6 +1542,15 @@
         # hazard_y.y:138 is last-wins, so a later DELTA=0 clears an
         # earlier non-zero one, as it does in PROC HAZARD.
         delta_seen <- if (identical(val, 0)) NULL else list(op = op, val = val)
+      } else if (token %in% c("WEIBULL", "FIXGE2", "FIXGAE2", "FIXMNU1",
+                              "FIXDELTA", names(.hzr_parms_fix_map))) {
+        # A flag keyword given a value: the grammar has it as a bare token
+        # (hazard_y.y:148-160), so `FIXNU=1` is a syntax error and the job
+        # does not run (U1).
+        unreadable <- TRUE
+        flag_syntax(op, paste0(
+          key, " takes no value in PROC HAZARD (hazard_y.y:148-160), so PROC ",
+          "HAZARD rejects this job with a syntax error and it does not run"))
       } else {
         unreadable <- TRUE
         flag_bad(op, "PARMS keyword has no phase target")

@@ -168,6 +168,16 @@
 #' confidence limits unless the SAS job says `NOCL`, so such a job stops at
 #' its `predict()` chunks.
 #'
+#' @section SAS macros:
+#' SAS expands macros before `PROC HAZARD` reads its statements, from
+#' definitions and `%LET` values that often live outside the job file. The
+#' translator does not expand them. A `PROC HAZARD` step holding a macro
+#' reference (`&VARS`, `%SCREEN(...)`) gets one warning that names the
+#' references, a row in `$untranslated`, and `NULL` in place of its fit; the
+#' rest of the file is translated. Run the job once in SAS with
+#' `options mprint;` and translate the expanded step from its log. The
+#' `%HAZARD( )` and `%HAZPRED( )` wrappers do not count as macros here.
+#'
 #' @section Repeated events:
 #' A job that builds its fit input with the SAS macro `%repeat` has that call
 #' translated to [hzr_repeated_events()]. The emitted chunk renames the
@@ -374,7 +384,7 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
         repeat_scan[[r$out_name]] <- b$end
       }
     } else if (identical(b$proc, "HAZARD")) {
-      r <- tryCatch(.hzr_parse_hazard(b), error = function(e) {
+      r <- tryCatch(.hzr_macro_step(b) %||% .hzr_parse_hazard(b), error = function(e) {
         stop("failed to parse PROC HAZARD block in ", basename(path), ": ",
              conditionMessage(e), call. = FALSE)
       })
