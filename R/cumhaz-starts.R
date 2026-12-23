@@ -73,10 +73,13 @@
 #'   below the rate an early-plus-constant fit finds. When `late_rising` is
 #'   `FALSE`, `mu_constant_mean`, the constant rate that carries the same
 #'   cumulative hazard as line and bend together by the end of the window
-#'   (`mu_c + b * t_end`), is the better guide. On simulated
-#'   early-plus-constant data with no late phase, the flag fires on a few
-#'   draws at n = 300 to 500, and on those draws the edge's slope usually
-#'   reads low and `mu_constant_mean` usually reads closer to the truth.
+#'   (`mu_c + b * t_end`), is the better guide if there is no late phase.
+#'   On simulated early-plus-constant data with no late phase, the flag
+#'   fires on about one draw in five at n = 300 to 500, and on those draws
+#'   the edge's slope usually reads low and `mu_constant_mean` usually reads
+#'   closer to the truth. A late phase too weak to set `late_rising` inflates
+#'   the mean too: in simulation it read 40% to 50% high, where the edge's
+#'   slope read 10% to 15% low.
 #'   When `late_rising` is also `TRUE`, do not use `mu_constant_mean`: it
 #'   carries the late phase's hazard too and reads high (about twice the
 #'   true constant rate in simulation). Add a late phase instead, and start
@@ -365,7 +368,8 @@ print.hzr_cumhaz_starts <- function(x, digits = 4, ...) {
           sep = "")
     } else {
       cat("; the mean rate over the window is ",
-          format(x$mu_constant_mean, digits = digits), ".\n", sep = "")
+          format(x$mu_constant_mean, digits = digits),
+          ",\n  a better guide only if there is no late phase.\n", sep = "")
     }
   }
   if (is.null(x$phases)) {

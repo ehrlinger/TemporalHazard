@@ -772,3 +772,38 @@ test_that("losing every weighted event to missing covariates is refused", {
   d$x[[first]] <- NA
   expect_error(fit(d), "left after dropping rows with a missing covariate")
 })
+
+test_that("an event of weight 0 leaves the checks' scale as a censored row does", {
+  # The scale averaged over the zero-weight events, so one weighted event in
+  # ten read 0.1 where the same likelihood coded with censored rows read 1.
+  expect_equal(.hzr_event_weight_scale(c(4, 0, 2, 0), c(1, 1, 1, 2)), 3)
+  expect_equal(.hzr_event_weight_scale(c(4, 8), c(1, 1), c(1, 0)), 4)
+
+  # Only the first 40 rows carry an event, coded two ways with one likelihood.
+  fits <- function(seed) {
+    set.seed(seed)
+    n <- 400
+    u <- stats::runif(n)
+    t <- ifelse(stats::runif(n) < 0.4, 0.3 * u / (1 - u), stats::rexp(n, 0.05))
+    cen <- stats::runif(n, 2, 10)
+    s <- as.numeric(t <= cen)
+    tm <- pmin(t, cen) + 1e-3
+    z <- seq_len(n) <= 40
+    one <- function(status, ew) {
+      suppressWarnings(hazard(
+        time = tm, status = status, event_weights = ew, dist = "multiphase",
+        phases = list(e = hzr_phase("cdf", t_half = 0.3, nu = 0.5, m = 1),
+                      c = hzr_phase("constant")),
+        fit = TRUE, control = list(n_starts = 1L)))
+    }
+    list(zero = one(s, as.numeric(z)), cens = one(ifelse(z, s, 0), rep(1, n)))
+  }
+  # Seed 4: the ridge finding was lost. Seed 7: the restart went elsewhere.
+  ridge <- fits(4)
+  expect_type(ridge$cens$fit$limit_ridge, "list")
+  expect_gt(length(ridge$cens$fit$limit_ridge), 0)
+  expect_equal(ridge$zero$fit$limit_ridge, ridge$cens$fit$limit_ridge)
+  moved <- fits(7)
+  expect_equal(moved$zero$fit$objective, moved$cens$fit$objective)
+  expect_equal(moved$zero$fit$theta, moved$cens$fit$theta)
+})
