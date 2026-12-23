@@ -1340,8 +1340,8 @@ documentation at <https://ehrlinger.github.io/TemporalHazard/>.
 
 HAZARD was developed by Eugene H. Blackstone, David C. Naftel and Malcolm E.
 Turner, Jr., at the University of Alabama at Birmingham, with contributions
-from Katholi (the optimizer library) and from Kornegay and Manderson (the
-selection routines), and is maintained at The Cleveland Clinic Foundation, where
+from Charles R. Katholi (the optimizer library) and from R. L. Kornegay and
+Landy Manderson (the selection routines), and is maintained at The Cleveland Clinic Foundation, where
 \pkg{TemporalHazard} was written.
 
 # References {.unnumbered}
