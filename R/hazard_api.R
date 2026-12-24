@@ -2031,6 +2031,9 @@ hazard <- function(formula = NULL,
            call. = FALSE)
     }
   }
+  # Kept as given, on the fit: a refit reading `theta = st$theta` out of the
+  # call again would get whatever `st` holds then.
+  theta_given <- theta
   if (!fit && dist == "multiphase" && !is.null(theta) &&
       any(vapply(phases, function(ph) .hzr_phase_constraint(ph) != "none",
                  logical(1)))) {
@@ -2486,7 +2489,8 @@ hazard <- function(formula = NULL,
   #                arguments passed by symbol (theta, phases, control) cannot
   #                be resolved.
   # $spec       -- model specification (dist, control); $spec$interface
-  #                is "formula" or "vector", the route this call took
+  #                is "formula" or "vector", the route this call took;
+  #                $spec$theta_start is `theta` as given, NULL if it was not
   # $data       -- raw data stored for default predict() / refit
   # $fit        -- optimisation results (see fit_state fields above)
   # $legacy_args -- pass-through ... args for SAS-migration parity
@@ -2495,7 +2499,8 @@ hazard <- function(formula = NULL,
     call = captured_call,
     call_env = captured_env,
     spec = list(dist = dist, control = control, time_windows = time_windows,
-                phases = phases, objective = objective, interface = interface),
+                phases = phases, objective = objective, interface = interface,
+                theta_start = theta_given),
     data = list(
       time = time,
       time_lower = time_lower,
@@ -4089,14 +4094,13 @@ vcov.hazard <- function(object, ...) {
   }
   #
   # At top level that leaves a name free to be reused for something else, and
-  # a refit would then read the new value. So a formula or `theta` given as a
-  # plain name is copied from globalenv() too: the fit stores neither. Names
-  # inside a formula are not copied, although they can change as well: a
-  # `scope` term added later is read in the same environment, and would get
-  # the old value. hzr_bootstrap() compares the design instead.
+  # a refit would then read the new value. So a formula given as a plain name
+  # is copied from globalenv() too: the fit does not store it. Names inside a
+  # formula are not copied, although they can change as well: a `scope` term
+  # added later is read in the same environment, and would get the old value.
+  # hzr_bootstrap() and hzr_stepwise() compare the design instead.
   syms <- unique(all.names(cl))
-  keep_global <- vapply(Filter(is.symbol, list(cl$formula, cl$theta)),
-                        as.character, character(1))
+  keep_global <- if (is.symbol(cl$formula)) as.character(cl$formula)
   found <- character()
   for (nm in syms) {
     e <- envir

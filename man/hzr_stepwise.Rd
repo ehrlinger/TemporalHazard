@@ -35,7 +35,10 @@ hzr_stepwise(
 \arguments{
 \item{fit}{A fitted \code{hazard} object built via the
 \verb{formula = Surv(...) ~ predictors, data = df} interface, or a multiphase
-fit from either interface.}
+fit from either interface.  Each refit evaluates its formulas again.  If
+something they read, such as \code{cutoff} in \code{age > cutoff}, has changed since
+the fit so that a formula no longer builds the design \code{fit} was fitted to,
+\code{hzr_stepwise()} stops and names the formula.}
 
 \item{scope}{Candidate set.  \code{NULL} (default) uses every data-frame
 column not already in the model for every phase.  A candidate enters

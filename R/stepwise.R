@@ -97,7 +97,10 @@
 #'
 #' @param fit A fitted `hazard` object built via the
 #'   `formula = Surv(...) ~ predictors, data = df` interface, or a multiphase
-#'   fit from either interface.
+#'   fit from either interface.  Each refit evaluates its formulas again.  If
+#'   something they read, such as `cutoff` in `age > cutoff`, has changed since
+#'   the fit so that a formula no longer builds the design `fit` was fitted to,
+#'   `hzr_stepwise()` stops and names the formula.
 #' @param scope Candidate set.  `NULL` (default) uses every data-frame
 #'   column not already in the model for every phase.  A candidate enters
 #'   as the column it names, whatever its name: a column literally named
@@ -592,6 +595,22 @@ hzr_stepwise <- function(fit,
                logical(1)))
   if (!own_formulas) {
     .hzr_formula_rhs_terms(.hzr_stored_formula(fit))
+  }
+
+  # Every candidate is refitted from the base's formulas, evaluated again. If
+  # `k` in `~ I(status > k)` has changed since, each one extends another base,
+  # and the change in the base was credited to the candidate (#865). Checked
+  # on the data the fit kept, so `data` may differ from it as before, and a
+  # name that only `scope` reads keeps its present value.
+  if (is.data.frame(fit$data$frame)) {
+    changed <- .hzr_changed_design(fit, .hzr_stored_formula(fit),
+                                   fit$data$frame)
+    if (length(changed) > 0L) {
+      stop("hzr_stepwise(): ", .hzr_changed_design_message(changed),
+           " Each candidate would be added to, or dropped from, another ",
+           "model than `fit`. Restore what changed, or refit the base model.",
+           call. = FALSE)
+    }
   }
 
   # The score (Q) statistic is evaluated at the base model's fitted MLE, so a

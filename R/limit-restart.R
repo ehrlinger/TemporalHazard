@@ -1134,6 +1134,8 @@
   win_ctl <- out$spec$control
   for (k in applied) ctl[k] <- list(win_ctl[[k]])
   out$spec$control <- ctl
+  # And their starting values: the winner's own are the grid start's.
+  out$spec["theta_start"] <- fit0$spec["theta_start"]
   out$fit$limit <- list(
     trigger = trigger,
     original = list(objective = fit0$fit$objective, theta = fit0$fit$theta,
