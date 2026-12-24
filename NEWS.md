@@ -25,12 +25,17 @@ release, but some calls that ran under 1.4.2 now give a different result:
   (#787).
 - `hzr_bootstrap()` gives different replicates for a fit made with
   `weights = w` where `w` was `NULL`, for data or objects with names it used
-  itself, and for a top-level fit whose `phases`, `dist` or formula name was
-  reused before the bootstrap. Run those bootstraps again.
+  itself, and for a top-level fit whose `phases`, `dist`, `time_windows`,
+  `objective`, `theta` or formula name was reused before the bootstrap. Run
+  those bootstraps again. One case is not covered: with starting values given
+  as an expression, such as `theta = st$theta`, each replicate still reads
+  `st` as it is now, so keep `st` unchanged until the bootstrap has run.
 - `hzr_bootstrap()` now stops when something a formula reads, such as a
-  cutoff, has changed since the fit. It also stops for formula fits saved by
-  1.1.0 with left- or interval-censored rows: that version misread the
-  censoring codes, so refit those models.
+  cutoff, has changed since the fit. It also stops for two kinds of formula
+  fit saved by 1.1.0 or earlier: those with a `Surv()` response of type
+  `"left"`, `"interval"` or `"interval2"`, whose censoring codes those
+  versions misread, and those with a factor in a formula without an intercept
+  (`~ 0 + f`). Refit those models.
 
 * New `hzr_cumhaz_starts()` reads starting values for an early-plus-constant
   multiphase model off the Nelson cumulative hazard, as the PROC HAZARD
@@ -91,21 +96,20 @@ release, but some calls that ran under 1.4.2 now give a different result:
   reads as an estimate. Code that sums or plots `cumhaz` or `km_cumhaz`
   should leave those rows out.
 
-* New `event_weights` argument to `hazard()` for `dist = "multiphase"`
-  (#840). It multiplies a row's log hazard on an exact event, and its
-  interval density under `objective = "sas"`, and leaves the cumulative
-  hazard alone: a hazard of event magnitude per unit of exposure. It
-  combines with case `weights`, and is carried through `hzr_bootstrap()`,
-  `hzr_stepwise()`, the score test, `hzr_evaluate()`, `hzr_deciles()` and
-  `hzr_gof()`. Conservation of Events conserves the event-weighted count.
-  Left-censored rows, interval-censored rows under `objective =
-  "likelihood"` and the single distributions refuse it, since none has a
-  separate event term to weight. An event with weight 0 is treated as the
-  censored row it is equivalent to, in the likelihood and in the convergence
-  checks. A fit whose weighted events are all on rows dropped for a missing
-  covariate is refused, and so is an `hzr_deciles(status = )` that leaves no
-  weighted event. Keep event weights near 1 on average: very small ones,
-  around 0.001, can stop a fit early.
+* New `event_weights` argument to `hazard()` for `dist = "multiphase"` (#840).
+  It multiplies a row's log hazard on an exact event, and its interval density
+  under `objective = "sas"`, and leaves the cumulative hazard alone: a hazard
+  of event magnitude per unit of exposure. It combines with case `weights`, and
+  is carried through `hzr_bootstrap()`, `hzr_stepwise()`, the score test,
+  `hzr_evaluate()`, `hzr_deciles()` and `hzr_gof()`. Conservation of Events
+  conserves the event-weighted count. Left-censored rows, and interval-censored
+  rows under `objective = "likelihood"`, refuse it, since they have no separate
+  event term to weight; the single distributions do not support it. An event
+  with weight 0 is treated as the censored row it is equivalent to, in the
+  likelihood and in the convergence checks. A fit whose weighted events are all
+  on rows dropped for a missing covariate is refused, and so is an
+  `hzr_deciles(status = )` that leaves no weighted event. Keep event weights
+  near 1 on average: very small ones, around 0.001, can stop a fit early.
 * **`hzr_translate_sas()` now writes a `WEIGHT` statement as
   `event_weights`, which changes the fit of every translated job with
   `WEIGHT`** (#840). It used to fold `WEIGHT` into `weights`, which also
