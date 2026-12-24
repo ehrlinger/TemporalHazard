@@ -48,6 +48,10 @@ standard error, \code{se.fit}, \code{lower} and \code{upper} are \code{NA}, with
 A fit with \code{weights} other than 1 gets no standard error. The package has
 no robust variance, and the model-based one is wrong for propensity or
 sampling weights.
+
+A fit with \code{event_weights} other than 1 is refused: \eqn{\exp(-H)} is then
+not the probability of remaining event-free, so the area is not a mean
+event-free time.
 }
 \examples{
 data(avc)

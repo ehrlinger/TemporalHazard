@@ -145,3 +145,51 @@ test_that("macro code after a step is not the step's (#404)", {
     expect_identical(.left_translate(job)$calls$fit[[3L]][[1L]], quote(hazard))
   }
 })
+
+test_that("a macro in the PROC statement may write any OUTHAZ= (#404)", {
+  grid <- "DATA G; DO TT=1 TO 5; OUTPUT; END; RUN;"
+  one <- "%HAZARD( PROC HAZARD DATA=D OUTHAZ=L.ONE; EVENT DEAD; TIME TT; PARMS MUE=0.2; );"
+  pred <- "%HAZPRED( PROC HAZPRED DATA=G INHAZ=L.ONE OUT=P; TIME TT; );"
+  pred_after <- function(opts) {
+    step <- paste0("%HAZARD( PROC HAZARD ", opts,
+                   "; EVENT DEAD; TIME TT; PARMS MUE=0.2; EARLY &VARS; );")
+    paste(deparse(.left_translate(c(one, step, grid, pred))$calls$pred),
+          collapse = " ")
+  }
+  for (opts in c("DATA=D2 &OPTS", "DATA=D2 OUTHAZ=L.TWO %MORE")) {
+    expect_no_match(pred_after(opts), "predict(", fixed = TRUE, info = opts)
+  }
+  # A macro that is another option's value, or in another statement, cannot.
+  for (opts in c("DATA=&D2 OUTHAZ=L.TWO", "DATA=D2")) {
+    expect_match(pred_after(opts), "predict(", fixed = TRUE, info = opts)
+  }
+})
+
+test_that("a DATA step in the macro call around a skipped step is seen (#824)", {
+  rewrite <- "data events; set events; x=1;"
+  rep <- paste0("%repeat(in=bd, out=events, id=ccfid, eventype=ce, ",
+                "iv_end=iv_end, rcensor=cn, event=ev);")
+  step <- "PROC HAZARD DATA=events; EVENT &EV; TIME TT; PARMS MUE=0.2;"
+  after <- .left_job(rest = NULL, data = "events")
+  n_stops <- function(...) {
+    sum(grepl("^rewrite", names(.left_translate(c(...))$calls)))
+  }
+  expect_gt(n_stops(rep, "%run(", rewrite, step, ");", after), 0L)
+  expect_gt(n_stops("%run(", rep, rewrite, step, ");", after), 0L)
+  expect_identical(n_stops(rep, "%run(", step, ");", after), 0L)
+})
+
+test_that("an %IF around a step is not a macro in it (#404)", {
+  step <- "PROC HAZARD DATA=D; EVENT DEAD; TIME TT; PARMS MUE=0.2;"
+  for (job in list(c("%IF 1 %THEN %DO;", step, "%END;"),
+                   c("%IF 1 %THEN %DO;", step, "%END; %ELSE %DO;",
+                     "PROC PRINT; RUN; %END;"))) {
+    expect_identical(.left_translate(job)$calls$fit[[3L]][[1L]], quote(hazard))
+  }
+  # One inside the step decides what the step says.
+  inside <- .left_translate(sub("PARMS", "%IF &A %THEN %DO; EARLY AGE; %END; PARMS",
+                                step))
+  expect_null(inside$calls$fit[[3L]])
+  tail_if <- .left_translate(paste(step, "%IF &A %THEN %DO; EARLY AGE; %END;"))
+  expect_null(tail_if$calls$fit[[3L]])
+})

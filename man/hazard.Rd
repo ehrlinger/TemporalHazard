@@ -755,9 +755,10 @@ it stopped, with each parameter measured in units of its own standard
 error, and a better fit is kept. \code{fit$fit$settled} records the outcome:
 \code{NA} when no second search was needed (or \code{control$maxit} had already run
 out), \code{"improved"}, \code{"no better point"}, or \code{"limit"} when the only better
-fit found has a shape parameter at a limit, or is further from passing the
+fit found has a shape parameter at a limit, is further from passing the
 test than the fit it would replace, usually because a parameter is running
-off to one. \code{hazard()} keeps the fit it had. "No better point" does not prove a maximum, but nothing better was
+off to one, or gains too little to be worth losing the standard errors.
+\code{hazard()} keeps the fit it had. "No better point" does not prove a maximum, but nothing better was
 found nearby. \code{print()} and \code{summary()} show this result, and SAS's number
 on a line of its own.
 

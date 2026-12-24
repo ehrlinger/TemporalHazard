@@ -166,3 +166,50 @@ test_that("a trivial gain does not cost the standard errors", {
   expect_identical(suppressWarnings(gen(0.01, value_scale = 0.01))$settled,
                    "improved")
 })
+
+test_that("a pass is compared with the best so far, not with the start", {
+  # Each pass is higher; the gradients are 1, 0.01 and 0.05.
+  slope <- c("0" = 1, "1" = 0.01, "2" = 0.05)
+  .ss_stand_still()
+  testthat::local_mocked_bindings(.hzr_rescaled_search = function(
+      objective, gradient, theta, s, maxit, gradtl) {
+    if (theta >= 2) return(NULL)
+    list(par = theta + 1, value = objective(theta + 1), counts = c(1L, 1L),
+         code = NA_integer_)
+  })
+  f <- .ss_generic(function(p) p[1] / 10,
+                   function(p) unname(slope[[as.character(p[1])]]), 0)
+  expect_identical(f$settled, "improved")
+  expect_identical(f$par, 1)
+})
+
+test_that("a slope away from a shape of exactly 0 still counts", {
+  # The maximum is at 1, so the slope at 0 is not towards the limit.
+  .ss_stand_still()
+  testthat::local_mocked_bindings(
+    .hzr_rescaled_search = function(...) NULL)
+  f <- .ss_generic(function(p) -(p[1] - 1)^2, function(p) -2 * (p[1] - 1), 0,
+                   limit_idx = 1L)
+  expect_equal(f$unit_gradient, 2)
+  expect_identical(f$settled, "no better point")
+})
+
+test_that("a search is refused at the limits hazard() acts on, and no others", {
+  at <- function(type, t_half, nu, m = 1, held = NULL) {
+    ph <- list(early = hzr_phase(type, t_half = 1, nu = 1, m = 1))
+    th <- c(early.log_mu = 0, early.log_t_half = log(t_half), early.nu = nu,
+            early.m = m)
+    .hzr_shape_at_limit(th, ph, held, time = c(1, 2, 5, 10))
+  }
+  expect_false(at("cdf", 3, 1))
+  expect_true(at("cdf", 3, 1e-9))
+  expect_true(at("cdf", 1e9, 0.1))
+  # Below the first time is a limit for a "hazard" phase only.
+  expect_true(at("hazard", 0.1, 1))
+  expect_false(at("cdf", 0.1, 1))
+  # A shape the caller fixed was their choice.
+  expect_false(at("cdf", 3, 1e-9, held = "early.nu"))
+  expect_true(at("cdf", 3, 1e-9, held = "early.log_t_half"))
+  expect_false(at("cdf", 1e9, 0.1, held = "early.log_t_half"))
+  expect_false(at("hazard", 0.1, 1, held = "early.log_t_half"))
+})

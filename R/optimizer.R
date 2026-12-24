@@ -511,7 +511,7 @@ NULL
     # does not change with the covariate's units (#747).
     gu <- g * unit_scale
     at <- limit_idx[abs(theta[limit_idx]) < 1e-2 &
-                      -g[limit_idx] * theta[limit_idx] >= 0]
+                      -g[limit_idx] * theta[limit_idx] > 0]
     gu[at] <- 0
     unit <- max(abs(gu) * pmax(abs(theta / unit_scale), 1)) /
       max(abs(value), 1)
@@ -649,7 +649,7 @@ NULL
       # a g3 gamma went from 219 to 68132 for 0.2 of log-likelihood and lost
       # every usable standard error. It is no nearer a maximum, so it is not
       # kept, though a pass from there may be.
-      if (met || isTRUE(rel_again$unit <= rel$unit)) {
+      if (met || isTRUE(rel_again$unit <= (best$rel %||% rel)$unit)) {
         best <- again
         best$rel <- rel_again
       } else {

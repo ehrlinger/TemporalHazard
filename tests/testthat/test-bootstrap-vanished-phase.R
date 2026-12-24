@@ -58,3 +58,36 @@ test_that("the rest of the model is still checked without the phase", {
   gone$fit$theta[["constant.log_mu"]] <- -60
   expect_true(.hzr_monotone_likelihood(gone, without = "early"))
 })
+
+test_that("only follow-up after a delayed entry counts as a phase's events", {
+  # The early phase is over by 5, and every row enters at 10.
+  set.seed(662)
+  d <- data.frame(start = 10, time = 10 + stats::rexp(80, 0.2), dead = 1)
+  fit <- hazard(
+    survival::Surv(start, time, dead) ~ 1, data = d, dist = "multiphase",
+    phases = list(early = hzr_phase("cdf", t_half = 0.5, nu = 0.1, m = 1,
+                                    fixed = "shapes"),
+                  constant = hzr_phase("constant")),
+    theta = c(log(0.5), log(0.5), 0.1, 1, log(0.2)))
+  expect_identical(.hzr_vanished_phases(fit), "early")
+  # The known negative: the same rows followed from 0.
+  fit$data$time_lower <- NULL
+  expect_identical(.hzr_vanished_phases(fit), character(0))
+})
+
+test_that("a phase lost from every replicate keeps its rows, with n = 0", {
+  fit <- .vanish_fit()
+  testthat::local_mocked_bindings(
+    .hzr_monotone_likelihood = function(fit_obj, ..., without = NULL) {
+      is.null(without)
+    },
+    .hzr_vanished_phases = function(...) "early")
+  b <- suppressWarnings(hzr_bootstrap(fit, n_boot = 3, seed = 1))
+  early <- b$summary[startsWith(b$summary$parameter, "early."), ]
+  expect_setequal(early$parameter, grep("^early", names(fit$fit$theta),
+                                        value = TRUE))
+  expect_true(all(early$n == 0))
+  expect_true(all(is.na(early$mean)))
+  expect_identical(b$summary$n[b$summary$parameter == "constant.log_mu"], 3L)
+  expect_output(print(b), "early.log_mu")
+})

@@ -29,6 +29,10 @@
 #' no robust variance, and the model-based one is wrong for propensity or
 #' sampling weights.
 #'
+#' A fit with `event_weights` other than 1 is refused: \eqn{\exp(-H)} is then
+#' not the probability of remaining event-free, so the area is not a mean
+#' event-free time.
+#'
 #' @param object A fitted `hazard` object.
 #' @param tau The horizon: one positive number, in the time units of the fit.
 #'   A `tau` past the last observed time is computed with a warning, because
@@ -64,6 +68,15 @@ hzr_rmst <- function(object, tau, newdata = NULL, contrast = NULL,
   if (!is.numeric(level) || length(level) != 1L || is.na(level) ||
         level <= 0 || level >= 1) {
     stop("'level' must be a single number in (0, 1).", call. = FALSE)
+  }
+  # An event of weight 0 is a censored row, which leaves the curve a survival
+  # curve.
+  ew <- object$data$event_weights
+  if (!is.null(ew) &&
+        any(!ew[object$data$status %in% c(1, 2)] %in% c(0, 1))) {
+    stop("This fit has 'event_weights' other than 1, so exp(-H) is not the ",
+         "probability of remaining event-free and the area under it is not a ",
+         "mean event-free time.", call. = FALSE)
   }
   if (is.null(newdata)) {
     newdata <- data.frame(row.names = 1L)
@@ -156,7 +169,9 @@ hzr_rmst <- function(object, tau, newdata = NULL, contrast = NULL,
 #' Ten-point Gauss-Legendre on panels that halve toward 0, where an early
 #' phase can fall steeply. A panel is halved again until its two halves agree
 #' with it to 1e-9 of `tau` for every curve, which a step reaches in about 30
-#' halvings.
+#' halvings. Both can miss a fall between a panel's end and the node nearest
+#' it, so the polynomial through the nodes must also meet the curve at each
+#' end.
 #' @param surv Function of times giving a matrix, one row per curve.
 #' @param tau Upper limit.
 #' @param cuts Times in (0, tau) where the curves have a corner.
@@ -171,25 +186,47 @@ hzr_rmst <- function(object, tau, newdata = NULL, contrast = NULL,
   node <- (eig$values + 1) / 2
   wt <- eig$vectors[1L, ]^2
 
+  # Lagrange weights that carry the ten values to a panel's start; reversed,
+  # to its end, as the nodes are symmetric.
+  to_start <- vapply(seq_along(node), function(i) {
+    prod(node[-i] / (node[-i] - node[i]))
+  }, 0)
+  to_end <- vapply(seq_along(node), function(i) {
+    prod((1 - node[-i]) / (node[i] - node[-i]))
+  }, 0)
+
   nodes_of <- function(lo, len) rep(lo, each = 10L) + rep(len, each = 10L) * node
   area <- function(lo, len) {
-    s <- surv(nodes_of(lo, len)) * rep(rep(len, each = 10L) * wt, each = nrow_s)
-    vapply(seq_along(lo), function(i) {
-      rowSums(s[, (i - 1L) * 10L + seq_len(10L), drop = FALSE])
-    }, numeric(nrow_s))
+    n <- length(lo)
+    s <- surv(c(nodes_of(lo, len), lo, lo + len))
+    ends <- s[, 10L * n + seq_len(2L * n), drop = FALSE]
+    # What a fall between an end and its nearest node could be worth.
+    gap <- min(node) * len
+    miss <- numeric(n)
+    out <- matrix(0, nrow_s, n)
+    for (i in seq_len(n)) {
+      si <- s[, (i - 1L) * 10L + seq_len(10L), drop = FALSE]
+      out[, i] <- si %*% wt * len[[i]]
+      miss[[i]] <- gap[[i]] * max(abs(si %*% to_start - ends[, i]),
+                                  abs(si %*% to_end - ends[, n + i]))
+    }
+    list(area = out, miss = miss)
   }
   nrow_s <- nrow(surv(tau))
 
   edges <- sort(unique(c(0, tau * 2^-(12:0), cuts)))
   lo <- edges[-length(edges)]
   len <- diff(edges)
-  whole <- matrix(area(lo, len), nrow = nrow_s)
+  whole <- area(lo, len)$area
   t_out <- w_out <- numeric(0)
   for (depth in seq_len(40L)) {
     half <- len / 2
-    left <- matrix(area(lo, half), nrow = nrow_s)
-    right <- matrix(area(lo + half, half), nrow = nrow_s)
-    err <- apply(abs(left + right - whole), 2L, max)
+    l_half <- area(lo, half)
+    r_half <- area(lo + half, half)
+    left <- l_half$area
+    right <- r_half$area
+    err <- pmax(apply(abs(left + right - whole), 2L, max),
+                l_half$miss, r_half$miss)
     # A missing value stays missing however fine the panel.
     done <- is.na(err) | err <= 1e-9 * tau | depth == 40L
     lo_done <- c(lo[done], (lo + half)[done])

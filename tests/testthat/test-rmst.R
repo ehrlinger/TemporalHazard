@@ -116,3 +116,32 @@ test_that("tau past the follow-up warns, and bad arguments are refused", {
   # predict()'s own warning is given once, not once per refinement.
   expect_length(testthat::capture_warnings(hzr_rmst(fit, 10)), 1L)
 })
+
+test_that("a fall before the first node is not missed", {
+  # Every node of the first panels sees 0, so the panels agree with each other.
+  for (rate in c(1e5, 1e7)) {
+    rule <- .hzr_rmst_nodes(function(t) matrix(exp(-rate * t), 1), 1)
+    expect_lt(abs(sum(exp(-rate * rule$t) * rule$w) - 1 / rate), 1e-10)
+  }
+  # The same at the far end.
+  late <- function(t) matrix(ifelse(t < 1 - 1e-4, 1, 0), 1)
+  rule <- .hzr_rmst_nodes(late, 1)
+  expect_lt(abs(sum(late(rule$t) * rule$w) - (1 - 1e-4)), 1e-8)
+})
+
+test_that("event weights other than 1 are refused", {
+  set.seed(866)
+  t <- stats::rexp(100, 0.2)
+  d <- data.frame(time = pmin(t, 8), status = as.integer(t <= 8))
+  fit <- function(ew) {
+    hazard(survival::Surv(time, status) ~ 1, data = d, dist = "multiphase",
+           phases = list(constant = hzr_phase("constant")), event_weights = ew,
+           fit = TRUE)
+  }
+  expect_error(hzr_rmst(fit(rep(2, 100)), 5), "not the probability")
+  # A censored row's event weight is never read, and 0 makes a row censored.
+  same <- fit(ifelse(d$status == 1, 1, 7))
+  expect_true(is.finite(hzr_rmst(same, 5)$fit))
+  none <- fit(replace(rep(1, 100), which(d$status == 1)[1], 0))
+  expect_true(is.finite(hzr_rmst(none, 5)$fit))
+})

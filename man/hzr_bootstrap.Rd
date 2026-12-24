@@ -192,7 +192,8 @@ to fit, and a named integer vector counting them by phase. Such a phase's
 estimates are not determined, so the replicate gives none for it and
 keeps those of the other phases. The \code{n} of that phase's rows in
 \code{summary} is then below \code{n_success}, and their statistics describe
-only the resamples in which the phase was found. Refit mode only: in
+only the resamples in which the phase was found; a phase lost from all
+of them has rows with \code{n} 0 and \code{NA} statistics. Refit mode only: in
 select mode such a replicate fails.}
 \item{n_uncomputable_replicates}{Select mode only: number of otherwise
 successful replicates whose screen stopped because no remaining

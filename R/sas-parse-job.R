@@ -666,12 +666,20 @@
   # %MEND on, and statements that produce no text.
   txt <- sub("(?i)%MEND\\b.*$", " ", txt, perl = TRUE)
   txt <- gsub("(?i)%(LET|PUT|GLOBAL|LOCAL)\\b[^;]*;", " ", txt, perl = TRUE)
+  # So can the end of an %IF ... %THEN %DO; around the step, and the start of
+  # the next one.
+  txt <- sub("(?i)(%END ?;|(%ELSE|%IF|%DO)\\b[^;]*(?<=%DO) ?;|\\s)+$", " ", txt,
+             perl = TRUE)
   refs <- unique(regmatches(
     txt, gregexpr("%[A-Za-z_]\\w*|&+[A-Za-z_]\\w*", txt))[[1L]])
   if (!length(refs)) return(NULL)
   shown <- paste(refs, collapse = ", ")
   outhaz <- regmatches(txt, regexec(
     "\\bOUTHAZ ?= ?([A-Za-z_][\\w.]*)(?![\\w.&%])", txt, perl = TRUE))[[1L]]
+  # A macro standing on its own in the PROC statement can hold any option,
+  # OUTHAZ= among them, and so replace one written out.
+  opts <- sub(";.*$", "", sub("^.*?\\bPROC HAZARD\\b", "", txt, perl = TRUE))
+  opts <- gsub("\\w+ ?= ?[^ ]+", " ", opts)
   list(
     outhaz = if (length(outhaz)) outhaz[[2L]],
     untranslated = .hzr_untranslated_frame(NA_integer_, shown, paste(
@@ -687,8 +695,8 @@
     # this one and writes its OUTHAZ=, which `not_translated` says.
     sas_refused = TRUE, not_translated = TRUE,
     # OUTHAZ=E&X: the name is not known, so it could be any.
-    outhaz_unknown = !length(outhaz) &&
-      grepl("\\bOUTHAZ ?=", txt, perl = TRUE))
+    outhaz_unknown = grepl("[%&]", opts) || (!length(outhaz) &&
+      grepl("\\bOUTHAZ ?=", txt, perl = TRUE)))
 }
 
 #' Parse a PROC HAZARD block into a hazard() call, or a stop() call when the

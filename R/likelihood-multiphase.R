@@ -2988,20 +2988,21 @@
 
   # Whether a phase has collapsed to a step or left the data: a shape at its
   # limit, which hazard() refuses. A restart that ends there is not a better
-  # fit (#589).
-  t_all <- c(time, time_lower, time_upper)
-  t_all <- t_all[is.finite(t_all) & t_all > 0]
+  # fit (#589). The records and the exemption for a shape the caller fixed are
+  # .hzr_limit_trigger()'s, so the two agree.
+  shape_names <- unlist(lapply(names(phases), function(nm) {
+    .hzr_phase_theta_names(phases[[nm]], nm, character(0))
+  }), use.names = FALSE)
+  shape_pos <- unlist(lapply(names(phases), function(nm) {
+    mu_pos[[nm]] - 1L +
+      seq_along(.hzr_phase_theta_names(phases[[nm]], nm, character(0)))
+  }), use.names = FALSE)
   phase_at_limit <- function(par) {
     full <- if (any_fixed) expand_theta(par) else par
-    any(vapply(names(phases), function(nm) {
-      type <- phases[[nm]]$type
-      if (!type %in% c("cdf", "hazard")) return(FALSE)
-      th <- stats::setNames(full[mu_pos[[nm]] + 1:3],
-                            paste0(nm, c(".log_t_half", ".nu", ".m")))
-      !is.null(.hzr_phase_step_record(nm, type, th, time, time_lower,
-                                      time_upper)) ||
-        !is.null(.hzr_phase_beyond_data_record(nm, type, th, t_all))
-    }, logical(1)))
+    .hzr_shape_at_limit(
+      stats::setNames(full[shape_pos], shape_names), phases,
+      held = if (any_fixed) shape_names[!shape_pos %in% free_idx],
+      time, time_lower, time_upper)
   }
 
   # The weights' scale, case and event, that the limit check reads a gain on.

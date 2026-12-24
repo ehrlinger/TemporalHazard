@@ -2,7 +2,8 @@
   fitted model: the area under the survival curve up to a horizon `tau`, for
   one or more covariate profiles and the difference between two, with a
   delta-method standard error of the area itself (#572). A weighted fit gets
-  the area without a standard error.
+  the area without a standard error, and one with `event_weights` other than 1
+  is refused, as its curve is not a survival probability.
 * The log-logistic likelihood no longer returns "not defined" for a large
   scale: it is computed in logs, so `hzr_evaluate()` reports the
   log-likelihood where it used to report `-Inf`, and a fit started far from

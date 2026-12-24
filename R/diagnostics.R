@@ -2123,11 +2123,20 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 .hzr_vanished_phases <- function(fit_obj) {
   if (!identical(fit_obj$spec$dist, "multiphase")) return(character(0))
   d <- .hzr_evaluate_prepare(fit_obj)
-  h <- .hzr_multiphase_cumhaz(pmax(d$time, d$time_upper %||% d$time, na.rm = TRUE),
-                              fit_obj$fit$theta, d$phases,
-                              d$covariate_counts, d$x_list, per_phase = TRUE)
+  # As Conservation of Events counts them: at the interval's upper bound, less
+  # what had accrued at a delayed entry.
+  cumhaz <- function(t) {
+    .hzr_multiphase_cumhaz(t, fit_obj$fit$theta, d$phases, d$covariate_counts,
+                           d$x_list, per_phase = TRUE)
+  }
+  h <- cumhaz(.hzr_coe_time(d$time, d$status, d$time_upper))
+  entry <- .hzr_multiphase_entry(d$time, d$status, d$time_lower)
+  h0 <- if (any(entry > 0)) cumhaz(entry)
   w <- d$weights %||% rep(1, length(d$time))
-  events <- vapply(names(d$phases), function(nm) sum(w * h[[nm]]) / mean(w), 0)
+  events <- vapply(names(d$phases), function(nm) {
+    before <- if (is.null(h0)) 0 else ifelse(entry > 0, h0[[nm]], 0)
+    sum(w * (h[[nm]] - before)) / mean(w)
+  }, 0)
   gone <- names(events)[events < 1e-3 & is.finite(events)]
   if (length(gone) == length(events)) character(0) else gone
 }
@@ -2493,7 +2502,8 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 #'     estimates are not determined, so the replicate gives none for it and
 #'     keeps those of the other phases. The `n` of that phase's rows in
 #'     `summary` is then below `n_success`, and their statistics describe
-#'     only the resamples in which the phase was found. Refit mode only: in
+#'     only the resamples in which the phase was found; a phase lost from all
+#'     of them has rows with `n` 0 and `NA` statistics. Refit mode only: in
 #'     select mode such a replicate fails.}
 #'   \item{n_uncomputable_replicates}{Select mode only: number of otherwise
 #'     successful replicates whose screen stopped because no remaining
@@ -3674,6 +3684,15 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
       # most-selected first, ties broken alphabetically.
       summary_df <- summary_df[order(-summary_df$pct, summary_df$parameter), ]
     } else {
+      # A phase that vanished in every replicate still has its rows, with
+      # n = 0, so it cannot be missed.
+      none <- setdiff(param_names, summary_df$parameter)
+      if (length(none) && n_vanished_reps > 0L) {
+        summary_df <- rbind(summary_df, data.frame(
+          parameter = none, n = 0L, pct = 0, mean = NA_real_, sd = NA_real_,
+          min = NA_real_, max = NA_real_, ci_lower = NA_real_,
+          ci_upper = NA_real_, stringsAsFactors = FALSE))
+      }
       # Sort by parameter order in the original model
       idx_order <- match(summary_df$parameter, param_names)
       summary_df <- summary_df[order(idx_order), ]

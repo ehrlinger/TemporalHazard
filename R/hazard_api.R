@@ -280,9 +280,10 @@ NULL
 #' error, and a better fit is kept. `fit$fit$settled` records the outcome:
 #' `NA` when no second search was needed (or `control$maxit` had already run
 #' out), `"improved"`, `"no better point"`, or `"limit"` when the only better
-#' fit found has a shape parameter at a limit, or is further from passing the
+#' fit found has a shape parameter at a limit, is further from passing the
 #' test than the fit it would replace, usually because a parameter is running
-#' off to one. `hazard()` keeps the fit it had. "No better point" does not prove a maximum, but nothing better was
+#' off to one, or gains too little to be worth losing the standard errors.
+#' `hazard()` keeps the fit it had. "No better point" does not prove a maximum, but nothing better was
 #' found nearby. `print()` and `summary()` show this result, and SAS's number
 #' on a line of its own.
 #'
@@ -2272,10 +2273,10 @@ hazard <- function(formula = NULL,
                   .Machine$double.eps^(1 / 3))) {
       warning(
         "The optimizer reported convergence, but the estimates fail the ",
-        "relative-gradient test SAS/C HAZARD requires (at most ",
-        signif(.Machine$double.eps^(1 / 3), 3), "; ",
-        if (is.finite(fit_state$rel_gradient)) {
-          paste0("here ", signif(fit_state$rel_gradient, 3))
+        "relative-gradient test for a maximum (at most ",
+        signif(.Machine$double.eps^(1 / 3), 3), " per covariate SD; ",
+        if (isTRUE(is.finite(.hzr_unit_gradient(fit_state)))) {
+          paste0("here ", signif(.hzr_unit_gradient(fit_state), 3))
         } else {
           "here the gradient could not be evaluated"
         },
@@ -3563,7 +3564,8 @@ predict.hazard <- function(object, newdata = NULL,
                     "no better point" =
                       "; searched again from there, no better fit found",
                     limit = paste0("; the only better fit found runs a ",
-                                   "parameter to a limit, so not kept"),
+                                   "parameter to a limit or gains too little ",
+                                   "to lose the standard errors, so not kept"),
                     improved = paste0("; searched again and improved, not to ",
                                       "this level"),
                     "")

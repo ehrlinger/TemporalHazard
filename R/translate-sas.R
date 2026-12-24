@@ -406,8 +406,12 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
       # A job SAS refuses fits nothing, so it gets no stop (#824). The scan is
       # not moved past it, so the next job that reads the data still gets the
       # stop; the refused job's own text is blanked, as it names the data too.
+      # A macro call around the step can hold a DATA step before it, which
+      # SAS runs, so the blanking starts at the PROC statement.
       if (isTRUE(r$sas_refused)) {
-        substr(scan_txt, b$start, b$end) <- strrep(" ", b$end - b$start + 1L)
+        at <- b$start - 1L +
+          regexpr("PROC HAZARD", substring(txt, b$start, b$end), fixed = TRUE)
+        substr(scan_txt, at, b$end) <- strrep(" ", b$end - at + 1L)
       } else if (!is.null(dname) && !is.null(repeat_scan[[dname]])) {
         rs <- .hzr_rewrite_stops(substring(scan_txt, repeat_scan[[dname]] + 1L, b$start - 1L), dname)
         for (cl in rs$calls) calls[[.hzr_next_call_name(calls, "rewrite")]] <- cl
