@@ -20,6 +20,17 @@ release, but some calls that ran under 1.4.2 now give a different result:
 - `print()` on an `hzr_gof()` table divides by the observed events even when
   they total less than 1, as they can with small case weights. Before, it
   divided by 1, so the conservation ratio (E/O) read too low.
+- A multiphase fit whose search stopped with an early-phase `nu` near 0 can
+  reach a different maximum, with different estimates and standard errors
+  (#787).
+- `hzr_bootstrap()` gives different replicates for a fit made with
+  `weights = w` where `w` was `NULL`, for data or objects with names it used
+  itself, and for a top-level fit whose `phases`, `dist` or formula name was
+  reused before the bootstrap. Run those bootstraps again.
+- `hzr_bootstrap()` now stops when something a formula reads, such as a
+  cutoff, has changed since the fit. It also stops for formula fits saved by
+  1.1.0 with left- or interval-censored rows: that version misread the
+  censoring codes, so refit those models.
 
 * New `hzr_cumhaz_starts()` reads starting values for an early-plus-constant
   multiphase model off the Nelson cumulative hazard, as the PROC HAZARD
@@ -28,6 +39,13 @@ release, but some calls that ran under 1.4.2 now give a different result:
   and the early `t_half`. It returns ready `phases` and `theta` for
   `hazard()`, and flags a curve with no early phase or a late rise.
   Right-censored data only; `time` may be a `Surv` object.
+  It also says when its constant rate reads low (#845): a bend in the curve
+  pulls the edge's slope below what an early-plus-constant fit finds. The
+  result carries `bend_share`, `mu_constant_mean` (the mean rate of line and
+  bend over the window) and a `constant_low` flag, set when the bend adds a
+  quarter or more as much hazard as the constant phase. The mean rate is a
+  better guide only if there is no late phase; one too weak to set
+  `late_rising` still inflates it.
 
 * The SAS-to-R migration vignette explains why `PROC HAZARD` and `hazard()`
   standard errors can differ. When a shape is estimated, HAZARD releases
@@ -82,7 +100,12 @@ release, but some calls that ran under 1.4.2 now give a different result:
   `hzr_gof()`. Conservation of Events conserves the event-weighted count.
   Left-censored rows, interval-censored rows under `objective =
   "likelihood"` and the single distributions refuse it, since none has a
-  separate event term to weight.
+  separate event term to weight. An event with weight 0 is treated as the
+  censored row it is equivalent to, in the likelihood and in the convergence
+  checks. A fit whose weighted events are all on rows dropped for a missing
+  covariate is refused, and so is an `hzr_deciles(status = )` that leaves no
+  weighted event. Keep event weights near 1 on average: very small ones,
+  around 0.001, can stop a fit early.
 * **`hzr_translate_sas()` now writes a `WEIGHT` statement as
   `event_weights`, which changes the fit of every translated job with
   `WEIGHT`** (#840). It used to fold `WEIGHT` into `weights`, which also
@@ -91,6 +114,48 @@ release, but some calls that ran under 1.4.2 now give a different result:
   restores the 4.3.0 likelihood (`ehrlinger/hazard#57`). The count from
   `EVENT`, `ICENSOR` or `RCENSOR` stays in `weights`. `hz.tm123.OMC` now fits to the 4.3.0 log-likelihood,
   -576.557, in place of -581.528. Unweighted jobs are unchanged.
+
+* A multiphase fit no longer stops short because an early-phase `nu` sits at
+  its limit of 0 (#787). A `conserve = FALSE` fit started from a conserved
+  fit's estimates could return them unchanged with `converged = TRUE`, 1.4
+  log-likelihood units below the maximum. Such a fit is now restarted with
+  `nu` rescaled and kept if it is better, so some fits with a small `nu` reach
+  a higher log-likelihood than before. Their estimates change with it,
+  `fit$fit$limit` can change, and a standard error reported at the old point
+  can be `NA` at the new one. A final fit can also end lower than before: no
+  single search does, but the limit check then starts elsewhere and can settle
+  on a different fit. In one of the package's own tests it ends 0.05 lower. On
+  data with no early phase to find, the fit returned can differ by several
+  units in either direction, as it already could from a change in the twelfth
+  digit of a covariate. A fit that is restarted usually takes 2 to 3 times as
+  long, and took 8 times as long at worst.
+
+* **`hzr_bootstrap()` no longer confuses your names with its own.** When the
+  data of a weighted fit held a column called `boot_weights`, or the data of a
+  vector-interface fit (`time =`, `status =`) held `boot_time`, `boot_status`,
+  `boot_time_lower` or `boot_time_upper`, every replicate was refitted on that
+  column instead of the resample. An object of yours called `boot_data`, used
+  in the model's call or formula, was replaced by the resampled data. The
+  estimates were wrong, and the replicates could all count as successes with no
+  warning. Fits without those names are unchanged.
+* **`hzr_bootstrap()` keeps an unweighted fit unweighted.** When a fit's call
+  said `weights = w` and `w` was `NULL`, as in a wrapper with an optional
+  weights argument, the bootstrap looked `w` up again. It could then use an
+  unrelated `w`, giving wrong estimates and standard errors with every
+  replicate a success and no warning, or stop with `object 'w' not found`. If
+  you bootstrapped such a fit, run it again.
+* **`hzr_bootstrap()` resamples the model you fitted, not one that has since
+  taken its name.** For a fit made at top level, with `phases = ph`,
+  `dist = d` or a formula given by name, each replicate looked the name up
+  again. If you had reused it for another model, the bootstrap resampled that
+  model, and nothing said so; with another formula, the coefficient of one
+  covariate could be reported under the name of a different one. The same happened when a
+  formula read a constant, such as `cutoff` in `age > cutoff`, that had
+  changed since. Replicates now use the phases, distribution and formula the
+  fit was given. When something a formula reads has changed, so that it no
+  longer builds the design the model was fitted to, `hzr_bootstrap()` stops
+  and says which formula. If you reused a name between fitting and
+  bootstrapping, run the bootstrap again.
 
 * The test that refits the multivariable model in the clinical analysis
   walkthrough now compares p-values on the z scale. On some platforms rounding
