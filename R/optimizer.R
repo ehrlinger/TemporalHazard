@@ -195,6 +195,9 @@ NULL
 #'   errors the caller reports can be computed there, `NA` when it cannot
 #'   say. `NULL` asks `hessian_fn`. Under Conservation of Events the search's
 #'   own Hessian leaves out the conserved `log_mu`, so it cannot tell.
+#' @param value_scale What a change in the objective is divided by to read it
+#'   at unit weights, from `.hzr_limit_weight_scale()`. A caller with event
+#'   weights includes theirs.
 #' @param mark_infeasible Logical; `TRUE` (the default) reports a run that
 #'   ended on the 1e10 clamp as not converged, with no objective, and warns
 #'   with class `hzr_infeasible_start` (#486); likewise a run that ended at a
@@ -239,6 +242,8 @@ NULL
     limit_idx = integer(0),
     at_limit = NULL,
     has_se = NULL,
+    value_scale = .hzr_limit_weight_scale(
+      list(time = time, status = status, weights = weights)),
     mark_infeasible = TRUE,
     objective_name = "log-likelihood") {
 
@@ -666,7 +671,7 @@ NULL
     }
     if (!is.null(best) && !is.null(has_se) &&
           result$value - best$value <
-            .hzr_limit_span_tau * (if (is.null(weights)) 1 else mean(weights)) &&
+            .hzr_limit_span_tau * value_scale &&
           isFALSE(has_se(best$par)) && isTRUE(has_se(result$par))) {
       best <- NULL
       settled <- "limit"

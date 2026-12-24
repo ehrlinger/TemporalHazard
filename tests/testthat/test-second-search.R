@@ -138,8 +138,9 @@ test_that("a pass that climbs on does not cost the pass before it", {
 test_that("a trivial gain does not cost the standard errors", {
   # The Hessian exists only below 1; a second search past it gains 1e-3.
   ll <- function(p) 1e-3 * p[1]
-  gr <- function(p) 0.1 - 0.01 * p[1]
-  gen <- function(gain) {
+  # Smaller at 2, so only the size of the gain decides.
+  gr <- function(p) 0.1 - 0.04 * p[1]
+  gen <- function(gain, ...) {
     .ss_stand_still(environment())
     testthat::local_mocked_bindings(.hzr_rescaled_search = function(
         objective, gradient, theta, s, maxit, gradtl) {
@@ -151,7 +152,7 @@ test_that("a trivial gain does not cost the standard errors", {
       logl_fn = function(theta, ...) ll(theta),
       gradient_fn = function(theta, ...) gr(theta), time = 1, status = 1,
       theta_start = 0, mark_infeasible = FALSE,
-      hessian_fn = function(theta) matrix(if (theta < 1) 1 else NaN)
+      hessian_fn = function(theta) matrix(if (theta < 1) 1 else NaN), ...
     )
   }
   small <- suppressWarnings(gen(0.01))
@@ -159,4 +160,9 @@ test_that("a trivial gain does not cost the standard errors", {
   expect_true(is.matrix(small$vcov))
   # A gain that matters is kept, standard errors or not.
   expect_identical(suppressWarnings(gen(5))$settled, "improved")
+  # "Trivial" follows the weights' scale, as the limit check's threshold does
+  # (#840): a gain of 5 is 0.05 at unit weights here, and 0.01 is 1.
+  expect_identical(suppressWarnings(gen(5, value_scale = 100))$settled, "limit")
+  expect_identical(suppressWarnings(gen(0.01, value_scale = 0.01))$settled,
+                   "improved")
 })

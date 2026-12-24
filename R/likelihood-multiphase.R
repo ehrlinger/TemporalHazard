@@ -3004,6 +3004,11 @@
     }, logical(1)))
   }
 
+  # The weights' scale, case and event, that the limit check reads a gain on.
+  value_scale <- .hzr_limit_weight_scale(
+    list(time = time, status = status, weights = weights,
+         event_weights = event_weights))
+
   # Whether the standard errors the fit would report at `par` exist: the full
   # information, with a conserved log_mu re-solved and free, as below.
   se_usable <- function(par) {
@@ -3261,6 +3266,7 @@
           gradient_exact = TRUE,
           sign_bounded = m_free_idx,
           limit_idx = c(nu_free_idx, m_free_idx),
+          value_scale = value_scale,
           has_se = function(par) {
             se_usable(if (is.null(scale)) par else scale * par)
           },
@@ -3335,8 +3341,7 @@
       # search follows (#589). Not the reverse: a slightly worse point is not
       # taken for its standard errors, which on a ridge can exist and be huge.
       if (take_u && is.finite(v_r) &&
-            v_u - v_r < .hzr_limit_span_tau *
-              (if (is.null(weights)) 1 else mean(weights)) &&
+            v_u - v_r < .hzr_limit_span_tau * value_scale &&
             isFALSE(se_usable(run_u$result$par)) &&
             isTRUE(se_usable(run$result$par))) {
         take_u <- FALSE
