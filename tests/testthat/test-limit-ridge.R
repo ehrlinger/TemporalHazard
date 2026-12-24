@@ -77,10 +77,15 @@ test_that("an m < 0 fit is examined, and fixed shapes are not candidates", {
   d <- ridge_data()
   ph <- list(early = hzr_phase("cdf", t_half = 0.3, nu = 1, m = -0.5),
              const = hzr_phase("constant"))
+  # No limit restart: whether this fit's Hessian is usable depends on the
+  # platform, and where it is not, a grid start with m > 0 fits better by 3.7
+  # and replaces it, as on Windows.
   neg <- suppressWarnings(hazard(
     time = d$lo, status = d$st, time_upper = d$hi, dist = "multiphase",
-    phases = ph, fit = TRUE, control = list(n_starts = 1, conserve = FALSE)))
+    phases = ph, fit = TRUE,
+    control = list(n_starts = 1, conserve = FALSE, limit_restart = FALSE)))
   expect_lt(neg$fit$theta[["early.m"]], 0)
+  expect_true("limit_ridge" %in% names(neg$fit))
   expect_null(neg$fit$limit_ridge)
   ph$early <- hzr_phase("cdf", t_half = 0.3, nu = 1, m = 0.5,
                         fixed = "shapes")
