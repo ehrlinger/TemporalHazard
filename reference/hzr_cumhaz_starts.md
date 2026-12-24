@@ -156,15 +156,18 @@ Three flags say when the proposal does not fit the curve:
   pulls it below the rate an early-plus-constant fit finds. When
   `late_rising` is `FALSE`, `mu_constant_mean`, the constant rate that
   carries the same cumulative hazard as line and bend together by the
-  end of the window (`mu_c + b * t_end`), is the better guide. On
-  simulated early-plus-constant data with no late phase, the flag fires
-  on a few draws at n = 300 to 500, and on those draws the edge's slope
-  usually reads low and `mu_constant_mean` usually reads closer to the
-  truth. When `late_rising` is also `TRUE`, do not use
-  `mu_constant_mean`: it carries the late phase's hazard too and reads
-  high (about twice the true constant rate in simulation). Add a late
-  phase instead, and start the constant phase no higher than the edge's
-  slope.
+  end of the window (`mu_c + b * t_end`), is the better guide if there
+  is no late phase. On simulated early-plus-constant data with no late
+  phase, the flag fires on about one draw in five at n = 300 to 500, and
+  on those draws the edge's slope usually reads low and
+  `mu_constant_mean` usually reads closer to the truth. A late phase too
+  weak to set `late_rising` inflates the mean too: in simulation it read
+  about 25% to 75% high, more with a stronger late phase, where the
+  edge's slope read at most 20% low. When `late_rising` is also `TRUE`,
+  do not use `mu_constant_mean`: it carries the late phase's hazard too
+  and reads high (about twice the true constant rate in simulation). Add
+  a late phase instead, and start the constant phase no higher than the
+  edge's slope.
 
 When `phases` and `theta` are `NULL`, `reason` says why: no early phase,
 or a straight edge with no positive slope. The latter happens when times

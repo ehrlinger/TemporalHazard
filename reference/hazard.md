@@ -318,9 +318,12 @@ hazard(
   units and the parameter count does not, so AIC-based selection
   ([`hzr_stepwise()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_stepwise.md)
   with `criterion = "aic"`) can choose a different model when they are
-  rescaled. \\\exp(-H)\\ is no longer the probability of remaining
-  event-free, so `predict(type = "survival")` and the Kaplan-Meier
-  overlay in
+  rescaled. Keep them near 1 on average: the optimizer's convergence
+  test is not relative once the log-likelihood is below 1 in size, as in
+  SAS, so weights around 0.001 can stop a fit well short of its maximum
+  with `converged = TRUE`. \\\exp(-H)\\ is no longer the probability of
+  remaining event-free, so `predict(type = "survival")` and the
+  Kaplan-Meier overlay in
   [`hzr_gof()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_gof.md)
   do not compare as they do for an unweighted fit. An event with weight
   0 adds its follow-up and no event. A fit with event weights that sum
