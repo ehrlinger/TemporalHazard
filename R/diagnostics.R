@@ -2133,6 +2133,72 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
   NULL
 }
 
+#' Formulas of a fit that no longer build the design it was fitted on
+#'
+#' Rebuilds the response, the global design and each phase's own design on
+#' the fit's data and compares them with the ones the fit stored. A part that
+#' cannot be compared is passed over: one the fit did not store, one whose
+#' formula stops (every replicate then fails, and says why), and, for a fit
+#' saved without the rows it used, a phase design with another number of rows.
+#'
+#' @param object A fitted `hazard` object.
+#' @param stored Its resolved global formula, or `NULL` for a vector fit.
+#' @param data The fit's data frame.
+#' @return Character vector describing the formulas that differ.
+#' @keywords internal
+#' @noRd
+.hzr_bootstrap_changed_design <- function(object, stored, data) {
+  quietly <- function(expr) {
+    tryCatch(suppressWarnings(expr), error = function(e) NULL)
+  }
+  differs <- function(now, then) {
+    !isTRUE(all.equal(unname(now), unname(then), check.attributes = FALSE)) ||
+      !identical(colnames(now), colnames(then))
+  }
+  changed <- character()
+  parsed <- if (!is.null(stored)) quietly(.hzr_parse_formula(stored, data))
+  if (!is.null(parsed)) {
+    parts <- c("time", "status", "time_lower", "time_upper", "x")
+    # A stored NULL is a model without covariates or entry times, not a
+    # missing record.
+    parts <- intersect(parts, names(object$data))
+    if (any(vapply(parts, function(a) {
+      differs(parsed[[a]], object$data[[a]])
+    }, logical(1)))) {
+      changed <- "the model formula"
+    }
+  }
+  phases <- Filter(function(ph) inherits(ph$formula, "formula"),
+                   object$spec$phases)
+  # The rows the fit used: one missing a value in any phase is dropped.
+  used <- object$fit$rows_used
+  missing_now <- logical(nrow(data))
+  for (nm in names(phases)) {
+    then <- object$fit$x_list[[nm]]
+    now <- quietly(.hzr_formula_design(phases[[nm]]$formula, data)$x)
+    if (is.null(now)) {
+      # Not every phase can be read, so nor can the rows they drop together.
+      missing_now[] <- TRUE
+      next
+    }
+    complete <- stats::complete.cases(now)
+    missing_now <- missing_now | !complete
+    if (is.null(then)) next
+    now <- now[if (length(used) == nrow(now)) used else complete, ,
+               drop = FALSE]
+    if (nrow(now) == nrow(then) && differs(now, then)) {
+      changed <- c(changed, paste0("the formula of phase '", nm, "'"))
+    }
+  }
+  # A row dropped for a missing value that is no longer missing would come
+  # back in the replicates, though the rows compared above still match.
+  if (length(changed) == 0L && length(used) == nrow(data) &&
+        any(!used & !missing_now)) {
+    changed <- "a phase formula"
+  }
+  changed
+}
+
 # hzr_bootstrap(id =) as one value per row of the fit's `data` (or, without
 # a `data` frame, per stored row). A character scalar names a column of
 # `data`; anything else is the identifier vector itself (#667).
@@ -2634,6 +2700,14 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
       names(object$spec$control), c("conserve_applied", "conserve_disabled_reason")
     )]
   }
+  # So may the variables that name the model. At top level nothing keeps the
+  # value a name held at the fit, so with `ph` reused for another model every
+  # replicate fitted that one. Use what the fit stored; a stored NULL is an
+  # argument the fit did not use, and drops out of the call.
+  for (a in intersect(c("dist", "phases", "time_windows", "objective"),
+                      intersect(names(cl), names(object$spec)))) {
+    cl[[a]] <- object$spec[[a]]
+  }
   # CoE's default follows the data (#778): off when any interval- or
   # left-censored row carries weight under objective = "likelihood". A
   # resample that happens to draw none of those rows would turn it back on,
@@ -2676,7 +2750,9 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
       vars[vapply(vars, per_row, logical(1), env = env)]
     }
     call_env <- object$call_env %||% parent.frame()
-    stored <- .hzr_stored_formula(object, "`object`")
+    # Resolved where the replicates resolve the rest of the call, which for a
+    # fit saved without `call_env` is the caller's frame.
+    stored <- .hzr_stored_formula(object, "`object`", envir = call_env)
     # Candidate refits build their formulas in the stored formula's
     # environment (.hzr_formula_update()), so covariates and `scope`
     # variables resolve there. So does the Surv() term: .hzr_parse_formula()
@@ -2829,6 +2905,25 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
              "argument, and refit.", call. = FALSE)
       }
     }
+
+    # A formula reads its constants and helpers by name, so `cutoff` in
+    # `~ I(age > cutoff)` may hold another value than it did at the fit. The
+    # fit kept the design it was estimated on: every replicate must build
+    # that one.
+    changed <- .hzr_bootstrap_changed_design(object, stored, orig_data)
+    if (length(changed) > 0L) {
+      stop("hzr_bootstrap(): evaluated on the data the fit kept, ",
+           paste(changed, collapse = " and "), " no longer ",
+           if (length(changed) == 1L) "gives" else "give",
+           " the values the model was fitted to. Something it reads, such as ",
+           "a cutoff, a helper function or `options(\"contrasts\")`, has ",
+           "changed since the fit, or an earlier version of this package ",
+           "read the formula differently. The replicates would be of another ",
+           "model. Restore what changed, or refit, and bootstrap that.",
+           call. = FALSE)
+    }
+    # The formula just checked is the one the replicates use.
+    if (!is.null(stored)) cl$formula <- stored
   }
 
   # A design matrix passed directly as `x` on the vector interface is never
@@ -2933,9 +3028,10 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
   # lookup. Re-evaluating `cl$weights` in `parent.frame()` is fragile -- the
   # original symbol/expression may no longer be in scope, or may now resolve to
   # a different value -- so fall back to it only for objects fitted before
-  # weights were stored on `object$data`. Each replicate's call is then given
-  # the resampled values.
-  orig_weights <- if (!is.null(object$data$weights)) {
+  # weights were stored on `object$data`. A stored NULL is an unweighted fit,
+  # not a missing record. Each replicate's call is then given the resampled
+  # values.
+  orig_weights <- if ("weights" %in% names(object$data)) {
     object$data$weights
   } else if (!is.null(cl$weights)) {
     eval(cl$weights, envir = parent.frame())
@@ -2945,6 +3041,11 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
   # Event weights (#840) are only ever stored, never re-evaluated: they did
   # not exist before `object$data` carried them.
   orig_event_weights <- object$data$event_weights
+  # A fit without them can still name them in its call (`weights = w`, `w`
+  # NULL). Left there, each replicate would look the name up again and use
+  # whatever it holds now.
+  if (is.null(orig_weights)) cl$weights <- NULL
+  if (is.null(orig_event_weights)) cl$event_weights <- NULL
 
   # Select-mode: fail loud on a structurally invalid scope (wrong type, an
   # unnamed list for a multiphase fit, an unknown phase name) up front, by
@@ -3066,8 +3167,10 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
 
   # Replicate calls carry the resampled rows as values. Every other argument
   # the user passed by symbol (theta, phases, control) only exists in the
-  # environment the call was written in, so they are evaluated there. Falls
-  # back to parent.frame() for objects fitted before call_env was stored.
+  # environment the call was written in, so they are evaluated in an empty
+  # child of it: an argument that assigns with `<-` then changes neither the
+  # fit nor the next replicate. Falls back to parent.frame() for objects
+  # fitted before call_env was stored.
   eval_env <- object$call_env %||% parent.frame()
 
   # Run on the original after every refusal above, so those name what is
@@ -3232,7 +3335,7 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
             cl_base[[a]] <- boot_vec[[a]]
           }
           cl_base$fit <- TRUE
-          base_boot <- eval(cl_base, envir = eval_env)
+          base_boot <- eval(cl_base, envir = new.env(parent = eval_env))
           pfm_state$base_fit <- base_boot
           # The same reason refit mode records below, rather than whatever
           # `$` on a non-list says, or a missing objective's "did not
@@ -3282,7 +3385,7 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
             cl_boot[[a]] <- boot_vec[[a]]
           }
           cl_boot$fit <- TRUE
-          eval(cl_boot, envir = eval_env)
+          eval(cl_boot, envir = new.env(parent = eval_env))
         }, hzr_possible_false_maximum = pfm_flag)),
         # Keep the condition: its message is the replicate's failure reason.
         error = function(e) e
