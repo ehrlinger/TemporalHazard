@@ -262,7 +262,10 @@ standard errors depend on their units: multiply them all by k and every
 with the same event weights; the log-likelihood scales with their units
 and the parameter count does not, so AIC-based selection
 (\code{\link[=hzr_stepwise]{hzr_stepwise()}} with \code{criterion = "aic"}) can choose a different model
-when they are rescaled. \eqn{\exp(-H)} is no longer the probability of
+when they are rescaled. Keep them near 1 on average: the optimizer's
+convergence test is not relative once the log-likelihood is below 1 in
+size, as in SAS, so weights around 0.001 can stop a fit well short of
+its maximum with \code{converged = TRUE}. \eqn{\exp(-H)} is no longer the probability of
 remaining event-free, so \code{predict(type = "survival")} and the
 Kaplan-Meier overlay in \code{\link[=hzr_gof]{hzr_gof()}} do not compare as they do for an
 unweighted fit. An event with weight 0 adds its follow-up and no event.

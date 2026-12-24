@@ -797,7 +797,8 @@
 #' and every change in it scale by about k. Tolerances set on the scale of
 #' unit weights are multiplied by this, the case-weighted mean event weight
 #' over the rows with an event term. A right-censored row's event weight has
-#' no meaning, so it is not read.
+#' no meaning, so it is not read. An event of weight 0 has no event term
+#' either: its likelihood is a censored row's, so it is left out as one.
 #'
 #' @param event_weights `NULL` or a numeric vector the length of `status`.
 #' @param status Status codes.
@@ -809,9 +810,9 @@
   if (is.null(event_weights) || length(event_weights) != length(status)) {
     return(1)
   }
-  ev <- !is.na(status) & status %in% c(1, 2)
   w <- if (length(weights) == length(status)) weights else
     rep(1, length(status))
+  ev <- status %in% c(1, 2) & w * event_weights > 0
   den <- sum(w[ev])
   s <- sum(w[ev] * event_weights[ev]) / den
   if (isTRUE(is.finite(s) && s > 0)) s else 1
@@ -3543,7 +3544,7 @@
           covariate_counts = covariate_counts, x_list = x_list,
           time = coe_time, status = status, time_lower = time_lower,
           weights = weights, total_events = total_events,
-          objective_name = objective_name
+          objective_name = objective_name, event_weights = event_weights
         )
         if (!is.null(coe_boundary)) {
           held$records <- c(held$records, list(coe_boundary))

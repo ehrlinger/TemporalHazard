@@ -201,3 +201,18 @@ test_that("bad input is refused with a message that names the problem", {
   expect_error(hzr_cumhaz_starts(survival::Surv(1:3, c(1, 0, 1)), c(1, 0, 1)),
                "not both")
 })
+
+test_that("the offered mean rate carries its condition: no late phase", {
+  # A late phase too weak to set `late_rising` still inflates the mean rate,
+  # past the edge's own error, so the line that offers it has to say so.
+  moderate <- function(t) h_early_const(t) + 0.5 * (t / 150)^3
+  reads <- read_seeds(moderate, seeds = 1:30)
+  offered <- Filter(function(r) r$constant_low && !r$late_rising, reads)
+  expect_gt(length(offered), 2)
+  med <- function(f) stats::median(vapply(offered, f, numeric(1))) / 0.004
+  expect_gt(med(function(r) r$mu_constant_mean) - 1,
+            1 - med(function(r) r$starts[["mu_constant"]]))
+  out <- utils::capture.output(print(offered[[1L]]))
+  expect_true(any(grepl("the mean rate over the window is", out, fixed = TRUE)))
+  expect_true(any(grepl("only if there is no late phase", out, fixed = TRUE)))
+})

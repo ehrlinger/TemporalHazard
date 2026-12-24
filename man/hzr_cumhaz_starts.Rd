@@ -111,10 +111,13 @@ is the rate at the start of the window, and a bend that size pulls it
 below the rate an early-plus-constant fit finds. When \code{late_rising} is
 \code{FALSE}, \code{mu_constant_mean}, the constant rate that carries the same
 cumulative hazard as line and bend together by the end of the window
-(\code{mu_c + b * t_end}), is the better guide. On simulated
-early-plus-constant data with no late phase, the flag fires on a few
-draws at n = 300 to 500, and on those draws the edge's slope usually
-reads low and \code{mu_constant_mean} usually reads closer to the truth.
+(\code{mu_c + b * t_end}), is the better guide if there is no late phase.
+On simulated early-plus-constant data with no late phase, the flag
+fires on about one draw in five at n = 300 to 500, and on those draws
+the edge's slope usually reads low and \code{mu_constant_mean} usually reads
+closer to the truth. A late phase too weak to set \code{late_rising} inflates
+the mean too: in simulation it read about 25\% to 75\% high, more with a
+stronger late phase, where the edge's slope read at most 20\% low.
 When \code{late_rising} is also \code{TRUE}, do not use \code{mu_constant_mean}: it
 carries the late phase's hazard too and reads high (about twice the
 true constant rate in simulation). Add a late phase instead, and start
