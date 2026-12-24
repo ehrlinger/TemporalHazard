@@ -214,7 +214,8 @@ fit
 #>   engine:       native-r-m2 
 #>   log-lik:      -210.473 
 #>   converged:    TRUE 
-#>   gradient:     relative 2.4e-06 (SAS/C requires <= 6.06e-06; met)
+#>   gradient:     2.4e-06 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 2.4e-06 (SAS/C requires <= 6.06e-06; met)
 #>   Limit check: none found
 #> 
 #> 

@@ -346,29 +346,31 @@ objective under `objective = "sas"`
 ([`summary()`](https://rdrr.io/r/base/summary.html) reports which, as
 its `objective`); `converged`, `se`, `vcov`, `counts`, `message`, and
 `rel_gradient`, `rel_gradient_reason` and `polish_code` and
-`polish_unkept`, the SAS/C acceptance test described under
-"Convergence"; all `NULL` when `fit = FALSE`; multiphase fits add
-`starts`, one row per optimisation start with its `status` (`"ok"`,
-`"nonconverged"`, `"infeasible"`, `"nonfinite"` or `"error"`),
-`objective` (on the same scale as the fit's, so the best start has the
-largest; `NA` unless the start reached a point where the likelihood is
-defined, and recorded as the optimizer returned it, before any
-Conservation of Events adjustment to the conserved phase's scale),
-`convergence` (the [`optim`](https://rdrr.io/r/stats/optim.html) code,
-`0` for success), whether it was the `best` and so the reported fit, the
-`message` of any error, and `coords`: each start is searched twice when
-the fit has covariates, on the raw parameters and with each covariate
-coefficient measured per standard deviation of its covariate, and
-`coords` names the search kept, `"raw"` or `"standardised"`. The
-standardised search is kept only when it reaches a higher objective by
-more than `1e-6` relative; a tie goes to the raw search. A kept restart
-for a `nu` near 0 (see "Convergence") is a standardised one. A start
-that stops at `maxit` has a finite `objective` and can win the
-selection, so `status` distinguishes it from one that converged. Every
-fit carries `weak`, which takes one of three values: a list, when the
-likelihood is near-flat along a parameter combination, giving the
-`params` spanning that direction, their squared loadings (`weights`),
-the strongest pairwise `correlation` among them, the Hessian `rcond` and
+`polish_unkept`, the SAS/C acceptance test, and `unit_gradient` and
+`settled`, the test that does not depend on a covariate's units and the
+second search it calls for, all described under "Convergence"; all
+`NULL` when `fit = FALSE`; multiphase fits add `starts`, one row per
+optimisation start with its `status` (`"ok"`, `"nonconverged"`,
+`"infeasible"`, `"nonfinite"` or `"error"`), `objective` (on the same
+scale as the fit's, so the best start has the largest; `NA` unless the
+start reached a point where the likelihood is defined, and recorded as
+the optimizer returned it, before any Conservation of Events adjustment
+to the conserved phase's scale), `convergence` (the
+[`optim`](https://rdrr.io/r/stats/optim.html) code, `0` for success),
+whether it was the `best` and so the reported fit, the `message` of any
+error, and `coords`: each start is searched twice when the fit has
+covariates, on the raw parameters and with each covariate coefficient
+measured per standard deviation of its covariate, and `coords` names the
+search kept, `"raw"` or `"standardised"`. The standardised search is
+kept only when it reaches a higher objective by more than `1e-6`
+relative; a tie goes to the raw search. A kept restart for a `nu` near 0
+(see "Convergence") is a standardised one. A start that stops at `maxit`
+has a finite `objective` and can win the selection, so `status`
+distinguishes it from one that converged. Every fit carries `weak`,
+which takes one of three values: a list, when the likelihood is
+near-flat along a parameter combination, giving the `params` spanning
+that direction, their squared loadings (`weights`), the strongest
+pairwise `correlation` among them, the Hessian `rcond` and
 `n_directions`, the number of near-flat directions found (when a single
 parameter carries the direction on its own, the list has one `params`
 entry, `single = TRUE`, its `estimate`, and `correlation = NA`, and
@@ -805,14 +807,26 @@ optimum only on a different test, the relative gradient \\\max_i \|g_i\|
 and `hazard()` applies it too: when the optimizer reports convergence
 and the test fails, the fit is continued with
 [`stats::nlm()`](https://rdrr.io/r/stats/nlm.html) at SAS's tolerances,
-and the continued point is kept if it improves the log-likelihood. A
-multiphase fit that still fails the test with an early-phase `nu` below
-0.01 in size is restarted from where it stopped with that `nu` rescaled,
-because a `nu` at its limit of 0 can stop the other parameters from
-moving. The restart is kept only if it is better, and `fit$fit$message`
-says so. A fit whose maximum is at the limit can still fail the test
-afterwards, because the likelihood goes on rising toward the values the
-model does not allow.
+and the continued point is kept if it improves the log-likelihood.
+
+SAS's number depends on the units a covariate is measured in: the same
+sound fit can pass with a covariate in kilograms and fail with it in
+milligrams. `hazard()` therefore judges the fit by the same test taken
+per standard deviation of each covariate, `fit$fit$unit_gradient`, and
+leaves out a shape `nu` or `m` that is pressed against its limit of 0,
+where a slope is expected. A fit that fails that test is searched again
+from where it stopped, with each parameter measured in units of its own
+standard error, and a better fit is kept. `fit$fit$settled` records the
+outcome: `NA` when no second search was needed (or `control$maxit` had
+already run out), `"improved"`, `"no better point"`, or `"limit"` when
+the only better fit found has a shape parameter at a limit, is further
+from passing the test than the fit it would replace, usually because a
+parameter is running off to one, or gains too little to be worth losing
+the standard errors. `hazard()` keeps the fit it had. "No better point"
+does not prove a maximum, but nothing better was found nearby.
+[`print()`](https://rdrr.io/r/base/print.html) and
+[`summary()`](https://rdrr.io/r/base/summary.html) show this result, and
+SAS's number on a line of its own.
 
 Every fit records the result in `fit$fit$rel_gradient` and, when the
 continuation improved the fit, its termination code in
@@ -840,26 +854,23 @@ iteration limit (raise `control$maxit`), and code 5, where the
 log-likelihood, or the SAS objective under `objective = "sas"`, kept
 rising along some direction and the model may have no maximum. Codes 2
 and 3, where SAS/C prints a caution, are recorded without one, except
-for the single-distribution fits: there a converged fit with a relative
-gradient above 1e-3 that did not stop on code 4 or 5 (in practice code 2
-or 3, or no code, which is recorded only when the continuation's point
-was kept: none is when it found no better point,
+for the single-distribution fits: there a converged fit with a
+`unit_gradient` above 1e-3 that did not stop on code 4 or 5 (in practice
+code 2 or 3, or no code, which is recorded only when the continuation's
+point was kept: none is when it found no better point,
 [`stats::nlm()`](https://rdrr.io/r/stats/nlm.html) raised an error, or
 its minimum was not finite) warns, with class
 `"hzr_possible_false_maximum"`, that the fit may not be a maximum, and
 suggests other starting values or centring or rescaling the covariates.
-Badly scaled covariates can put a good fit above 1e-3, where a restart
-does not help and rescaling does.
 [`hzr_bootstrap()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_bootstrap.md)
 counts the replicates in which any fit (the base refit, a stepwise refit
 or the final fit) meets the same rule, and warns once. Such a stop can
 be a false maximum far below the best one from an ordinary start, and
 the gradient test alone cannot always tell it from a good fit, so
 `converged` is left as it is. The warning is not a guarantee: a fit can
-stop short of its maximum with a relative gradient below 1e-3 and raise
-nothing. The test is relative to the size of the log-likelihood, so a
-fit that meets it is within SAS's tolerance of the maximum, not exactly
-at it.
+stop short of its maximum with a gradient below 1e-3 and raise nothing.
+The test is relative to the size of the log-likelihood, so a fit that
+meets it is within SAS's tolerance of the maximum, not exactly at it.
 
 The optimizer treats a score it cannot use as zero, so it can stop on
 those zeros far from the maximum. For the single-distribution fits
@@ -974,7 +985,8 @@ summary(fit)
 #>   dist:         weibull 
 #>   engine:       native-r-m2 
 #>   converged:    TRUE 
-#>   gradient:     relative 1.24e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#>   gradient:     1.24e-06 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 1.24e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -89.5172 
 #> 
 #>   Not done in this run: none
@@ -1012,20 +1024,21 @@ summary(fit2)
 #>   dist:         weibull 
 #>   engine:       native-r-m2 
 #>   converged:    TRUE 
-#>   gradient:     relative 3.9e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#>   gradient:     7.27e-07 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 5.48e-06 (SAS/C requires <= 6.06e-06; met)
 #>   log-lik:      -293.553 
 #> 
 #>   Not done in this run: none
-#>   evaluations: fn=36, gr=8
-#>   message:      continued with nlm() for 21 iterations (code 1) 
+#>   evaluations: fn=53, gr=22
+#>   message:      continued with nlm() for 21 iterations (code 1); restarted with the parameters rescaled, log-likelihood up by 9.43e-08 
 #> 
 #> Coefficients:
-#>          estimate   std_error     z_stat      p_value
-#> mu    0.121938323 0.062299561  1.9572902 5.031335e-02
-#> nu    1.143693955 0.084297244 13.5673944 6.250475e-42
-#> beta1 0.001710112 0.008807807  0.1941586 8.460517e-01
-#> beta2 0.156102262 0.090593058  1.7231151 8.486772e-02
-#> beta3 0.017258365 0.362941256  0.0475514 9.620738e-01
+#>          estimate  std_error      z_stat      p_value
+#> mu    0.121945239 0.06230315  1.95728845 5.031356e-02
+#> nu    1.143693612 0.08429713 13.56740874 6.249249e-42
+#> beta1 0.001709381 0.00880783  0.19407518 8.461170e-01
+#> beta2 0.156089942 0.09059311  1.72297800 8.489250e-02
+#> beta3 0.017414360 0.36292196  0.04798376 9.617292e-01
 
 # \donttest{
 # -- Parametric survival with Kaplan-Meier overlay -----------------
@@ -1085,7 +1098,8 @@ summary(fit_mp)
 #>   phase 2:      late - cdf (late risk)
 #>   engine:       native-r-m2 
 #>   converged:    TRUE 
-#>   gradient:     relative 3.75e-10 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#>   gradient:     3.75e-10 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 3.75e-10 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -321.926 
 #>   Limit check: none found
 #> 

@@ -71,20 +71,21 @@ summary(fit)
 #>   dist:         weibull 
 #>   engine:       native-r-m2 
 #>   converged:    TRUE 
-#>   gradient:     relative 3.9e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#>   gradient:     7.27e-07 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 5.48e-06 (SAS/C requires <= 6.06e-06; met)
 #>   log-lik:      -293.553 
 #> 
 #>   Not done in this run: none
-#>   evaluations: fn=36, gr=8
-#>   message:      continued with nlm() for 21 iterations (code 1) 
+#>   evaluations: fn=53, gr=22
+#>   message:      continued with nlm() for 21 iterations (code 1); restarted with the parameters rescaled, log-likelihood up by 9.43e-08 
 #> 
 #> Coefficients:
-#>          estimate   std_error     z_stat      p_value
-#> mu    0.121938323 0.062299561  1.9572902 5.031335e-02
-#> nu    1.143693955 0.084297244 13.5673944 6.250475e-42
-#> beta1 0.001710112 0.008807807  0.1941586 8.460517e-01
-#> beta2 0.156102262 0.090593058  1.7231151 8.486772e-02
-#> beta3 0.017258365 0.362941256  0.0475514 9.620738e-01
+#>          estimate  std_error      z_stat      p_value
+#> mu    0.121945239 0.06230315  1.95728845 5.031356e-02
+#> nu    1.143693612 0.08429713 13.56740874 6.249249e-42
+#> beta1 0.001709381 0.00880783  0.19407518 8.461170e-01
+#> beta2 0.156089942 0.09059311  1.72297800 8.489250e-02
+#> beta3 0.017414360 0.36292196  0.04798376 9.617292e-01
 ```
 
 ## Prediction workflow
@@ -125,13 +126,13 @@ new_patients$cumulative_hazard <- predict(fit, newdata = pred_input, type = "cum
 
 new_patients
 #>   time age nyha shock linear_predictor hazard_multiplier  survival
-#> 1  0.5  50    1     0        0.2416078          1.273295 0.9493898
-#> 2  1.5  65    3     0        0.5794640          1.785081 0.7743077
-#> 3  3.0  75    4     1        0.7699258          2.159606 0.5047351
+#> 1  0.5  50    1     0        0.2415590          1.273233 0.9493890
+#> 2  1.5  65    3     0        0.5793796          1.784931 0.7743115
+#> 3  3.0  75    4     1        0.7699777          2.159718 0.5046946
 #>   cumulative_hazard
-#> 1         0.0519358
-#> 2         0.2557859
-#> 3         0.6837216
+#> 1        0.05193669
+#> 2        0.25578106
+#> 3        0.68380171
 ```
 
 ## Visualizing predicted survival
@@ -278,7 +279,8 @@ summary(fit_mp)
 #>   phase 3:      late - g3 (late risk)
 #>   engine:       native-r-m2 
 #>   converged:    TRUE 
-#>   gradient:     relative 9.29e-07 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#>   gradient:     9.29e-07 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 9.29e-07 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -3740.52 
 #>   Limit check: none found
 #> 

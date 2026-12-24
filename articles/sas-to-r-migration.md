@@ -499,7 +499,7 @@ hzr_bootstrap(fit, n_boot = 20)  # small for vignette build
 #>        age 20 100 -0.0028 0.0016 -0.0070 0.0002  -0.0061  -0.0003
 #>     status 20 100  0.7053 0.2266  0.3261 1.0926   0.3525   1.0779
 #>        mal 20 100  0.4601 0.3280 -0.2047 0.9677  -0.1301   0.9321
-#>     com_iv 20 100  0.7384 0.3397  0.0757 1.3481   0.1426   1.3177
+#>     com_iv 20 100  0.7384 0.3397  0.0757 1.3481   0.1427   1.3177
 ```
 
 ``` r
@@ -629,36 +629,37 @@ summary(fit)
 #>   phase 2:      constant - constant (flat rate)
 #>   engine:       native-r-m2 
 #>   converged:    TRUE 
-#>   gradient:     relative 0.00328 (SAS/C requires <= 6.06e-06; not met, nlm code 1)
+#>   gradient:     2.46e-07 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 0.000149 (SAS/C requires <= 6.06e-06; not met)
 #>   log-lik:      -160.408 
 #>   Limit check: none found
 #> 
 #> 
 #>   Not done in this run: none
-#>   evaluations: fn=67, gr=27
-#>   message:      continued with nlm() for 44 iterations (code 1) 
+#>   evaluations: fn=38, gr=17
+#>   message:      continued with nlm() for 2 iterations (code 2); restarted with the parameters rescaled, log-likelihood up by 1.09e-07 
 #> 
 #> Coefficients (internal scale):
 #> 
 #>   Phase: early (cdf)
-#>                   estimate    std_error    z_stat      p_value
-#>   log_mu     -1.0485881450 7.526911e-01 -1.393119 1.635839e-01
-#>   log_t_half -1.6580550649 3.631461e-01 -4.565807 4.975769e-06
-#>   nu          1.4374184600 1.770557e-01  8.118456 4.721531e-16
-#>   m           1.0000000000           NA        NA           NA
-#>   age        -0.0320556327 9.380715e-03 -3.417184 6.327242e-04
-#>   com_iv      1.3365656292 4.173308e-01  3.202652 1.361682e-03
-#>   mal         0.6872365046 2.671637e-01  2.572343 1.010128e-02
-#>   opmos      -0.0196328991 4.367559e-03 -4.495165 6.951605e-06
-#>   op_age      0.0002086547 5.904499e-05  3.533825 4.095918e-04
-#>   status      0.5169837706 1.571562e-01  3.289618 1.003235e-03
+#>                  estimate    std_error    z_stat      p_value
+#>   log_mu     -1.048588674 7.526909e-01 -1.393120 1.635835e-01
+#>   log_t_half -1.658055935 3.631463e-01 -4.565807 4.975756e-06
+#>   nu          1.437419379 1.770559e-01  8.118449 4.721786e-16
+#>   m           1.000000000           NA        NA           NA
+#>   age        -0.032055532 9.380701e-03 -3.417179 6.327371e-04
+#>   com_iv      1.336565977 4.173308e-01  3.202654 1.361675e-03
+#>   mal         0.687236510 2.671636e-01  2.572343 1.010128e-02
+#>   opmos      -0.019632882 4.367559e-03 -4.495161 6.951725e-06
+#>   op_age      0.000208654 5.904493e-05  3.533818 4.096033e-04
+#>   status      0.516982950 1.571561e-01  3.289613 1.003252e-03
 #> 
 #>   Phase: constant (constant)
 #>              estimate std_error    z_stat      p_value
-#>   log_mu   -14.638673 3.0330656 -4.826362 1.390495e-06
-#>   inc_surg   1.375294 0.6222340  2.210252 2.708766e-02
-#>   orifice    3.117821 0.8999812  3.464318 5.315784e-04
-#>   status     1.055057 0.5030499  2.097321 3.596514e-02
+#>   log_mu   -14.638665 3.0330659 -4.826359 1.390517e-06
+#>   inc_surg   1.375293 0.6222342  2.210249 2.708788e-02
+#>   orifice    3.117819 0.8999816  3.464314 5.315860e-04
+#>   status     1.055056 0.5030500  2.097318 3.596542e-02
 ```
 
 The `PARMS` and covariate values in this job are the estimates from an
@@ -918,18 +919,19 @@ hundreds.
 >
 >   Two limits on that. An **unknown** keyword is *recorded, not
 >   refused*: a `%repeat` call brings a DATA step’s own keywords through
->   the same parser, so refusing them would flag jobs that run. And an
->   operand carrying a **macro reference** gets no syntax verdict at
->   all, because SAS expands it before `PROC HAZARD` reads the
->   statement, so the translation cannot know what arrived. It still
->   warns on a job whose phases were built: the unread operand may be
->   the one that sets a shape, and the emitted phase would otherwise
->   carry SAS’s default where the job wrote something else.
+>   the same parser, so refusing them would flag jobs that run. And a
+>   `PROC HAZARD` step that holds a **macro reference** (`&VARS`,
+>   `%SCREEN(...)`) is not translated at all. SAS expands it before the
+>   procedure reads the step, so the translation cannot know what
+>   arrived. The warning names the references and suggests a way round:
+>   run the job once in SAS with `options mprint;` and translate the
+>   expanded step from its log.
 >
 >   Where no fit can stand in, the job’s fit is bound to `NULL` under
 >   the same warning, and the document renders the other jobs. That
->   covers a syntax error that leaves no model, no phase selected, no
->   `DATA=`, and a `SETG1` or `SETG3` entry refusal whose phases
+>   covers a macro reference, a syntax error that leaves no model, no
+>   phase selected, no `DATA=`, and a `SETG1` or `SETG3` entry refusal
+>   whose phases
 >   [`hzr_phase()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_phase.md)
 >   will not build. Before 1.4.2 that last case emitted the fit anyway,
 >   and

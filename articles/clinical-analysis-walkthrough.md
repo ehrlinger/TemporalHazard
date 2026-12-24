@@ -193,7 +193,8 @@ summary(fit_weib)
 #>   dist:         weibull 
 #>   engine:       native-r-m2 
 #>   converged:    TRUE 
-#>   gradient:     relative 5.78e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#>   gradient:     5.78e-06 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 5.78e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -1862.37 
 #> 
 #>   Not done in this run: none
@@ -290,7 +291,8 @@ summary(fit_mp)
 #>   phase 2:      constant - constant (flat rate)
 #>   engine:       native-r-m2 
 #>   converged:    TRUE 
-#>   gradient:     relative 2.55e-06 (SAS/C requires <= 6.06e-06; met)
+#>   gradient:     2.55e-06 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 2.55e-06 (SAS/C requires <= 6.06e-06; met)
 #>   log-lik:      -1851.8 
 #>   Limit check: none found
 #> 
@@ -573,14 +575,14 @@ The `$steps` table records every accepted action with its p-value:
 fit_step$steps[, c("step_num", "action", "variable", "phase",
                    "p_value")]
 #>    step_num action variable    phase      p_value
-#> 1         1  enter   i_path    early 8.743824e-45
+#> 1         1  enter   i_path    early 8.742781e-45
 #> 2         2  enter     nyha    early 1.014299e-20
 #> 3         3  enter    black constant 6.190650e-07
 #> 4         4  enter  double_    early 2.212047e-03
 #> 5         5  enter   mitral    early 2.018676e-03
-#> 6         6  enter  age_cop    early 1.604923e-03
-#> 7         7  enter   i_path constant 5.355422e-03
-#> 8         8   drop   i_path    early 1.802737e-01
+#> 6         6  enter  age_cop    early 1.604233e-03
+#> 7         7  enter   i_path constant 5.355664e-03
+#> 8         8   drop   i_path    early 1.803265e-01
 #> 9         9  enter  ao_pinc    early 1.063226e-02
 #> 10       10  enter  age_cop constant 3.816021e-02
 ```
@@ -594,11 +596,11 @@ final fit’s phase formulas:
 lapply(fit_step$fit$phases, `[[`, "formula")
 #> $early
 #> ~nyha + double_ + mitral + age_cop + ao_pinc
-#> <environment: 0x55b6c15c6598>
+#> <environment: 0x55a162c5d228>
 #> 
 #> $constant
 #> ~black + i_path + age_cop
-#> <environment: 0x55b6c2d1c6a0>
+#> <environment: 0x55a16160a0a8>
 ```
 
 ### 5.2 4b. Refit with the shape free
@@ -636,35 +638,36 @@ summary(fit_mv)
 #>   phase 2:      constant - constant (flat rate)
 #>   engine:       native-r-m2 
 #>   converged:    TRUE 
-#>   gradient:     relative 3.9e-07 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#>   gradient:     2.84e-07 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 1.86e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -1775.19 
 #>   Limit check: none found
 #> 
 #> 
 #>   Not done in this run: none
-#>   evaluations: fn=125, gr=33
-#>   message:      continued with nlm() for 153 iterations (code 1) 
+#>   evaluations: fn=130, gr=35
+#>   message:      continued with nlm() for 163 iterations (code 1) 
 #> 
 #> Coefficients (internal scale):
 #> 
 #>   Phase: early (cdf)
-#>                 estimate   std_error     z_stat      p_value
-#>   log_mu     -7.43487555 0.734339011 -10.124582 4.298112e-24
-#>   log_t_half  1.33879613 0.794915287   1.684200 9.214307e-02
-#>   nu          1.96467673 0.239974348   8.187028 2.677556e-16
-#>   m           1.00000000          NA         NA           NA
-#>   nyha        1.05810614 0.141790630   7.462455 8.492528e-14
-#>   double_     1.03014395 0.249858675   4.122906 3.741216e-05
-#>   mitral      1.08683845 0.252512036   4.304106 1.676617e-05
-#>   age_cop     0.02536578 0.007988222   3.175397 1.496314e-03
-#>   ao_pinc     0.64682699 0.252410219   2.562602 1.038910e-02
+#>                estimate   std_error     z_stat      p_value
+#>   log_mu     -7.4348622 0.734339614 -10.124556 4.299273e-24
+#>   log_t_half  1.3388223 0.794930280   1.684201 9.214286e-02
+#>   nu          1.9646826 0.239977231   8.186954 2.679198e-16
+#>   m           1.0000000          NA         NA           NA
+#>   nyha        1.0581078 0.141790479   7.462475 8.491243e-14
+#>   double_     1.0301312 0.249858102   4.122865 3.741892e-05
+#>   mitral      1.0868260 0.252511197   4.304071 1.676881e-05
+#>   age_cop     0.0253657 0.007988217   3.175389 1.496356e-03
+#>   ao_pinc     0.6468266 0.252409644   2.562606 1.038898e-02
 #> 
 #>   Phase: constant (constant)
-#>              estimate  std_error     z_stat      p_value
-#>   log_mu  -6.71581593 0.40407680 -16.620147 4.980995e-62
-#>   black    0.92864677 0.21928659   4.234854 2.287000e-05
-#>   i_path   1.47234143 0.38662579   3.808182 1.399921e-04
-#>   age_cop  0.01318237 0.00695704   1.894825 5.811561e-02
+#>              estimate   std_error     z_stat      p_value
+#>   log_mu  -6.71582732 0.404077944 -16.620128 4.982580e-62
+#>   black    0.92865326 0.219286470   4.234886 2.286674e-05
+#>   i_path   1.47234898 0.386624356   3.808216 1.399731e-04
+#>   age_cop  0.01318252 0.006957057   1.894841 5.811352e-02
 ```
 
 The coefficient table shows phase-specific covariate effects. A positive
@@ -937,7 +940,7 @@ expected_by_time <- vapply(gof$time, function(t) {
 }, numeric(1))
 gof$expected_by_time <- expected_by_time
 max(abs(gof$expected_by_time - gof$cum_observed))
-#> [1] 20.29373
+#> [1] 20.29385
 ```
 
 ``` r

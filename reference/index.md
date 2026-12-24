@@ -10,6 +10,8 @@
   : Predict from a hazard model object
 - [`hzr_jacobian()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_jacobian.md)
   : Derivatives behind a prediction's standard errors
+- [`hzr_rmst()`](https://ehrlinger.github.io/TemporalHazard/reference/hzr_rmst.md)
+  : Restricted mean survival time from a fitted hazard model
 - [`coef(`*`<hazard>`*`)`](https://ehrlinger.github.io/TemporalHazard/reference/coef.hazard.md)
   : Extract coefficients from hazard model
 - [`vcov(`*`<hazard>`*`)`](https://ehrlinger.github.io/TemporalHazard/reference/vcov.hazard.md)

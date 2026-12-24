@@ -67,7 +67,8 @@ fit_kul
 #>   engine:       native-r-m2 
 #>   log-lik:      -3935.72 
 #>   converged:    TRUE 
-#>   gradient:     relative 3.13e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#>   gradient:     3.13e-06 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 3.13e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #> 
 #>   Not done in this run: none
 ```
@@ -168,7 +169,8 @@ fit_avc
 #>   engine:       native-r-m2 
 #>   log-lik:      -197.159 
 #>   converged:    TRUE 
-#>   gradient:     relative 4.87e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#>   gradient:     4.87e-06 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 4.87e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #> 
 #>   Not done in this run: none
 ```
@@ -233,7 +235,8 @@ summary(fit_mp)
 #>   phase 2:      constant - constant (flat rate)
 #>   engine:       native-r-m2 
 #>   converged:    TRUE 
-#>   gradient:     relative 1.27e-09 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#>   gradient:     1.27e-09 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 1.27e-09 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -228.029 
 #>   Limit check: none found
 #> 
@@ -344,7 +347,8 @@ fit_death
 #>   engine:       native-r-m2 
 #>   log-lik:      -1820.55 
 #>   converged:    TRUE 
-#>   gradient:     relative 4.55e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#>   gradient:     1.44e-06 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 1.98e-05 (SAS/C requires <= 6.06e-06; not met)
 #> 
 #>   Not done in this run: none
 ```
@@ -376,7 +380,8 @@ fit_pve
 #>   engine:       native-r-m2 
 #>   log-lik:      -391.125 
 #>   converged:    TRUE 
-#>   gradient:     relative 5.55e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#>   gradient:     2.28e-06 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 5.55e-06 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #> 
 #>   Not done in this run: none
 ```
@@ -534,7 +539,8 @@ fit_ic
 #>   engine:       native-r-m2 
 #>   log-lik:      -674.374 
 #>   converged:    TRUE 
-#>   gradient:     relative 3.91e-07 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#>   gradient:     3.91e-07 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 3.91e-07 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #> 
 #>   Not done in this run: none
 ```
@@ -795,8 +801,14 @@ a flat ridge can be short of the maximum.
 then applies SAS/C HAZARD’s own test, a relative gradient of at most
 about 6e-6, and when a stop fails it continues with
 [`stats::nlm()`](https://rdrr.io/r/stats/nlm.html). The result is kept
-in `fit$fit$rel_gradient` and `fit$fit$polish_code`, and
-[`print()`](https://rdrr.io/r/base/print.html) shows it; see the
+in `fit$fit$rel_gradient` and `fit$fit$polish_code`. SAS’s number
+changes with the units of a covariate, so
+[`hazard()`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md)
+judges the fit by the same test per standard deviation of each covariate
+(`fit$fit$unit_gradient`). A fit that fails it is searched again from
+where it stopped, with the parameters rescaled, and a better fit is
+kept. [`print()`](https://rdrr.io/r/base/print.html) shows both numbers
+and says when the second search found nothing better; see the
 “Convergence” section of
 [`?hazard`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md).
 

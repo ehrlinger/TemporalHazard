@@ -60,7 +60,8 @@ summary(fit)
 #>   dist:         weibull 
 #>   engine:       native-r-m2 
 #>   converged:    TRUE 
-#>   gradient:     relative 4.55e-07 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#>   gradient:     4.55e-07 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 4.55e-07 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -52.9685 
 #> 
 #>   Not done in this run: none
@@ -102,7 +103,8 @@ summary(fit_mp)
 #>   phase 2:      late - cdf (late risk)
 #>   engine:       native-r-m2 
 #>   converged:    TRUE 
-#>   gradient:     relative 1.56e-08 (SAS/C requires <= 6.06e-06; met, nlm code 1)
+#>   gradient:     1.56e-08 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 1.56e-08 (SAS/C requires <= 6.06e-06; met, nlm code 1)
 #>   log-lik:      -428.716 
 #>   Limit check: none found
 #> 

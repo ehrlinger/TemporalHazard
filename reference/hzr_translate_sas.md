@@ -166,6 +166,17 @@ three-phase case, not an exotic one). A translated `PROC HAZPRED` block
 asks for confidence limits unless the SAS job says `NOCL`, so such a job
 stops at its [`predict()`](https://rdrr.io/r/stats/predict.html) chunks.
 
+## SAS macros
+
+SAS expands macros before `PROC HAZARD` reads its statements, from
+definitions and `%LET` values that often live outside the job file. The
+translator does not expand them. A `PROC HAZARD` step holding a macro
+reference (`&VARS`, `%SCREEN(...)`) gets one warning that names the
+references, a row in `$untranslated`, and `NULL` in place of its fit;
+the rest of the file is translated. Run the job once in SAS with
+`options mprint;` and translate the expanded step from its log. The
+`%HAZARD( )` and `%HAZPRED( )` wrappers do not count as macros here.
+
 ## Repeated events
 
 A job that builds its fit input with the SAS macro `%repeat` has that

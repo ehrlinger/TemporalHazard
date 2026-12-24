@@ -389,7 +389,9 @@ under <code>objective = "sas"</code> (<code><a href="https://rdrr.io/r/base/summ
 <code>counts</code>, <code>message</code>,
 and <code>rel_gradient</code>, <code>rel_gradient_reason</code> and
 <code>polish_code</code> and <code>polish_unkept</code>, the SAS/C acceptance
-test described under "Convergence";
+test, and <code>unit_gradient</code> and <code>settled</code>, the test that does
+not depend on a covariate's units and the second search it calls for,
+all described under "Convergence";
 all <code>NULL</code> when <code>fit = FALSE</code>; multiphase fits add
 <code>starts</code>, one row per optimisation start with its <code>status</code>
 (<code>"ok"</code>, <code>"nonconverged"</code>, <code>"infeasible"</code>,
@@ -812,14 +814,23 @@ different test, the relative gradient
 \(\max_i |g_i| \max(|x_i|, 1) / \max(|\ell|, 1) \le \epsilon^{1/3}\), about 6e-6, and <code>hazard()</code>
 applies it too: when the optimizer reports convergence and the test fails,
 the fit is continued with <code><a href="https://rdrr.io/r/stats/nlm.html" class="external-link">stats::nlm()</a></code> at SAS's tolerances, and the
-continued point is kept if it improves the log-likelihood.
-A multiphase fit that still fails the test with an early-phase <code>nu</code> below
-0.01 in size is restarted from where it stopped with that <code>nu</code> rescaled,
-because a <code>nu</code> at its limit of 0 can stop the other parameters from moving.
-The restart is kept only if it is better, and <code>fit$fit$message</code> says so. A
-fit whose maximum is at the limit can still fail the test afterwards,
-because the likelihood goes on rising toward the values the model does not
-allow.</p>
+continued point is kept if it improves the log-likelihood.</p>
+<p>SAS's number depends on the units a covariate is measured in: the same
+sound fit can pass with a covariate in kilograms and fail with it in
+milligrams. <code>hazard()</code> therefore judges the fit by the same test taken per
+standard deviation of each covariate, <code>fit$fit$unit_gradient</code>, and leaves
+out a shape <code>nu</code> or <code>m</code> that is pressed against its limit of 0, where a
+slope is expected. A fit that fails that test is searched again from where
+it stopped, with each parameter measured in units of its own standard
+error, and a better fit is kept. <code>fit$fit$settled</code> records the outcome:
+<code>NA</code> when no second search was needed (or <code>control$maxit</code> had already run
+out), <code>"improved"</code>, <code>"no better point"</code>, or <code>"limit"</code> when the only better
+fit found has a shape parameter at a limit, is further from passing the
+test than the fit it would replace, usually because a parameter is running
+off to one, or gains too little to be worth losing the standard errors.
+<code>hazard()</code> keeps the fit it had. "No better point" does not prove a maximum, but nothing better was
+found nearby. <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> and <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> show this result, and SAS's number
+on a line of its own.</p>
 <p>Every fit records the result in <code>fit$fit$rel_gradient</code> and, when the
 continuation improved the fit, its termination code in
 <code>fit$fit$polish_code</code>. When the continuation ran and found no better
@@ -844,21 +855,20 @@ log-likelihood, or the SAS objective under <code>objective = "sas"</code>, kept 
 along some direction and the model may have no maximum. Codes 2 and 3,
 where SAS/C prints a caution, are recorded without
 one, except for the single-distribution fits: there a converged fit with
-a relative gradient above 1e-3 that did not stop on code 4 or 5 (in
+a <code>unit_gradient</code> above 1e-3 that did not stop on code 4 or 5 (in
 practice code 2 or 3, or no code, which is recorded only when the
 continuation's point
 was kept: none is when it found no better point, <code><a href="https://rdrr.io/r/stats/nlm.html" class="external-link">stats::nlm()</a></code> raised
 an error, or its minimum was not finite) warns,
 with class <code>"hzr_possible_false_maximum"</code>, that the fit may not be a
 maximum, and suggests other starting values or centring or rescaling the
-covariates. Badly scaled covariates can put a good fit above 1e-3, where
-a restart does not help and rescaling does. <code><a href="hzr_bootstrap.html">hzr_bootstrap()</a></code> counts
+covariates. <code><a href="hzr_bootstrap.html">hzr_bootstrap()</a></code> counts
 the replicates in which any fit (the base refit, a stepwise refit or the
 final fit) meets the same rule, and warns once. Such a stop can be a false
 maximum far below the best one from an ordinary start, and the gradient
 test alone cannot always tell it from a good fit, so <code>converged</code> is left
 as it is. The warning is not a guarantee: a fit can stop short of its
-maximum with a relative gradient below 1e-3 and raise nothing.
+maximum with a gradient below 1e-3 and raise nothing.
 The test is relative to the size of the log-likelihood, so a fit that
 meets it is within SAS's tolerance of the maximum, not exactly at it.</p>
 <p>The optimizer treats a score it cannot use as zero, so it can stop on
@@ -964,7 +974,8 @@ decomposed hazard plots,
 <span class="r-out co"><span class="r-pr">#&gt;</span>   dist:         weibull </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   engine:       native-r-m2 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   converged:    TRUE </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   gradient:     relative 1.24e-06 (SAS/C requires &lt;= 6.06e-06; met, nlm code 1)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   gradient:     1.24e-06 per covariate SD (met: at most 6.06e-06)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   SAS gradient: relative 1.24e-06 (SAS/C requires &lt;= 6.06e-06; met, nlm code 1)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   log-lik:      -89.5172 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Not done in this run: none</span>
@@ -1002,20 +1013,21 @@ decomposed hazard plots,
 <span class="r-out co"><span class="r-pr">#&gt;</span>   dist:         weibull </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   engine:       native-r-m2 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   converged:    TRUE </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   gradient:     relative 3.9e-06 (SAS/C requires &lt;= 6.06e-06; met, nlm code 1)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   gradient:     7.27e-07 per covariate SD (met: at most 6.06e-06)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   SAS gradient: relative 5.48e-06 (SAS/C requires &lt;= 6.06e-06; met)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   log-lik:      -293.553 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Not done in this run: none</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   evaluations: fn=36, gr=8</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   message:      continued with nlm() for 21 iterations (code 1) </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   evaluations: fn=53, gr=22</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   message:      continued with nlm() for 21 iterations (code 1); restarted with the parameters rescaled, log-likelihood up by 9.43e-08 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Coefficients:</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>          estimate   std_error     z_stat      p_value</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> mu    0.121938323 0.062299561  1.9572902 5.031335e-02</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> nu    1.143693955 0.084297244 13.5673944 6.250475e-42</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> beta1 0.001710112 0.008807807  0.1941586 8.460517e-01</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> beta2 0.156102262 0.090593058  1.7231151 8.486772e-02</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> beta3 0.017258365 0.362941256  0.0475514 9.620738e-01</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          estimate  std_error      z_stat      p_value</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> mu    0.121945239 0.06230315  1.95728845 5.031356e-02</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> nu    1.143693612 0.08429713 13.56740874 6.249249e-42</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> beta1 0.001709381 0.00880783  0.19407518 8.461170e-01</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> beta2 0.156089942 0.09059311  1.72297800 8.489250e-02</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> beta3 0.017414360 0.36292196  0.04798376 9.617292e-01</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># \donttest{</span></span></span>
 <span class="r-in"><span><span class="co"># -- Parametric survival with Kaplan-Meier overlay -----------------</span></span></span>
@@ -1075,7 +1087,8 @@ decomposed hazard plots,
 <span class="r-out co"><span class="r-pr">#&gt;</span>   phase 2:      late - cdf (late risk)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   engine:       native-r-m2 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   converged:    TRUE </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   gradient:     relative 3.75e-10 (SAS/C requires &lt;= 6.06e-06; met, nlm code 1)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   gradient:     3.75e-10 per covariate SD (met: at most 6.06e-06)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   SAS gradient: relative 3.75e-10 (SAS/C requires &lt;= 6.06e-06; met, nlm code 1)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   log-lik:      -321.926 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Limit check: none found</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>

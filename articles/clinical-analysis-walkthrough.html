@@ -227,7 +227,8 @@ Figure 1: Kaplan-Meier survival estimate after valve replacement
 <span><span class="co">#&gt;   dist:         weibull </span></span>
 <span><span class="co">#&gt;   engine:       native-r-m2 </span></span>
 <span><span class="co">#&gt;   converged:    TRUE </span></span>
-<span><span class="co">#&gt;   gradient:     relative 5.78e-06 (SAS/C requires &lt;= 6.06e-06; met, nlm code 1)</span></span>
+<span><span class="co">#&gt;   gradient:     5.78e-06 per covariate SD (met: at most 6.06e-06)</span></span>
+<span><span class="co">#&gt;   SAS gradient: relative 5.78e-06 (SAS/C requires &lt;= 6.06e-06; met, nlm code 1)</span></span>
 <span><span class="co">#&gt;   log-lik:      -1862.37 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   Not done in this run: none</span></span>
@@ -307,7 +308,8 @@ Figure 2: Single Weibull vs. Kaplan-Meier
 <span><span class="co">#&gt;   phase 2:      constant - constant (flat rate)</span></span>
 <span><span class="co">#&gt;   engine:       native-r-m2 </span></span>
 <span><span class="co">#&gt;   converged:    TRUE </span></span>
-<span><span class="co">#&gt;   gradient:     relative 2.55e-06 (SAS/C requires &lt;= 6.06e-06; met)</span></span>
+<span><span class="co">#&gt;   gradient:     2.55e-06 per covariate SD (met: at most 6.06e-06)</span></span>
+<span><span class="co">#&gt;   SAS gradient: relative 2.55e-06 (SAS/C requires &lt;= 6.06e-06; met)</span></span>
 <span><span class="co">#&gt;   log-lik:      -1851.8 </span></span>
 <span><span class="co">#&gt;   Limit check: none found</span></span>
 <span><span class="co">#&gt; </span></span>
@@ -551,14 +553,14 @@ Figure 5: Decile calibration: age vs. logit(P(death))
 <code class="sourceCode R"><span><span class="va">fit_step</span><span class="op">$</span><span class="va">steps</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"step_num"</span>, <span class="st">"action"</span>, <span class="st">"variable"</span>, <span class="st">"phase"</span>,</span>
 <span>                   <span class="st">"p_value"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;    step_num action variable    phase      p_value</span></span>
-<span><span class="co">#&gt; 1         1  enter   i_path    early 8.743824e-45</span></span>
+<span><span class="co">#&gt; 1         1  enter   i_path    early 8.742781e-45</span></span>
 <span><span class="co">#&gt; 2         2  enter     nyha    early 1.014299e-20</span></span>
 <span><span class="co">#&gt; 3         3  enter    black constant 6.190650e-07</span></span>
 <span><span class="co">#&gt; 4         4  enter  double_    early 2.212047e-03</span></span>
 <span><span class="co">#&gt; 5         5  enter   mitral    early 2.018676e-03</span></span>
-<span><span class="co">#&gt; 6         6  enter  age_cop    early 1.604923e-03</span></span>
-<span><span class="co">#&gt; 7         7  enter   i_path constant 5.355422e-03</span></span>
-<span><span class="co">#&gt; 8         8   drop   i_path    early 1.802737e-01</span></span>
+<span><span class="co">#&gt; 6         6  enter  age_cop    early 1.604233e-03</span></span>
+<span><span class="co">#&gt; 7         7  enter   i_path constant 5.355664e-03</span></span>
+<span><span class="co">#&gt; 8         8   drop   i_path    early 1.803265e-01</span></span>
 <span><span class="co">#&gt; 9         9  enter  ao_pinc    early 1.063226e-02</span></span>
 <span><span class="co">#&gt; 10       10  enter  age_cop constant 3.816021e-02</span></span></code></pre></div>
 </div>
@@ -568,11 +570,11 @@ Figure 5: Decile calibration: age vs. logit(P(death))
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="va">fit_step</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">phases</span>, <span class="va">`[[`</span>, <span class="st">"formula"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; $early</span></span>
 <span><span class="co">#&gt; ~nyha + double_ + mitral + age_cop + ao_pinc</span></span>
-<span><span class="co">#&gt; &lt;environment: 0x55b6c15c6598&gt;</span></span>
+<span><span class="co">#&gt; &lt;environment: 0x55a162c5d228&gt;</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $constant</span></span>
 <span><span class="co">#&gt; ~black + i_path + age_cop</span></span>
-<span><span class="co">#&gt; &lt;environment: 0x55b6c2d1c6a0&gt;</span></span></code></pre></div>
+<span><span class="co">#&gt; &lt;environment: 0x55a16160a0a8&gt;</span></span></code></pre></div>
 </div>
 </section><section class="level3" data-number="5.2"><h3 data-number="5.2" id="b--refit-with-the-shape-free">
 <span class="header-section-number">5.2</span> 4b. Refit with the shape free<a class="anchor" aria-label="anchor" href="#b--refit-with-the-shape-free"></a>
@@ -606,35 +608,36 @@ Figure 5: Decile calibration: age vs. logit(P(death))
 <span><span class="co">#&gt;   phase 2:      constant - constant (flat rate)</span></span>
 <span><span class="co">#&gt;   engine:       native-r-m2 </span></span>
 <span><span class="co">#&gt;   converged:    TRUE </span></span>
-<span><span class="co">#&gt;   gradient:     relative 3.9e-07 (SAS/C requires &lt;= 6.06e-06; met, nlm code 1)</span></span>
+<span><span class="co">#&gt;   gradient:     2.84e-07 per covariate SD (met: at most 6.06e-06)</span></span>
+<span><span class="co">#&gt;   SAS gradient: relative 1.86e-06 (SAS/C requires &lt;= 6.06e-06; met, nlm code 1)</span></span>
 <span><span class="co">#&gt;   log-lik:      -1775.19 </span></span>
 <span><span class="co">#&gt;   Limit check: none found</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   Not done in this run: none</span></span>
-<span><span class="co">#&gt;   evaluations: fn=125, gr=33</span></span>
-<span><span class="co">#&gt;   message:      continued with nlm() for 153 iterations (code 1) </span></span>
+<span><span class="co">#&gt;   evaluations: fn=130, gr=35</span></span>
+<span><span class="co">#&gt;   message:      continued with nlm() for 163 iterations (code 1) </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Coefficients (internal scale):</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   Phase: early (cdf)</span></span>
-<span><span class="co">#&gt;                 estimate   std_error     z_stat      p_value</span></span>
-<span><span class="co">#&gt;   log_mu     -7.43487555 0.734339011 -10.124582 4.298112e-24</span></span>
-<span><span class="co">#&gt;   log_t_half  1.33879613 0.794915287   1.684200 9.214307e-02</span></span>
-<span><span class="co">#&gt;   nu          1.96467673 0.239974348   8.187028 2.677556e-16</span></span>
-<span><span class="co">#&gt;   m           1.00000000          NA         NA           NA</span></span>
-<span><span class="co">#&gt;   nyha        1.05810614 0.141790630   7.462455 8.492528e-14</span></span>
-<span><span class="co">#&gt;   double_     1.03014395 0.249858675   4.122906 3.741216e-05</span></span>
-<span><span class="co">#&gt;   mitral      1.08683845 0.252512036   4.304106 1.676617e-05</span></span>
-<span><span class="co">#&gt;   age_cop     0.02536578 0.007988222   3.175397 1.496314e-03</span></span>
-<span><span class="co">#&gt;   ao_pinc     0.64682699 0.252410219   2.562602 1.038910e-02</span></span>
+<span><span class="co">#&gt;                estimate   std_error     z_stat      p_value</span></span>
+<span><span class="co">#&gt;   log_mu     -7.4348622 0.734339614 -10.124556 4.299273e-24</span></span>
+<span><span class="co">#&gt;   log_t_half  1.3388223 0.794930280   1.684201 9.214286e-02</span></span>
+<span><span class="co">#&gt;   nu          1.9646826 0.239977231   8.186954 2.679198e-16</span></span>
+<span><span class="co">#&gt;   m           1.0000000          NA         NA           NA</span></span>
+<span><span class="co">#&gt;   nyha        1.0581078 0.141790479   7.462475 8.491243e-14</span></span>
+<span><span class="co">#&gt;   double_     1.0301312 0.249858102   4.122865 3.741892e-05</span></span>
+<span><span class="co">#&gt;   mitral      1.0868260 0.252511197   4.304071 1.676881e-05</span></span>
+<span><span class="co">#&gt;   age_cop     0.0253657 0.007988217   3.175389 1.496356e-03</span></span>
+<span><span class="co">#&gt;   ao_pinc     0.6468266 0.252409644   2.562606 1.038898e-02</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   Phase: constant (constant)</span></span>
-<span><span class="co">#&gt;              estimate  std_error     z_stat      p_value</span></span>
-<span><span class="co">#&gt;   log_mu  -6.71581593 0.40407680 -16.620147 4.980995e-62</span></span>
-<span><span class="co">#&gt;   black    0.92864677 0.21928659   4.234854 2.287000e-05</span></span>
-<span><span class="co">#&gt;   i_path   1.47234143 0.38662579   3.808182 1.399921e-04</span></span>
-<span><span class="co">#&gt;   age_cop  0.01318237 0.00695704   1.894825 5.811561e-02</span></span></code></pre></div>
+<span><span class="co">#&gt;              estimate   std_error     z_stat      p_value</span></span>
+<span><span class="co">#&gt;   log_mu  -6.71582732 0.404077944 -16.620128 4.982580e-62</span></span>
+<span><span class="co">#&gt;   black    0.92865326 0.219286470   4.234886 2.286674e-05</span></span>
+<span><span class="co">#&gt;   i_path   1.47234898 0.386624356   3.808216 1.399731e-04</span></span>
+<span><span class="co">#&gt;   age_cop  0.01318252 0.006957057   1.894841 5.811352e-02</span></span></code></pre></div>
 </div>
 <p>The coefficient table shows phase-specific covariate effects. A positive coefficient means higher hazard (worse prognosis). Covariates scale the phase-specific hazard multiplicatively via exp(x * beta).</p>
 <p>Freeing the shape can only raise the log-likelihood. AIC counts only the estimated parameters, so the parameters each model holds fixed, which <code>fit$fit$fixed_mask</code> flags, are left out:</p>
@@ -861,7 +864,7 @@ Figure 9: Parametric survival at the covariate means (blue) vs. Kaplan-Meier (
 <span><span class="op">}</span>, <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">numeric</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">gof</span><span class="op">$</span><span class="va">expected_by_time</span> <span class="op">&lt;-</span> <span class="va">expected_by_time</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">gof</span><span class="op">$</span><span class="va">expected_by_time</span> <span class="op">-</span> <span class="va">gof</span><span class="op">$</span><span class="va">cum_observed</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 20.29373</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] 20.29385</span></span></code></pre></div>
 </div>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb29"><pre class="downlit sourceCode r">

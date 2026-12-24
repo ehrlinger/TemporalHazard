@@ -110,7 +110,8 @@ summary(fit)
 #>   phase 2:      constant - constant (flat rate)
 #>   engine:       native-r-m2 
 #>   converged:    TRUE 
-#>   gradient:     relative 2.69e-06 (SAS/C requires <= 6.06e-06; met)
+#>   gradient:     2.69e-06 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 2.69e-06 (SAS/C requires <= 6.06e-06; met)
 #>   log-lik:      -211.468 
 #>   Limit check: none found
 #> 

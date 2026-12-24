@@ -363,9 +363,9 @@ new_patients$survival          <- surv
 new_patients$cumulative_hazard <- cumhaz
 new_patients
 #>   time age nyha shock  survival cumulative_hazard
-#> 1  0.5  50    1     0 0.9493898         0.0519358
-#> 2  1.5  65    3     0 0.7743077         0.2557859
-#> 3  3.0  75    4     1 0.5047351         0.6837216
+#> 1  0.5  50    1     0 0.9493890        0.05193669
+#> 2  1.5  65    3     0 0.7743115        0.25578106
+#> 3  3.0  75    4     1 0.5046946        0.68380171
 
 # \donttest{
 # -- Grouped survival curves ---------------------------------------

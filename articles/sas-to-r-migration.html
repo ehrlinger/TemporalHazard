@@ -683,7 +683,7 @@ CONSTANT INC_SURG=1.375285, ORIFICE=3.11765, STATUS=1.054988;</code></pre>
 <span><span class="co">#&gt;        age 20 100 -0.0028 0.0016 -0.0070 0.0002  -0.0061  -0.0003</span></span>
 <span><span class="co">#&gt;     status 20 100  0.7053 0.2266  0.3261 1.0926   0.3525   1.0779</span></span>
 <span><span class="co">#&gt;        mal 20 100  0.4601 0.3280 -0.2047 0.9677  -0.1301   0.9321</span></span>
-<span><span class="co">#&gt;     com_iv 20 100  0.7384 0.3397  0.0757 1.3481   0.1426   1.3177</span></span></code></pre></div>
+<span><span class="co">#&gt;     com_iv 20 100  0.7384 0.3397  0.0757 1.3481   0.1427   1.3177</span></span></code></pre></div>
 </div>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb21"><pre class="downlit sourceCode r">
@@ -782,36 +782,37 @@ PROC HAZARD DATA=AVCS P CONSERVE OUTHAZ=OUTEST CONDITION=14 QUASI;
 <span><span class="co">#&gt;   phase 2:      constant - constant (flat rate)</span></span>
 <span><span class="co">#&gt;   engine:       native-r-m2 </span></span>
 <span><span class="co">#&gt;   converged:    TRUE </span></span>
-<span><span class="co">#&gt;   gradient:     relative 0.00328 (SAS/C requires &lt;= 6.06e-06; not met, nlm code 1)</span></span>
+<span><span class="co">#&gt;   gradient:     2.46e-07 per covariate SD (met: at most 6.06e-06)</span></span>
+<span><span class="co">#&gt;   SAS gradient: relative 0.000149 (SAS/C requires &lt;= 6.06e-06; not met)</span></span>
 <span><span class="co">#&gt;   log-lik:      -160.408 </span></span>
 <span><span class="co">#&gt;   Limit check: none found</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   Not done in this run: none</span></span>
-<span><span class="co">#&gt;   evaluations: fn=67, gr=27</span></span>
-<span><span class="co">#&gt;   message:      continued with nlm() for 44 iterations (code 1) </span></span>
+<span><span class="co">#&gt;   evaluations: fn=38, gr=17</span></span>
+<span><span class="co">#&gt;   message:      continued with nlm() for 2 iterations (code 2); restarted with the parameters rescaled, log-likelihood up by 1.09e-07 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Coefficients (internal scale):</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   Phase: early (cdf)</span></span>
-<span><span class="co">#&gt;                   estimate    std_error    z_stat      p_value</span></span>
-<span><span class="co">#&gt;   log_mu     -1.0485881450 7.526911e-01 -1.393119 1.635839e-01</span></span>
-<span><span class="co">#&gt;   log_t_half -1.6580550649 3.631461e-01 -4.565807 4.975769e-06</span></span>
-<span><span class="co">#&gt;   nu          1.4374184600 1.770557e-01  8.118456 4.721531e-16</span></span>
-<span><span class="co">#&gt;   m           1.0000000000           NA        NA           NA</span></span>
-<span><span class="co">#&gt;   age        -0.0320556327 9.380715e-03 -3.417184 6.327242e-04</span></span>
-<span><span class="co">#&gt;   com_iv      1.3365656292 4.173308e-01  3.202652 1.361682e-03</span></span>
-<span><span class="co">#&gt;   mal         0.6872365046 2.671637e-01  2.572343 1.010128e-02</span></span>
-<span><span class="co">#&gt;   opmos      -0.0196328991 4.367559e-03 -4.495165 6.951605e-06</span></span>
-<span><span class="co">#&gt;   op_age      0.0002086547 5.904499e-05  3.533825 4.095918e-04</span></span>
-<span><span class="co">#&gt;   status      0.5169837706 1.571562e-01  3.289618 1.003235e-03</span></span>
+<span><span class="co">#&gt;                  estimate    std_error    z_stat      p_value</span></span>
+<span><span class="co">#&gt;   log_mu     -1.048588674 7.526909e-01 -1.393120 1.635835e-01</span></span>
+<span><span class="co">#&gt;   log_t_half -1.658055935 3.631463e-01 -4.565807 4.975756e-06</span></span>
+<span><span class="co">#&gt;   nu          1.437419379 1.770559e-01  8.118449 4.721786e-16</span></span>
+<span><span class="co">#&gt;   m           1.000000000           NA        NA           NA</span></span>
+<span><span class="co">#&gt;   age        -0.032055532 9.380701e-03 -3.417179 6.327371e-04</span></span>
+<span><span class="co">#&gt;   com_iv      1.336565977 4.173308e-01  3.202654 1.361675e-03</span></span>
+<span><span class="co">#&gt;   mal         0.687236510 2.671636e-01  2.572343 1.010128e-02</span></span>
+<span><span class="co">#&gt;   opmos      -0.019632882 4.367559e-03 -4.495161 6.951725e-06</span></span>
+<span><span class="co">#&gt;   op_age      0.000208654 5.904493e-05  3.533818 4.096033e-04</span></span>
+<span><span class="co">#&gt;   status      0.516982950 1.571561e-01  3.289613 1.003252e-03</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   Phase: constant (constant)</span></span>
 <span><span class="co">#&gt;              estimate std_error    z_stat      p_value</span></span>
-<span><span class="co">#&gt;   log_mu   -14.638673 3.0330656 -4.826362 1.390495e-06</span></span>
-<span><span class="co">#&gt;   inc_surg   1.375294 0.6222340  2.210252 2.708766e-02</span></span>
-<span><span class="co">#&gt;   orifice    3.117821 0.8999812  3.464318 5.315784e-04</span></span>
-<span><span class="co">#&gt;   status     1.055057 0.5030499  2.097321 3.596514e-02</span></span></code></pre></div>
+<span><span class="co">#&gt;   log_mu   -14.638665 3.0330659 -4.826359 1.390517e-06</span></span>
+<span><span class="co">#&gt;   inc_surg   1.375293 0.6222342  2.210249 2.708788e-02</span></span>
+<span><span class="co">#&gt;   orifice    3.117819 0.8999816  3.464314 5.315860e-04</span></span>
+<span><span class="co">#&gt;   status     1.055056 0.5030500  2.097318 3.596542e-02</span></span></code></pre></div>
 </div>
 <p>The <code>PARMS</code> and covariate values in this job are the estimates from an earlier SAS run of the same model, so both programs start at SAS’s optimum. R agrees that it is one. The log-likelihood is -160.408, the value SAS prints for this model, and the standard errors agree with the SAS listing to within 0.31%: <code>AGE</code> is 0.009381 here against SAS’s 0.009380, and the early-phase <code>log_mu</code> (SAS’s <code>E0</code>) is 0.7527 against 0.7550. <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> notes an ill-conditioned Hessian (<code>rcond = 4.41e-12</code>); SAS reports the same condition for this fit as a log10 condition code of 11.12. Run interactively, the fit also raises <code>Hessian is ill-conditioned</code> warnings. The chunk hides them because <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> reports the same thing.</p>
 </section><section class="level3"><h3 id="why-dont-the-standard-errors-always-match">Why don’t the standard errors always match?<a class="anchor" aria-label="anchor" href="#why-dont-the-standard-errors-always-match"></a>
@@ -953,8 +954,8 @@ PROC HAZARD DATA=AVCS P CONSERVE OUTHAZ=OUTEST CONDITION=14 QUASI;
 <li>
 <p><strong>A job <code>PROC HAZARD</code> itself refuses, or one whose model this translation cannot emit, warns loudly, and fits where a fit can stand in.</strong> A syntax error in a <code>PARMS</code> operand or on the <code>PROC</code> line (a value its lexer does not read as a number, a keyword outside the grammar, a template’s <code>?</code>), a <code>SETG3</code> refusal, <code>FIXMNU1</code>, a non-zero <code>DELTA</code> on an active early phase, <code>FIXTAU</code> with no <code>TAU</code> written, and <code>FIXGE2</code>/<code>FIXGAE2</code> without <code>WEIBULL</code> each get a <code><a href="https://rdrr.io/r/base/warning.html" class="external-link">warning()</a></code> chunk immediately above the fit, naming the cause, and a row in <code>$untranslated</code>. A fit standing in for a job <code>PROC HAZARD</code> does not run, or for a model it does not fit, is the answer this package most wants to avoid, so it is labelled where you cannot miss it rather than left to be inferred from the estimates.</p>
 <p>The warning is <strong>per job</strong>. A file holding several jobs emits one fit chunk each, and only the refused job’s fit is preceded by a warning, so the document renders to completion and every other job runs unchanged. An earlier draft of this work stopped instead; Quarto then exited 1 and wrote no output document at all, including for the jobs <em>before</em> the refused one.</p>
-<p>Two limits on that. An <strong>unknown</strong> keyword is <em>recorded, not refused</em>: a <code>%repeat</code> call brings a DATA step’s own keywords through the same parser, so refusing them would flag jobs that run. And an operand carrying a <strong>macro reference</strong> gets no syntax verdict at all, because SAS expands it before <code>PROC HAZARD</code> reads the statement, so the translation cannot know what arrived. It still warns on a job whose phases were built: the unread operand may be the one that sets a shape, and the emitted phase would otherwise carry SAS’s default where the job wrote something else.</p>
-<p>Where no fit can stand in, the job’s fit is bound to <code>NULL</code> under the same warning, and the document renders the other jobs. That covers a syntax error that leaves no model, no phase selected, no <code>DATA=</code>, and a <code>SETG1</code> or <code>SETG3</code> entry refusal whose phases <code><a href="../reference/hzr_phase.html">hzr_phase()</a></code> will not build. Before 1.4.2 that last case emitted the fit anyway, and <code><a href="../reference/hzr_phase.html">hzr_phase()</a></code> then rejected the value when the chunk ran, so Quarto exited 1 and wrote no output document at all. A <code>PROC HAZPRED</code> block that predicts from such a <code>NULL</code> fit, or that <code>PROC HAZPRED</code> itself rejects (a syntax error, an invalid <code>CLIMITS=</code>, a missing <code>DATA=</code>, <code>INHAZ=</code>, <code>OUT=</code> or <code>TIME</code>), gets the same warning and no prediction.</p>
+<p>Two limits on that. An <strong>unknown</strong> keyword is <em>recorded, not refused</em>: a <code>%repeat</code> call brings a DATA step’s own keywords through the same parser, so refusing them would flag jobs that run. And a <code>PROC HAZARD</code> step that holds a <strong>macro reference</strong> (<code>&amp;VARS</code>, <code>%SCREEN(...)</code>) is not translated at all. SAS expands it before the procedure reads the step, so the translation cannot know what arrived. The warning names the references and suggests a way round: run the job once in SAS with <code>options mprint;</code> and translate the expanded step from its log.</p>
+<p>Where no fit can stand in, the job’s fit is bound to <code>NULL</code> under the same warning, and the document renders the other jobs. That covers a macro reference, a syntax error that leaves no model, no phase selected, no <code>DATA=</code>, and a <code>SETG1</code> or <code>SETG3</code> entry refusal whose phases <code><a href="../reference/hzr_phase.html">hzr_phase()</a></code> will not build. Before 1.4.2 that last case emitted the fit anyway, and <code><a href="../reference/hzr_phase.html">hzr_phase()</a></code> then rejected the value when the chunk ran, so Quarto exited 1 and wrote no output document at all. A <code>PROC HAZPRED</code> block that predicts from such a <code>NULL</code> fit, or that <code>PROC HAZPRED</code> itself rejects (a syntax error, an invalid <code>CLIMITS=</code>, a missing <code>DATA=</code>, <code>INHAZ=</code>, <code>OUT=</code> or <code>TIME</code>), gets the same warning and no prediction.</p>
 </li>
 <li><p><strong>Prediction grids the parser cannot resolve are refused whole</strong>, and an unresolved <code>INHAZ=</code> stops the render on purpose. Both are covered under “What it doesn’t translate” below. Note that resolving an external <code>INHAZ=</code> at all requires you to pass <code>librefs=</code>.</p></li>
 <li><p><strong>Confidence limits from a loaded <code>INHAZ=</code> fit may stop the render.</strong> A translated <code>PROC HAZPRED</code> block asks for <code>se.fit = TRUE</code> unless the SAS job says <code>NOCL</code>, and <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> on an <code>hzr_outhaz</code> object refuses <code>se.fit = TRUE</code> when <code>PROC HAZARD</code> estimated a late shape parameter on a composite scale (<code>log(GAMMA*ETA - 2)</code> and friends), which is the <em>generic</em> unconstrained three-phase case, not an exotic one. Point predictions are unaffected; drop <code>se.fit</code> from the emitted call to get them.</p></li>

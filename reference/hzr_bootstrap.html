@@ -138,7 +138,8 @@ shape of the object it returns may change in a future release; see the
 "Selection mode is experimental" section below. <code>NULL</code> (default)
 preserves the
 original fixed-formula bootstrap: every replicate refits <code>object</code>'s
-exact model, and <code>summary$pct</code> is always ~100. When supplied (a
+exact model, and <code>summary$pct</code> is ~100 unless replicates fail or a
+phase vanishes in some. When supplied (a
 one-sided formula, character vector, or, for multiphase fits, a
 named list of one-sided formulas keyed by phase, matching
 <code><a href="hzr_stepwise.html">hzr_stepwise()</a></code>'s <code>scope</code>; a two-sided formula is an error), each
@@ -295,6 +296,17 @@ replicates by the limit that triggered the restart, for example
 <code>"limit: early.nu ran to 0"</code>, most common first. It sums to
 <code>n_restarted</code>, and is an empty named integer vector when none were
 restarted.</p></dd>
+
+<dt>n_vanished_replicates, vanished_phases</dt>
+<dd><p>The number of successful
+replicates in which a phase of a multiphase fit had no events left
+to fit, and a named integer vector counting them by phase. Such a phase's
+estimates are not determined, so the replicate gives none for it and
+keeps those of the other phases. The <code>n</code> of that phase's rows in
+<code>summary</code> is then below <code>n_success</code>, and their statistics describe
+only the resamples in which the phase was found; a phase lost from all
+of them has rows with <code>n</code> 0 and <code>NA</code> statistics. Refit mode only: in
+select mode such a replicate fails.</p></dd>
 
 <dt>n_uncomputable_replicates</dt>
 <dd><p>Select mode only: number of otherwise
