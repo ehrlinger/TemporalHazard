@@ -333,6 +333,29 @@
 }
 
 
+#' Coordinates for restarting a search stopped by a nu near 0 (#787)
+#'
+#' @param result One search's result, from `.hzr_optim_generic()`.
+#' @param nu_idx Integer positions of each free nu in `result$par`.
+#' @param opt_scale The standardised coordinates, from
+#'   `.hzr_theta_parscale()`.
+#' @return `opt_scale` with each nu below 1e-2 in size measured in units of
+#'   itself. `NULL` when the search errored, did not converge or met the
+#'   unit-free gradient test (#747), or when no nu is that small.
+#' @noRd
+.hzr_small_nu_scale <- function(result, nu_idx, opt_scale) {
+  if (inherits(result, "error") || !isTRUE(result$convergence == 0L) ||
+      !isTRUE(result$unit_gradient > .Machine$double.eps^(1 / 3))) {
+    return(NULL)
+  }
+  size <- abs(result$par[nu_idx])
+  small <- is.finite(size) & size > 0 & size < 1e-2
+  if (!any(small)) return(NULL)
+  opt_scale[nu_idx[small]] <- size[small]
+  opt_scale
+}
+
+
 #' Select the phase whose log_mu will be solved by conservation
 #'
 #' Chooses the phase contributing the largest share of total cumulative
@@ -3357,6 +3380,44 @@
     # search hides, so it is said below, as an errored start is.
     if (!is.null(lost) && inherits(lost$result, "error")) {
       lost_message[start_i] <- conditionMessage(lost$result)
+    }
+    # An early-phase nu running to 0 can leave a long curved ridge that the
+    # second search, one pass from where it stopped, does not follow: it gave up
+    # 0.41 of log-likelihood on one fit. So the whole search is run again with
+    # nu in units of itself (#787), each pass from the last, and kept on the
+    # second search's terms: better, not at a limit, and not a trivial gain
+    # that costs the standard errors.
+    # An m at 0 with nu negative can stop a search the same way. It is left
+    # alone: on data with no early phase, freeing it climbed into a step at
+    # t_half, and a fit that used to return was refused instead.
+    for (pass in seq_len(5L)) {
+      scale_nu <- .hzr_small_nu_scale(run$result, nu_free_idx, opt_scale)
+      if (is.null(scale_nu)) break
+      again <- search_once(run$result$par, scale_nu, opt_scale / scale_nu)
+      if (inherits(again$result, "error")) {
+        lost_message[start_i] <- conditionMessage(again$result)
+        break
+      }
+      v_run <- search_value(run$result)
+      gain <- search_value(again$result) - v_run
+      if (!isTRUE(gain > 1e-6 * max(1, abs(v_run)))) break
+      if (phase_at_limit(again$result$par) ||
+            (gain < .hzr_limit_span_tau * value_scale &&
+               isFALSE(se_usable(again$result$par)) &&
+               isTRUE(se_usable(run$result$par)))) {
+        run$result$settled <- "limit"
+        break
+      }
+      again$result$message <- paste0(
+        "restarted with nu rescaled",
+        if (length(again$result$message) && nzchar(again$result$message)) {
+          paste0("; ", again$result$message)
+        }
+      )
+      again$result$counts <- run$result$counts + again$result$counts
+      again$result$settled <- "improved"
+      run <- again
+      start_coords[start_i] <- "standardised"
     }
     result <- run$result
     # The kept path's warnings, once; the same missing package once per fit

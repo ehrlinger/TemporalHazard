@@ -32,10 +32,10 @@
   own standard error, and keeps a better fit, so some fits, with or without
   phases, reach a higher log-likelihood than before and their estimates change
   with it. A final multiphase fit can also end slightly lower, when the limit
-  check settles on a different start, or when an early phase's `nu` is running
-  to 0 and the new search stops sooner along that ridge. `fit$fit$settled`
-  records whether the search was needed and what it found, and `print()` and
-  `summary()` show it. This replaces the restart added for a small `nu` (#787).
+  check settles on a different start, or when a small gain would cost the
+  standard errors. `fit$fit$settled` records whether the search was needed and
+  what it found, and `print()` and `summary()` show it. The restart
+  for a small `nu` (#787) follows it.
 * Whether a fit looks short of its maximum no longer depends on a covariate's
   units (#747). The gradient test is taken per standard deviation of each
   covariate, as `fit$fit$unit_gradient`, and leaves out a `nu` or `m` pressed
