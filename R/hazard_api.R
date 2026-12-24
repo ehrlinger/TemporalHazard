@@ -269,6 +269,13 @@ NULL
 #' applies it too: when the optimizer reports convergence and the test fails,
 #' the fit is continued with [stats::nlm()] at SAS's tolerances, and the
 #' continued point is kept if it improves the log-likelihood.
+#' A multiphase fit that still fails the test with an early-phase `nu` below
+#' 0.01 in size is restarted from where it stopped with that `nu` rescaled,
+#' because a `nu` at its limit of 0 can stop the other parameters from moving.
+#' The restart is kept only if it is better, and `fit$fit$message` says so. A
+#' fit whose maximum is at the limit can still fail the test afterwards,
+#' because the likelihood goes on rising toward the values the model does not
+#' allow.
 #'
 #' Every fit records the result in `fit$fit$rel_gradient` and, when the
 #' continuation improved the fit, its termination code in
@@ -572,11 +579,15 @@ NULL
 #'   with the same event weights; the log-likelihood scales with their units
 #'   and the parameter count does not, so AIC-based selection
 #'   ([hzr_stepwise()] with `criterion = "aic"`) can choose a different model
-#'   when they are rescaled. \eqn{\exp(-H)} is no longer the probability of
+#'   when they are rescaled. Keep them near 1 on average: the optimizer's
+#'   convergence test is not relative once the log-likelihood is below 1 in
+#'   size, as in SAS, so weights around 0.001 can stop a fit well short of
+#'   its maximum with `converged = TRUE`. \eqn{\exp(-H)} is no longer the probability of
 #'   remaining event-free, so `predict(type = "survival")` and the
 #'   Kaplan-Meier overlay in [hzr_gof()] do not compare as they do for an
-#'   unweighted fit. A fit with event weights that sum to 0 over the event
-#'   rows is refused.
+#'   unweighted fit. An event with weight 0 adds its follow-up and no event.
+#'   A fit with event weights that sum to 0 over the event rows it uses,
+#'   after rows with a missing covariate are dropped, is refused.
 #' @param control Named list of control options (see Details).
 #' @param objective Which interval-censored contribution the multiphase
 #'   likelihood accumulates. `"likelihood"` (default) uses the interval
@@ -989,8 +1000,9 @@ NULL
 #'   measured per standard deviation of its covariate, and \code{coords}
 #'   names the search kept, \code{"raw"} or \code{"standardised"}. The
 #'   standardised search is kept only when it reaches a higher objective by
-#'   more than \code{1e-6} relative; a tie goes to the raw search. A start
-#'   that stops at \code{maxit} has a finite \code{objective}
+#'   more than \code{1e-6} relative; a tie goes to the raw search. A kept
+#'   restart for a \code{nu} near 0 (see "Convergence") is a standardised one.
+#'   A start that stops at \code{maxit} has a finite \code{objective}
 #'   and can win the selection, so \code{status} distinguishes it from one
 #'   that converged. Every fit carries \code{weak}, which takes one of three
 #'   values: a list, when the likelihood is near-flat along a parameter
@@ -4025,13 +4037,21 @@ vcov.hazard <- function(object, ...) {
   # alone. Called from a script the chain is simply frame -> globalenv(), but
   # under testthat and R CMD check the package namespace sits in the chain
   # BEFORE globalenv(), so a globalenv()-only stop would still capture
-  # `hazard`. When `envir` IS globalenv() the loop body never runs and nothing
-  # is captured -- correct, since every symbol resolves through the parent.
+  # `hazard`. When `envir` IS globalenv() the loop body never runs.
   is_pkg_env <- function(e) {
     identical(e, globalenv()) || identical(e, emptyenv()) ||
       identical(e, baseenv()) || isNamespace(e)
   }
+  #
+  # At top level that leaves a name free to be reused for something else, and
+  # a refit would then read the new value. So a formula or `theta` given as a
+  # plain name is copied from globalenv() too: the fit stores neither. Names
+  # inside a formula are not copied, although they can change as well: a
+  # `scope` term added later is read in the same environment, and would get
+  # the old value. hzr_bootstrap() compares the design instead.
   syms <- unique(all.names(cl))
+  keep_global <- vapply(Filter(is.symbol, list(cl$formula, cl$theta)),
+                        as.character, character(1))
   found <- character()
   for (nm in syms) {
     e <- envir
@@ -4041,6 +4061,10 @@ vcov.hazard <- function(object, ...) {
         break
       }
       e <- parent.env(e)
+    }
+    if (identical(e, globalenv()) && nm %in% keep_global &&
+          exists(nm, envir = e, inherits = FALSE)) {
+      found <- c(found, nm)
     }
   }
   # Parented to globalenv(), deliberately NOT to `envir`: parenting to the

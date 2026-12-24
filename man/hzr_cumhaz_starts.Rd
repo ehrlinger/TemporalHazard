@@ -37,7 +37,13 @@ An object of class \code{hzr_cumhaz_starts}, a list with:
 \code{mu_constant} on the natural scale. An entry the curve does not
 support is \code{NA}.}
 \item{\code{bend}}{The coefficient \code{b} of the \code{t^2} term.}
-\item{\code{no_early}, \code{late_rising}}{Logical flags; see Details.}
+\item{\code{bend_share}}{The bend's cumulative hazard at the end of the
+window as a share of the constant phase's, \code{b * t_end / mu_c}; \code{NA}
+without a constant phase.}
+\item{\code{mu_constant_mean}}{\code{mu_c + b * t_end}, the mean rate of line
+and bend over the window; \code{NA} without a constant phase.}
+\item{\code{no_early}, \code{late_rising}, \code{constant_low}}{Logical flags; see
+Details.}
 \item{\code{phases}}{A named list, \code{early} and \code{constant}, of
 \code{\link[=hzr_phase]{hzr_phase()}} objects, or \code{NULL}.}
 \item{\code{theta}}{Named starting vector for those phases, on the scale
@@ -82,7 +88,7 @@ off as an early phase.
 The curve is read only while at least \code{tail_share} of the rows are still
 at risk, because its tail rests on a few patients.
 
-Two flags say when the proposal does not fit the curve:
+Three flags say when the proposal does not fit the curve:
 \itemize{
 \item \code{no_early} is \code{TRUE} when the early scale is zero, or below
 \code{early_min_share} of the cumulative hazard at the end of the window, or when the
@@ -98,6 +104,24 @@ phase is likely; consider adding a \code{"g3"} phase with a small scale.
 The bend is a quadratic and a real late phase need not be, so when this
 flag is set the constant scale can read low, by a factor of two or more
 in simulation. The early reading holds up better.
+\item \code{constant_low} is \code{TRUE} when the bend adds at least a quarter as much
+cumulative hazard by the end of the window as the constant phase does
+(\code{bend_share >= 0.25}), with or without \code{late_rising}. The edge's slope
+is the rate at the start of the window, and a bend that size pulls it
+below the rate an early-plus-constant fit finds. When \code{late_rising} is
+\code{FALSE}, \code{mu_constant_mean}, the constant rate that carries the same
+cumulative hazard as line and bend together by the end of the window
+(\code{mu_c + b * t_end}), is the better guide if there is no late phase.
+On simulated early-plus-constant data with no late phase, the flag
+fires on about one draw in five at n = 300 to 500, and on those draws
+the edge's slope usually reads low and \code{mu_constant_mean} usually reads
+closer to the truth. A late phase too weak to set \code{late_rising} inflates
+the mean too: in simulation it read about 25\% to 75\% high, more with a
+stronger late phase, where the edge's slope read at most 20\% low.
+When \code{late_rising} is also \code{TRUE}, do not use \code{mu_constant_mean}: it
+carries the late phase's hazard too and reads high (about twice the
+true constant rate in simulation). Add a late phase instead, and start
+the constant phase no higher than the edge's slope.
 }
 
 When \code{phases} and \code{theta} are \code{NULL}, \code{reason} says why: no early phase,

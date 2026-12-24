@@ -338,6 +338,29 @@
 }
 
 
+#' Coordinates for restarting a search stopped by a nu near 0 (#787)
+#'
+#' @param result One search's result, from `.hzr_optim_generic()`.
+#' @param nu_idx Integer positions of each free nu in `result$par`.
+#' @param opt_scale The standardised coordinates, from
+#'   `.hzr_theta_parscale()`.
+#' @return `opt_scale` with each nu below 1e-2 in size measured in units of
+#'   itself. `NULL` when the search errored, did not converge or met the
+#'   relative-gradient test, or when no nu is that small.
+#' @noRd
+.hzr_small_nu_scale <- function(result, nu_idx, opt_scale) {
+  if (inherits(result, "error") || !isTRUE(result$convergence == 0L) ||
+      !isTRUE(result$rel_gradient > .Machine$double.eps^(1 / 3))) {
+    return(NULL)
+  }
+  size <- abs(result$par[nu_idx])
+  small <- is.finite(size) & size > 0 & size < 1e-2
+  if (!any(small)) return(NULL)
+  opt_scale[nu_idx[small]] <- size[small]
+  opt_scale
+}
+
+
 #' Select the phase whose log_mu will be solved by conservation
 #'
 #' Chooses the phase contributing the largest share of total cumulative
@@ -802,7 +825,8 @@
 #' and every change in it scale by about k. Tolerances set on the scale of
 #' unit weights are multiplied by this, the case-weighted mean event weight
 #' over the rows with an event term. A right-censored row's event weight has
-#' no meaning, so it is not read.
+#' no meaning, so it is not read. An event of weight 0 has no event term
+#' either: its likelihood is a censored row's, so it is left out as one.
 #'
 #' @param event_weights `NULL` or a numeric vector the length of `status`.
 #' @param status Status codes.
@@ -814,9 +838,9 @@
   if (is.null(event_weights) || length(event_weights) != length(status)) {
     return(1)
   }
-  ev <- !is.na(status) & status %in% c(1, 2)
   w <- if (length(weights) == length(status)) weights else
     rep(1, length(status))
+  ev <- status %in% c(1, 2) & w * event_weights > 0
   den <- sum(w[ev])
   s <- sum(w[ev] * event_weights[ev]) / den
   if (isTRUE(is.finite(s) && s > 0)) s else 1
@@ -888,10 +912,17 @@
   }
 
   delta_h <- cumhaz_upper - cumhaz_lower
+  # A row whose event weight is 0 has no density term, only exposure, so its
+  # delta_h may round to 0 without making the parameters infeasible (#840).
+  dens <- if (is.null(event_weights)) {
+    rep(TRUE, length(delta_h))
+  } else {
+    weights * event_weights > 0
+  }
 
   # Parameter infeasibility, NOT a data defect: -Inf is a value the optimizer
   # is expected to walk away from.  Contrast the stop() above.
-  if (any(!is.finite(delta_h)) || any(delta_h <= 0)) return(-Inf)
+  if (any(!is.finite(delta_h[dens])) || any(delta_h[dens] <= 0)) return(-Inf)
 
   if (objective == "likelihood") {
     # w * [ -Lambda(l) + log(1 - exp(-(Lambda(u) - Lambda(l)))) ]
@@ -923,7 +954,7 @@
   # Event weights (#840): the density term carries weights * event_weights,
   # the exposure -H(u) carries weights only, as setlik.c does since
   # ehrlinger/hazard#57 and production HAZARD 4.3.0 always did.
-  sum(weights * event_weights * (log(delta_h) - log(upper - lower))) -
+  sum((weights * event_weights * (log(delta_h) - log(upper - lower)))[dens]) -
     sum(weights * cumhaz_upper)
 }
 
@@ -1026,7 +1057,14 @@
   # Exact events: w * [log h(stop) - (H(stop) - H(start))]
   if (any(idx_event)) {
     haz <- .hzr_multiphase_hazard(time, theta, phases, covariate_counts, x_list)
-    if (any(!is.finite(haz[idx_event])) || any(haz[idx_event] <= 0)) return(-Inf)
+    # An event whose event weight is 0 has no log h term, only exposure, so
+    # its hazard may underflow to 0 (#840).
+    idx_dens <- if (is.null(event_weights)) {
+      idx_event
+    } else {
+      idx_event & weights * event_weights > 0
+    }
+    if (any(!is.finite(haz[idx_dens])) || any(haz[idx_dens] <= 0)) return(-Inf)
     if (is.null(event_weights)) {
       logl <- logl + sum(weights[idx_event] *
                            (log(haz[idx_event]) -
@@ -1035,8 +1073,8 @@
       # #840: the event weight multiplies log h only; the exposure keeps the
       # case weight, as PROC HAZARD's WEIGHT does.
       logl <- logl +
-        sum(weights[idx_event] * event_weights[idx_event] *
-              log(haz[idx_event])) -
+        sum(weights[idx_dens] * event_weights[idx_dens] *
+              log(haz[idx_dens])) -
         sum(weights[idx_event] *
               (cumhaz[idx_event] - cumhaz_start[idx_event]))
     }
@@ -1346,12 +1384,18 @@
   }
 
   # Weight for the instantaneous hazard part (events only): w_i / h(t_i).
-  # This multiplies dh/d(theta_j).
+  # This multiplies dh/d(theta_j). An event whose event weight is 0 has no
+  # such part, as in the likelihood (#840).
+  idx_dens <- if (is.null(event_weights)) {
+    idx_event
+  } else {
+    idx_event[w_event[idx_event] > 0]
+  }
   inv_h <- numeric(n)
-  if (length(idx_event) > 0) {
-    h_event <- h_t[idx_event]
+  if (length(idx_dens) > 0) {
+    h_event <- h_t[idx_dens]
     h_event <- pmax(h_event, .Machine$double.xmin)
-    inv_h[idx_event] <- w_event[idx_event] / h_event
+    inv_h[idx_dens] <- w_event[idx_dens] / h_event
   }
 
   # -- Assemble gradient per phase -------------------------------------------
@@ -1369,7 +1413,7 @@
     # From H part: w_H_i * dH/d(log_mu) = w_H_i * mu_j * Phi_j
     # From h part (events): inv_h_i * dh/d(log_mu) = inv_h_i * mu_j * phi_j
     dlogl_dlog_mu <- sum(w_H * mu_j * Phi_j) +
-                     sum(inv_h[idx_event] * mu_j[idx_event] * phi_j[idx_event])
+                     sum(inv_h[idx_dens] * mu_j[idx_dens] * phi_j[idx_dens])
 
     # Counting-process entry-time contribution: +H(start) inside the LL,
     # so its derivative picks up +w_H_start * dH(start)/d(log_mu).
@@ -1441,7 +1485,7 @@
         dphi_ds <- shape_derivs[[s]]$dphi
 
         dlogl_ds <- sum(w_H * mu_j * dPhi_ds) +
-                    sum(inv_h[idx_event] * mu_j[idx_event] * dphi_ds[idx_event])
+                    sum(inv_h[idx_dens] * mu_j[idx_dens] * dphi_ds[idx_dens])
 
         # Counting-process start contribution: +w_H_start * mu * dPhi(start)
         if (need_start && !is.null(shape_derivs[[s]]$dPhi_start)) {
@@ -1494,7 +1538,7 @@
         dphi_ds <- shape_derivs[[s]]$dphi
 
         dlogl_ds <- sum(w_H * mu_j * dPhi_ds) +
-                    sum(inv_h[idx_event] * mu_j[idx_event] * dphi_ds[idx_event])
+                    sum(inv_h[idx_dens] * mu_j[idx_dens] * dphi_ds[idx_dens])
 
         # Counting-process start contribution
         if (need_start && !is.null(shape_derivs[[s]]$dPhi_start)) {
@@ -1522,8 +1566,8 @@
       for (k in seq_along(pars$beta)) {
         x_k <- x_j[, k]
         dlogl_dbeta <- sum(w_H * x_k * mu_j * Phi_j) +
-                       sum(inv_h[idx_event] * x_k[idx_event] *
-                           mu_j[idx_event] * phi_j[idx_event])
+                       sum(inv_h[idx_dens] * x_k[idx_dens] *
+                           mu_j[idx_dens] * phi_j[idx_dens])
 
         # Counting-process start contribution: +w_H_start * x_k * mu_j * Phi_start
         if (need_start) {
@@ -2601,6 +2645,15 @@
   x                <- built_designs$x
   weights          <- built_designs$weights
   event_weights    <- built_designs$event_weights
+  # hazard() checks this on every row; the rows just dropped for a missing
+  # covariate may have held all the weighted events, and an exposure-only
+  # objective has no maximum (#840).
+  if (!is.null(event_weights) &&
+        !(sum((weights * event_weights)[status %in% c(1, 2)]) > 0)) {
+    stop("'event_weights' (times 'weights') sum to 0 over the event and ",
+         "interval-censored rows left after dropping rows with a missing ",
+         "covariate, so there is no event to fit.", call. = FALSE)
+  }
   x_list           <- built_designs$x_list
   covariate_counts <- built_designs$covariate_counts
   x_design         <- built_designs$x_design
@@ -2958,6 +3011,8 @@
     if (phases[[nm]]$type %in% c("cdf", "hazard")) mu_pos[[nm]] + 3L
   }), use.names = FALSE)
   m_free_idx <- if (any_fixed) which(free_idx %in% m_full) else m_full
+  # Each free nu, the parameter just before m.
+  nu_free_idx <- if (any_fixed) which(free_idx %in% (m_full - 1L)) else m_full - 1L
 
   # --- Multi-start optimization -----------------------------------------------
   n_starts <- if (!is.null(control$n_starts)) control$n_starts else 5L
@@ -3106,9 +3161,11 @@
   standardise <- any(opt_scale != 1)
 
   # One search from `theta_try`, in the raw parameters (scale NULL) or in u.
+  # `hessian_scale` takes the search's own coordinates to standardised ones.
   # Returns the result (or the error) and the warnings it raised, muffled,
   # so that only the path that is kept speaks.
-  search_once <- function(theta_try, scale) {
+  search_once <- function(theta_try, scale,
+                          hessian_scale = if (is.null(scale)) opt_scale) {
     lf <- logl_fn
     gf <- gradient_fn
     hf <- hessian_fn_mp
@@ -3180,7 +3237,7 @@
           hessian_fn  = hf,
           # In u the Hessian is already standardised; in the raw parameters
           # it is inverted in u.
-          hessian_scale = if (is.null(scale)) opt_scale,
+          hessian_scale = hessian_scale,
           # SAS's gradient test, and the polish it decides, in theta.
           coord_scale = scale,
           # Under CoE too: gradient_fn carries the conserved log_mu's
@@ -3261,6 +3318,38 @@
     # search hides, so it is said below, as an errored start is.
     if (!is.null(lost) && inherits(lost$result, "error")) {
       lost_message[start_i] <- conditionMessage(lost$result)
+    }
+    # A search can stop short because an early-phase nu sits at its limit of 0
+    # (#787). There the likelihood is not defined for nu < 0 (or changes over
+    # a distance of order nu), so a step of the size the other parameters need
+    # leaves the feasible region, the line search shrinks it to about nu, and
+    # nothing moves: convergence 0 with a score of 14 on a log_mu. Measuring
+    # nu in units of itself makes its step the size of the others'. Each pass
+    # starts where the last stopped and is kept only if it is better, so no
+    # start ends lower than it did.
+    # An m at 0 with nu negative can stop a search the same way. It is left
+    # alone: on data with no early phase, freeing it climbed into a step at
+    # t_half, and a fit that used to return was refused instead.
+    for (pass in seq_len(5L)) {
+      scale_nu <- .hzr_small_nu_scale(run$result, nu_free_idx, opt_scale)
+      if (is.null(scale_nu)) break
+      again <- search_once(run$result$par, scale_nu, opt_scale / scale_nu)
+      if (inherits(again$result, "error")) {
+        lost_message[start_i] <- conditionMessage(again$result)
+        break
+      }
+      v_run <- search_value(run$result)
+      if (!isTRUE(search_value(again$result) >
+                    v_run + 1e-6 * max(1, abs(v_run)))) break
+      again$result$message <- paste0(
+        "restarted with nu rescaled",
+        if (length(again$result$message) && nzchar(again$result$message)) {
+          paste0("; ", again$result$message)
+        }
+      )
+      again$result$counts <- run$result$counts + again$result$counts
+      run <- again
+      start_coords[start_i] <- "standardised"
     }
     result <- run$result
     # The kept path's warnings, once; the same missing package once per fit
@@ -3386,8 +3475,8 @@
     warning(
       "In ", n_lost, " of ", n_starts,
       if (n_starts == 1L) " optimization start" else " optimization starts",
-      ", one of the start's two searches (raw and standardised) errored ",
-      "and the other's result was kept. Error(s) raised: ",
+      ", one of the start's searches (raw, standardised or restarted) ",
+      "errored and another's result was kept. Error(s) raised: ",
       paste(unique(lost_message[!is.na(lost_message)]), collapse = "; "), ".",
       call. = FALSE
     )
@@ -3454,7 +3543,7 @@
           covariate_counts = covariate_counts, x_list = x_list,
           time = coe_time, status = status, time_lower = time_lower,
           weights = weights, total_events = total_events,
-          objective_name = objective_name
+          objective_name = objective_name, event_weights = event_weights
         )
         if (!is.null(coe_boundary)) {
           held$records <- c(held$records, list(coe_boundary))

@@ -35,9 +35,11 @@
 #' @param phases,covariate_counts,x_list The fit's phase specification.
 #' @param time,status,time_lower,weights The rows the likelihood read.
 #' @param total_events Weighted observed events.
-#' @param delta The gain the certificate must exceed.
+#' @param delta The gain the certificate must exceed, at unit event weights.
+#'   It is scaled by `.hzr_event_weight_scale()`, as the gain is (#840).
 #' @param objective_name What the detail calls the objective, from
 #'   `.hzr_objective_name_rows()` (#563).
+#' @param event_weights `NULL`, or the fit's event weights (#840).
 #' @return A boundary record, or `NULL`.
 #' @keywords internal
 #' @noRd
@@ -46,12 +48,14 @@
                                      phases, covariate_counts, x_list, time,
                                      status, time_lower, weights,
                                      total_events, delta = 0.01,
-                                     objective_name = "log-likelihood") {
+                                     objective_name = "log-likelihood",
+                                     event_weights = NULL) {
   if (!isTRUE(converged) || length(value) != 1L || !is.finite(value) ||
         !is.finite(total_events) || total_events <= 0) {
     return(NULL)
   }
   w <- if (is.null(weights)) rep(1, length(time)) else weights
+  delta <- delta * .hzr_event_weight_scale(event_weights, status, w)
   off <- theta
   # -1e4, not a milder sentinel: exp(-700) times a large time or a large
   # linear predictor is still a live phase, and the record says the phase is

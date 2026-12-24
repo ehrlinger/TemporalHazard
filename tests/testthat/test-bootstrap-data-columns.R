@@ -390,3 +390,347 @@ test_that("a character scope naming a column is not probed as an expression", {
                                        criterion = "wald", slentry = 0.99))
   expect_equal(bs$n_success, 3)
 })
+
+# hazard() looks a name in its `weights`, `time` or `status` argument up in
+# `data` first. The replicates named their resampled vectors `boot_weights`,
+# `boot_time` and so on, so a column of that name replaced the resample, with
+# every replicate reported as a success.
+
+test_that("a column named like a resampled vector does not replace it", {
+  d <- avc_278
+  d$wt <- rep(c(1, 2, 3), length.out = nrow(d))
+  d_named <- d
+  d_named$boot_weights <- rev(d$wt) + 5
+  d_named$boot_time <- rev(d$int_dead) * 3 + 1
+  d_named$boot_status <- 1 - d$dead
+  reps <- function(fit, ...) {
+    b <- suppressWarnings(hzr_bootstrap(fit, n_boot = 3, seed = 11, ...))
+    expect_equal(b$n_success, 3)
+    b$replicates
+  }
+
+  formula_fit <- function(data) {
+    hazard(survival::Surv(int_dead, dead) ~ 1, data = data, weights = wt,
+           dist = "weibull", theta = c(0.3, 1), fit = TRUE)
+  }
+  vector_fit <- function(data) {
+    hazard(data = data, time = int_dead, status = dead, weights = wt,
+           dist = "weibull", theta = c(0.3, 1), fit = TRUE)
+  }
+  for (fit in list(formula_fit, vector_fit)) {
+    plain <- reps(fit(d))
+    # The replicates differ, so an equal result is not three equal fits.
+    expect_gt(stats::sd(plain$estimate[plain$parameter ==
+                                         plain$parameter[[1L]]]), 0)
+    expect_equal(reps(fit(d_named)), plain)
+  }
+
+  # Select mode refits the base through a call of its own.
+  sel <- function(data) {
+    reps(formula_fit(data), scope = ~ age, criterion = "wald", slentry = 0.99)
+  }
+  expect_equal(sel(d_named), sel(d))
+  sel_vector <- function(data) {
+    fit <- suppressWarnings(hazard(
+      data = data, time = int_dead, status = dead, weights = wt,
+      dist = "multiphase",
+      phases = list(
+        early    = hzr_phase("cdf", t_half = 0.15, nu = 1.4, m = 1,
+                             fixed = "shapes"),
+        constant = hzr_phase("constant")
+      ),
+      fit = TRUE, control = list(n_starts = 1L, conserve = FALSE)))
+    reps(fit, scope = list(early = ~ age), criterion = "wald", slentry = 0.99)
+  }
+  expect_equal(sel_vector(d_named), sel_vector(d))
+})
+
+test_that("the resampled data does not hide an object called boot_data", {
+  # The replicates bound the resampled data as `boot_data` where the call's
+  # own symbols are looked up, so a user's object of that name was replaced.
+  named <- function() {
+    boot_data <- list(age = 60)
+    weibull_278(survival::Surv(int_dead, dead) ~ I(age / boot_data$age[1]))
+  }
+  other <- function() {
+    bd <- list(age = 60)
+    weibull_278(survival::Surv(int_dead, dead) ~ I(age / bd$age[1]))
+  }
+  est <- function(fit) {
+    b <- suppressWarnings(hzr_bootstrap(fit, n_boot = 3, seed = 11))
+    expect_equal(b$n_success, 3)
+    b$replicates$estimate
+  }
+  expect_equal(est(named()), est(other()))
+  start <- function() {
+    boot_data <- list(s = c(0.3, 1))
+    hazard(survival::Surv(int_dead, dead) ~ 1, data = avc_278,
+           dist = "weibull", theta = boot_data$s, fit = TRUE)
+  }
+  expect_length(est(start()), 6L)
+})
+
+# An unweighted fit stores NULL weights, which the bootstrap read as "saved
+# before weights were stored", so it looked the call's `weights = w` up again
+# and used whatever `w` had become.
+
+test_that("a fit whose `weights` was NULL stays unweighted", {
+  wt <- rep(c(1, 20), length.out = nrow(avc_278))
+  est <- function(fit, ...) {
+    b <- suppressWarnings(hzr_bootstrap(fit, n_boot = 3, seed = 11, ...))
+    expect_equal(b$n_success, 3)
+    b$replicates$estimate
+  }
+  sel <- list(scope = ~ age, criterion = "wald", slentry = 0.99)
+  plain_fit <- weibull_278(survival::Surv(int_dead, dead) ~ 1,
+                           theta = c(0.3, 1))
+  plain <- est(plain_fit)
+  plain_sel <- do.call(est, c(list(plain_fit), sel))
+  wrapped <- function(w_null = NULL) {
+    hazard(survival::Surv(int_dead, dead) ~ 1, data = avc_278,
+           weights = w_null, dist = "weibull", theta = c(0.3, 1), fit = TRUE)
+  }
+  fit <- wrapped()
+  expect_null(fit$data$weights)
+
+  # No `w_null` where the bootstrap is called: this stopped, "not found".
+  expect_equal(est(fit), plain)
+
+  # An unrelated one where the bootstrap is called.
+  from_caller <- function(...) {
+    w_null <- wt # nolint: object_usage_linter.
+    b <- suppressWarnings(hzr_bootstrap(fit, n_boot = 3, seed = 11, ...))
+    b$replicates$estimate
+  }
+  expect_equal(from_caller(), plain)
+
+  # Reassigned where the fit was made, which is where a replicate's call
+  # looks its names up.
+  assign("w_null", wt, envir = fit$call_env)
+  expect_equal(est(fit), plain)
+  expect_equal(do.call(est, c(list(fit), sel)), plain_sel)
+
+  # The weights would have changed the answer, so the matches above say
+  # they were not used.
+  weighted <- hazard(survival::Surv(int_dead, dead) ~ 1, data = avc_278,
+                     weights = wt, dist = "weibull", theta = c(0.3, 1),
+                     fit = TRUE)
+  expect_false(isTRUE(all.equal(est(weighted), plain)))
+})
+
+test_that("a fit whose `event_weights` was NULL stays without them", {
+  ew <- ifelse(avc_278$dead == 1, rep(c(1, 20), length.out = nrow(avc_278)), 1)
+  mp <- function(ew_null = NULL) {
+    suppressWarnings(hazard(
+      survival::Surv(int_dead, dead) ~ 1, data = avc_278,
+      event_weights = ew_null, dist = "multiphase",
+      phases = list(
+        early    = hzr_phase("cdf", t_half = 0.15, nu = 1.4, m = 1,
+                             fixed = "shapes"),
+        constant = hzr_phase("constant")
+      ),
+      fit = TRUE, control = list(n_starts = 1L, conserve = FALSE)))
+  }
+  est <- function(fit) {
+    b <- suppressWarnings(hzr_bootstrap(fit, n_boot = 3, seed = 11))
+    expect_equal(b$n_success, 3)
+    b$replicates$estimate
+  }
+  fit <- mp()
+  plain <- est(fit)
+  assign("ew_null", ew, envir = fit$call_env)
+  expect_equal(est(fit), plain)
+  expect_false(isTRUE(all.equal(est(mp(ew)), plain)))
+})
+
+test_that("replicates do not change the fit or each other", {
+  # The refits ran in the fit's own environment, so an argument that assigns
+  # to a variable it reads moved the start of every later replicate, and the
+  # same seed gave another answer the second time.
+  make <- function() {
+    k <- 1
+    hazard(survival::Surv(int_dead, dead) ~ 1, data = avc_278,
+           dist = "weibull", theta = {
+             k <- k * 1.5
+             c(0.3 * k, 1)
+           }, fit = TRUE)
+  }
+  fit <- make()
+  k0 <- fit$call_env$k
+  for (extra in list(list(), list(scope = ~ age, criterion = "wald",
+                                  slentry = 0.99))) {
+    run <- function() {
+      suppressWarnings(do.call(hzr_bootstrap, c(
+        list(fit, n_boot = 3, seed = 11), extra)))
+    }
+    first <- run()
+    expect_equal(fit$call_env$k, k0)
+    expect_equal(first$n_success, 3)
+    expect_identical(run()$replicates, first$replicates)
+  }
+})
+
+# A fit made at top level: the call and everything it names sit in
+# globalenv(), under names no other test uses. `names` is a list of values,
+# `call` an unevaluated hazard() call.
+at_top_level <- function(names, call, env = parent.frame()) {
+  names$tl_data <- avc_278
+  list2env(names, envir = globalenv())
+  withr::defer(rm(list = names(names), envir = globalenv()), envir = env)
+  suppressWarnings(eval(call, globalenv()))
+}
+
+test_that("reusing a name after a top-level fit does not change the model", {
+  est <- function(fit, ...) {
+    b <- suppressWarnings(hzr_bootstrap(fit, n_boot = 3, seed = 11, ...))
+    expect_equal(b$n_success, 3)
+    b$replicates[c("parameter", "estimate")]
+  }
+  reuse <- function(...) list2env(list(...), envir = globalenv())
+  shapes <- function(t_half) {
+    list(early    = hzr_phase("cdf", t_half = t_half, nu = 1.4, m = 1,
+                              fixed = "shapes"),
+         constant = hzr_phase("constant"))
+  }
+
+  mp <- quote(TemporalHazard::hazard(
+    survival::Surv(int_dead, dead) ~ 1, data = tl_data, dist = tl_dist,
+    phases = tl_phases, fit = TRUE, control = list(n_starts = 1L)))
+  fit <- at_top_level(list(tl_dist = "multiphase", tl_phases = shapes(0.15)),
+                      mp)
+  before <- est(fit)
+  sel <- list(scope = list(early = ~ age), criterion = "wald", slentry = 0.99)
+  before_sel <- do.call(est, c(list(fit), sel))
+  reuse(tl_phases = shapes(3))
+  expect_equal(est(fit), before)
+  expect_equal(do.call(est, c(list(fit), sel)), before_sel)
+  # The other phases give another answer, so the matches above say they were
+  # not used.
+  other <- suppressWarnings(eval(mp, globalenv()))
+  expect_false(isTRUE(all.equal(est(other), before)))
+  reuse(tl_dist = "weibull")
+  expect_equal(est(fit), before)
+
+  # The formula, by name; its coefficient was reported under the old label.
+  wb <- at_top_level(
+    list(tl_form = survival::Surv(int_dead, dead) ~ age,
+         tl_start = c(0.3, 1, 0, 0), tl_windows = 5),
+    quote(TemporalHazard::hazard(tl_form, data = tl_data, dist = "weibull",
+                                 theta = tl_start, time_windows = tl_windows,
+                                 fit = TRUE)))
+  before <- est(wb)
+  reuse(tl_form = survival::Surv(int_dead, dead) ~ mal, tl_start = 1,
+        tl_windows = 50)
+  expect_equal(est(wb), before)
+
+  # Only the names the fit does not store are copied: not `data`.
+  expect_setequal(ls(wb$call_env), c("tl_form", "tl_start"))
+})
+
+test_that("a `scope` reads a reused name as it is now", {
+  # The helper still builds the fitted design, but treats `status` in another
+  # way. A copy of the old one, kept with the fit, would screen the old term.
+  data("avc", package = "TemporalHazard", envir = environment())
+  avc <- stats::na.omit(avc)
+  fit <- at_top_level(
+    list(tl_avc = avc, tl_high = function(x) x > stats::median(x)),
+    quote(TemporalHazard::hazard(
+      survival::Surv(int_dead, dead) ~ tl_high(age), data = tl_avc,
+      dist = "weibull", theta = c(0.3, 1, 0), fit = TRUE)))
+  now <- function(x) if (max(x) < 10) x >= 2 else x > stats::median(x)
+  expect_false(all(now(avc$status) ==
+                     (avc$status > stats::median(avc$status))))
+  assign("tl_high", now, envir = globalenv())
+  sw <- suppressWarnings(hzr_stepwise(
+    fit, scope = ~ tl_high(status), data = avc, criterion = "wald",
+    direction = "forward", slentry = 0.999, slstay = 0.9999, trace = FALSE))
+  direct <- hazard(
+    survival::Surv(int_dead, dead) ~ now(age) + now(status), data = avc,
+    dist = "weibull", theta = c(0.3, 1, 0, 0), fit = TRUE)
+  expect_length(sw$fit$theta, 4L)
+  expect_equal(sw$fit$objective, direct$fit$objective, tolerance = 1e-6)
+})
+
+test_that("a formula that no longer builds the fitted design is refused", {
+  boot <- function(fit) {
+    suppressWarnings(hzr_bootstrap(fit, n_boot = 3, seed = 11))
+  }
+  # Inside a formula object, or a phase, a constant is read when it is used.
+  cutoff <- 50
+  form <- survival::Surv(int_dead, dead) ~ I(age > cutoff)
+  wb <- hazard(form, data = avc_278, dist = "weibull", theta = c(0.3, 1, 0),
+               fit = TRUE)
+  phase_form <- ~ I(age > cutoff)
+  # A row missing in one phase is dropped from both designs.
+  gaps <- avc_278
+  gaps$gappy <- gaps$mal
+  gaps$gappy[4] <- NA
+  mp <- suppressWarnings(hazard(
+    survival::Surv(int_dead, dead) ~ 1, data = gaps, dist = "multiphase",
+    phases = list(early    = hzr_phase("cdf", t_half = 0.15, nu = 1.4, m = 1,
+                                       fixed = "shapes",
+                                       formula = phase_form),
+                  constant = hzr_phase("constant", formula = ~ gappy)),
+    fit = TRUE, control = list(n_starts = 1L)))
+  days <- 1
+  resp <- survival::Surv(int_dead * days, dead) ~ 1
+  rs <- hazard(resp, data = avc_278, dist = "weibull", theta = c(0.3, 1),
+               fit = TRUE)
+  surv <- function(t, d) survival::Surv(t, d)
+  make_Surv <- function(t, d) surv(t, d)
+  en <- hazard(make_Surv(int_dead, dead) ~ 1, data = avc_278,
+               dist = "weibull", theta = c(0.3, 1), fit = TRUE)
+  expect_equal(boot(wb)$n_success, 3)
+  expect_gt(boot(mp)$n_success, 0)
+  expect_equal(boot(rs)$n_success, 3)
+  expect_equal(boot(en)$n_success, 3)
+
+  cutoff <- 150
+  days <- 30
+  surv <- function(t, d) survival::Surv(t / 2, t, d)
+  expect_error(boot(wb), "the model formula no longer gives")
+  expect_error(boot(mp), "the formula of phase 'early' no longer gives")
+  expect_error(boot(rs), "the model formula no longer gives")
+  # Only the entry times are new: time, status and design are the same.
+  expect_error(boot(en), "the model formula no longer gives")
+
+  # The rows used still match, but one the fit dropped would come back.
+  filler <- NA
+  fill <- suppressWarnings(hazard(
+    survival::Surv(int_dead, dead) ~ 1, data = gaps, dist = "multiphase",
+    phases = list(early    = hzr_phase("cdf", t_half = 0.15, nu = 1.4, m = 1,
+                                       fixed = "shapes"),
+                  constant = hzr_phase(
+                    "constant",
+                    formula = ~ ifelse(is.na(gappy), filler, gappy))),
+    fit = TRUE, control = list(n_starts = 1L)))
+  expect_gt(boot(fill)$n_success, 0)
+  filler <- 0
+  expect_error(boot(fill), "a phase formula no longer gives")
+
+  # A fit saved by an earlier version did not keep the formula it was given
+  # by name, so another one may now hold that name.
+  form <- survival::Surv(int_dead, dead) ~ 1
+  old <- hazard(form, data = avc_278, dist = "weibull", theta = c(0.3, 1),
+                fit = TRUE)
+  assign("form", survival::Surv(int_dead, dead) ~ age, envir = old$call_env)
+  expect_error(boot(old), "the model formula no longer gives")
+})
+
+test_that("a fit saved without `call_env` is checked as it is refitted", {
+  # Its names are looked up where the bootstrap is called. The check read
+  # them somewhere else, so it could pass one model and refit another.
+  limit <- 50
+  fit <- hazard(survival::Surv(int_dead, dead) ~ I(age > limit),
+                data = avc_278, dist = "weibull", theta = c(0.3, 1, 0),
+                fit = TRUE)
+  boot <- function(fit, limit) {
+    b <- suppressWarnings(hzr_bootstrap(fit, n_boot = 3, seed = 11))
+    expect_equal(b$n_success, 3)
+    b$replicates$estimate
+  }
+  before <- boot(fit, 50)
+  fit$call_env <- NULL
+  expect_equal(boot(fit, 50), before)
+  expect_error(boot(fit, 150), "the model formula no longer gives")
+})
