@@ -305,8 +305,9 @@ covariates, on the raw parameters and with each covariate coefficient
 measured per standard deviation of its covariate, and \code{coords}
 names the search kept, \code{"raw"} or \code{"standardised"}. The
 standardised search is kept only when it reaches a higher objective by
-more than \code{1e-6} relative; a tie goes to the raw search. A start
-that stops at \code{maxit} has a finite \code{objective}
+more than \code{1e-6} relative; a tie goes to the raw search. A kept
+restart for a \code{nu} near 0 (see "Convergence") is a standardised one.
+A start that stops at \code{maxit} has a finite \code{objective}
 and can win the selection, so \code{status} distinguishes it from one
 that converged. Every fit carries \code{weak}, which takes one of three
 values: a list, when the likelihood is near-flat along a parameter
@@ -741,6 +742,13 @@ different test, the relative gradient
 applies it too: when the optimizer reports convergence and the test fails,
 the fit is continued with \code{\link[stats:nlm]{stats::nlm()}} at SAS's tolerances, and the
 continued point is kept if it improves the log-likelihood.
+A multiphase fit that still fails the test with an early-phase \code{nu} below
+0.01 in size is restarted from where it stopped with that \code{nu} rescaled,
+because a \code{nu} at its limit of 0 can stop the other parameters from moving.
+The restart is kept only if it is better, and \code{fit$fit$message} says so. A
+fit whose maximum is at the limit can still fail the test afterwards,
+because the likelihood goes on rising toward the values the model does not
+allow.
 
 Every fit records the result in \code{fit$fit$rel_gradient} and, when the
 continuation improved the fit, its termination code in

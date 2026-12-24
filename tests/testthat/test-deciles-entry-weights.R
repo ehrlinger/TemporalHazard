@@ -211,6 +211,14 @@ test_that("hzr_deciles() refuses an event_time at or below entry (#656)", {
   ev <- avc$int_dead
   ev[i] <- entry[i] + 1e-9
   base <- attr(hzr_deciles(fit, time = 12), "overall")$total_expected
+  # The single-distribution path subtracts H(entry) from every row (#547).
+  all_at <- function(t) {
+    sum(predict(fit, newdata = data.frame(age = avc$age, mal = avc$mal,
+                                          time = t),
+                type = "cumulative_hazard"))
+  }
+  expect_gt(all_at(entry), 1)
+  expect_equal(base, all_at(avc$int_dead) - all_at(entry), tolerance = 1e-8)
   nd <- function(t) data.frame(age = avc$age[i], mal = avc$mal[i], time = t)
   h <- function(t) predict(fit, newdata = nd(t), type = "cumulative_hazard")
   own <- h(avc$int_dead[i]) - h(entry[i])

@@ -322,8 +322,18 @@ test_that("starts records every start and marks the one that won", {
   expect_named(starts, c("start", "status", "objective", "convergence",
                          "best", "coords", "message"))
   expect_identical(starts$start, 1:5)
-  # No covariates, so nothing to rescale: only the raw search runs (#416).
-  expect_identical(starts$coords, rep("raw", 5L))
+  # No covariates, so no second search in standardised coordinates (#416). Only
+  # a start restarted with nu rescaled (#787) is not in raw coordinates, and
+  # the fit's message says whether the start that won was one.
+  expect_identical(
+    starts$coords[starts$best],
+    if (grepl("restarted with nu rescaled", fit$fit$message, fixed = TRUE)) {
+      "standardised"
+    } else {
+      "raw"
+    }
+  )
+  expect_true("raw" %in% starts$coords)
   expect_true(all(starts$convergence == 0L))
 
   # Exactly one winner. Cross-check its objective against the separately
