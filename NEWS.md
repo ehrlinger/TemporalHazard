@@ -22,7 +22,8 @@ release, but some calls that ran under 1.4.2 now give a different result:
   divided by 1, so the conservation ratio (E/O) read too low.
 - A multiphase fit whose search stopped with an early-phase `nu` near 0 can
   reach a different maximum, with different estimates and standard errors
-  (#787).
+  (#787). A few such fits, on data with no early phase to find, now stop with
+  an error that `nu` ran to its limit, where 1.4.2 returned an estimate.
 - `hzr_bootstrap()` gives different replicates for a fit made with
   `weights = w` where `w` was `NULL`, for data or objects with names it used
   itself, and for a top-level fit whose `phases`, `dist`, `time_windows`,
@@ -36,6 +37,11 @@ release, but some calls that ran under 1.4.2 now give a different result:
   `"left"`, `"interval"` or `"interval2"`, whose censoring codes those
   versions misread, and those with a factor in a formula without an intercept
   (`~ 0 + f`). Refit those models.
+- `hzr_stepwise()` screens from the formula the fit was given. If you fitted
+  at top level with `hazard(fo, ...)` and reused the name `fo` before the
+  screen, 1.4.2 screened from the new formula without saying so; run that
+  screen again. It still does not notice a constant the formula reads, such as
+  `cutoff` in `age > cutoff`, that has changed since the fit (#865).
 
 * New `hzr_cumhaz_starts()` reads starting values for an early-plus-constant
   multiphase model off the Nelson cumulative hazard, as the PROC HAZARD
@@ -132,7 +138,12 @@ release, but some calls that ran under 1.4.2 now give a different result:
   data with no early phase to find, the fit returned can differ by several
   units in either direction, as it already could from a change in the twelfth
   digit of a covariate. A fit that is restarted usually takes 2 to 3 times as
-  long, and took 8 times as long at worst.
+  long, and took 8 times as long at worst. A restart can also carry `nu` all
+  the way to its limit. When no other start then finds a fit inside the
+  limits, `hazard()` stops and says so, as it already did for a search that
+  reached the limit unaided. With `n_starts = 1`, that turned 3 of 96
+  simulated fits on data with no early phase from an estimate into an error,
+  and none of 96 on data with one.
 
 * **`hzr_bootstrap()` no longer confuses your names with its own.** When the
   data of a weighted fit held a column called `boot_weights`, or the data of a

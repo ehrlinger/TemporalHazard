@@ -303,6 +303,16 @@ Two more kinds of replicate are counted, warned about once and kept in the
 same way: one whose base refit or final fit stopped on \code{nlm()} code 4 or 5
 and failed the relative-gradient test, and, in selection mode, one whose
 screen had a candidate refit fail, so that candidate was never tested.
+
+Every replicate refits the model \code{object} was fitted with: its stored
+\code{phases}, \code{dist}, \code{time_windows} and \code{objective}, and the formula it was
+given, even if you have since reused a variable that held one of them. If
+something a formula reads, such as \code{cutoff} in \code{age > cutoff}, has changed
+so that the formula no longer builds the design \code{object} was fitted to,
+\code{hzr_bootstrap()} stops and names the formula. Starting values given as an
+expression, such as \code{theta = st$theta} in a fit made at top level, are read
+again for each replicate, so keep \code{st} unchanged until the bootstrap has
+run.
 }
 \section{Selection mode is experimental}{
 

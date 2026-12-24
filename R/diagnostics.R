@@ -2287,6 +2287,16 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 #' and failed the relative-gradient test, and, in selection mode, one whose
 #' screen had a candidate refit fail, so that candidate was never tested.
 #'
+#' Every replicate refits the model `object` was fitted with: its stored
+#' `phases`, `dist`, `time_windows` and `objective`, and the formula it was
+#' given, even if you have since reused a variable that held one of them. If
+#' something a formula reads, such as `cutoff` in `age > cutoff`, has changed
+#' so that the formula no longer builds the design `object` was fitted to,
+#' `hzr_bootstrap()` stops and names the formula. Starting values given as an
+#' expression, such as `theta = st$theta` in a fit made at top level, are read
+#' again for each replicate, so keep `st` unchanged until the bootstrap has
+#' run.
+#'
 #' @param object A fitted `hazard` object (with `fit = TRUE`).
 #' @param n_boot Integer: number of bootstrap replicates (default 200).
 #' @param fraction Numeric in (0, 1]: fraction of data to sample per
