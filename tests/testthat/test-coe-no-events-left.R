@@ -373,3 +373,41 @@ test_that("only the certificate fires, past its margin, on a converged value (#2
     .hzr_multiphase_cumhaz(entry, grab, phases, counts, xl)
   expect_equal(sum(w * net), total, tolerance = 1e-8)
 })
+
+test_that("the threshold follows the event weights' units (#840)", {
+  # Event weights of k scale the gain by k and move each log_mu by log(k),
+  # so a fixed threshold lost the warning when sizes were in larger units.
+  # The optimizer's return is pinned at the stall point, as above.
+  pinned <- function(k) {
+    orig <- .hzr_optim_generic
+    at <- coe_stall_theta
+    at[c(1L, 5L, 6L)] <- at[c(1L, 5L, 6L)] + log(k)
+    local_mocked_bindings(.hzr_optim_generic = function(...) {
+      a <- list(...)
+      r <- orig(...)
+      r$par[] <- at[-5L]
+      r$value <- -a$logl_fn(r$par, a$time, a$status, a$time_lower,
+                            a$time_upper, a$x, weights = a$weights)
+      r$convergence <- 0L
+      r
+    })
+    d <- avc
+    d$ew <- k
+    suppressWarnings(hazard(
+      survival::Surv(int_dead, dead) ~ 1, data = d, event_weights = ew,
+      dist = "multiphase",
+      phases = list(early = hzr_phase("cdf", t_half = 0.5, nu = 1, m = 1),
+                    constant = hzr_phase("constant"),
+                    late = hzr_phase("g3", tau = 1, gamma = 3, alpha = 1,
+                                     eta = 1)),
+      fit = TRUE, control = list(n_starts = 1, limit_restart = FALSE)))
+  }
+  gain <- function(k) {
+    rec <- coe_records(pinned(k))
+    expect_length(rec, 1L)
+    if (length(rec)) rec[[1L]]$gain else NA_real_
+  }
+  unit <- gain(1)
+  expect_gt(unit, 0.01)
+  expect_equal(gain(0.1) / 0.1, unit, tolerance = 1e-3)
+})
