@@ -1,3 +1,7 @@
+# Too slow for the CRAN check time budget; runs on CI and locally.
+# See "Where the check's time actually goes" in AGENTS.md.
+skip_on_cran()
+
 # hzr_stepwise() refits the base model's formulas by evaluating them again. A
 # constant or helper that has changed since the fit made every candidate an
 # extension of another base model, and the difference was credited to the
@@ -45,19 +49,51 @@ test_that("a changed constant in the base formula is refused", {
 test_that("a changed constant in a phase formula is refused", {
   cutoff <- 50
   phase_form <- ~ I(age > cutoff)
+  phases <- list(early    = hzr_phase("cdf", t_half = 0.15, nu = 1.4, m = 1,
+                                      fixed = "shapes", formula = phase_form),
+                 constant = hzr_phase("constant"))
   mp <- suppressWarnings(hazard(
     survival::Surv(int_dead, dead) ~ 1, data = avc_865, dist = "multiphase",
+    phases = phases, fit = TRUE, control = list(n_starts = 1L)))
+  # `data` may be a list on the vector interface, here with a row at time 0,
+  # which the fit drops.
+  zero <- rbind(avc_865[1L, ], avc_865)
+  zero$int_dead[1L] <- 0
+  vf <- lapply(list(avc_865, zero), function(d) {
+    suppressWarnings(hazard(
+      time = int_dead, status = dead, data = as.list(d), dist = "multiphase",
+      phases = phases, fit = TRUE, control = list(n_starts = 1L)))
+  })
+  expect_false(is.data.frame(vf[[1L]]$data$frame))
+  step <- function(fit) {
+    screen_865(fit, scope = list(early = ~ mal), criterion = "wald")
+  }
+  fits <- c(list(mp), vf)
+  for (fit in fits) expect_equal(step(fit)$steps$variable, "mal")
+  cutoff <- 150
+  for (fit in fits) {
+    expect_error(step(fit), "the formula of phase 'early' no longer gives")
+  }
+})
+
+test_that("a global term no phase uses may change", {
+  k <- 3
+  form <- survival::Surv(int_dead, dead) ~ I(status > k)
+  mp <- suppressWarnings(hazard(
+    form, data = avc_865, dist = "multiphase",
     phases = list(early    = hzr_phase("cdf", t_half = 0.15, nu = 1.4, m = 1,
-                                       fixed = "shapes",
-                                       formula = phase_form),
-                  constant = hzr_phase("constant")),
+                                       fixed = "shapes", formula = ~ age),
+                  constant = hzr_phase("constant", formula = ~ 1)),
     fit = TRUE, control = list(n_starts = 1L)))
   step <- function() {
-    screen_865(mp, scope = list(early = ~ mal), criterion = "wald")
+    screen_865(mp, scope = list(early = ~ mal), criterion = "wald")$steps
   }
-  expect_equal(step()$steps$variable, "mal")
-  cutoff <- 150
-  expect_error(step(), "the formula of phase 'early' no longer gives")
+  boot <- function() {
+    suppressWarnings(hzr_bootstrap(mp, n_boot = 2, seed = 1))$replicates
+  }
+  before <- list(step(), boot())
+  k <- 2
+  expect_equal(list(step(), boot()), before)
 })
 
 test_that("other data, and names only `scope` reads, are not refused", {

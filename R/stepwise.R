@@ -602,7 +602,7 @@ hzr_stepwise <- function(fit,
   # and the change in the base was credited to the candidate (#865). Checked
   # on the data the fit kept, so `data` may differ from it as before, and a
   # name that only `scope` reads keeps its present value.
-  if (is.data.frame(fit$data$frame)) {
+  if (is.list(fit$data$frame)) {
     changed <- .hzr_changed_design(fit, .hzr_stored_formula(fit),
                                    fit$data$frame)
     if (length(changed) > 0L) {

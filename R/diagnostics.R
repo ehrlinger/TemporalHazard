@@ -2180,7 +2180,7 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 #'
 #' @param object A fitted `hazard` object.
 #' @param stored Its resolved global formula, or `NULL` for a vector fit.
-#' @param data The fit's data frame.
+#' @param data The fit's data frame, or the list it was given.
 #' @return Character vector describing the formulas that differ.
 #' @keywords internal
 #' @noRd
@@ -2199,6 +2199,12 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
     # A stored NULL is a model without covariates or entry times, not a
     # missing record.
     parts <- intersect(parts, names(object$data))
+    # With a formula in every phase, the global covariates are in no phase.
+    if (identical(object$spec$dist, "multiphase") &&
+          !any(vapply(object$spec$phases, function(ph) is.null(ph$formula),
+                      logical(1)))) {
+      parts <- setdiff(parts, "x")
+    }
     if (any(vapply(parts, function(a) {
       differs(parsed[[a]], object$data[[a]])
     }, logical(1)))) {
@@ -2209,7 +2215,9 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
                    object$spec$phases)
   # The rows the fit used: one missing a value in any phase is dropped.
   used <- object$fit$rows_used
-  missing_now <- logical(nrow(data))
+  # hazard() also takes `data` as a list, which has no nrow().
+  n_rows <- nrow(data) %||% length(object$data$time)
+  missing_now <- logical(n_rows)
   for (nm in names(phases)) {
     then <- object$fit$x_list[[nm]]
     now <- quietly(.hzr_formula_design(phases[[nm]]$formula, data)$x)
@@ -2229,7 +2237,7 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
   }
   # A row dropped for a missing value that is no longer missing would come
   # back in a refit, though the rows compared above still match.
-  if (length(changed) == 0L && length(used) == nrow(data) &&
+  if (length(changed) == 0L && length(used) == n_rows &&
         any(!used & !missing_now)) {
     changed <- "a phase formula"
   }
@@ -2243,8 +2251,9 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
          if (length(changed) == 1L) "gives" else "give",
          " the values the model was fitted to. Something it reads, such as ",
          "a cutoff, a helper function or `options(\"contrasts\")`, has ",
-         "changed since the fit, or an earlier version of this package ",
-         "read the formula differently.")
+         "changed since the fit; or it gives new values each time, as a term ",
+         "with `jitter()` does and a column of `data` would not; or an ",
+         "earlier version of this package read the formula differently.")
 }
 
 # hzr_bootstrap(id =) as one value per row of the fit's `data` (or, without
