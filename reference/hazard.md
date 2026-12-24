@@ -361,13 +361,14 @@ the fit has covariates, on the raw parameters and with each covariate
 coefficient measured per standard deviation of its covariate, and
 `coords` names the search kept, `"raw"` or `"standardised"`. The
 standardised search is kept only when it reaches a higher objective by
-more than `1e-6` relative; a tie goes to the raw search. A start that
-stops at `maxit` has a finite `objective` and can win the selection, so
-`status` distinguishes it from one that converged. Every fit carries
-`weak`, which takes one of three values: a list, when the likelihood is
-near-flat along a parameter combination, giving the `params` spanning
-that direction, their squared loadings (`weights`), the strongest
-pairwise `correlation` among them, the Hessian `rcond` and
+more than `1e-6` relative; a tie goes to the raw search. A kept restart
+for a `nu` near 0 (see "Convergence") is a standardised one. A start
+that stops at `maxit` has a finite `objective` and can win the
+selection, so `status` distinguishes it from one that converged. Every
+fit carries `weak`, which takes one of three values: a list, when the
+likelihood is near-flat along a parameter combination, giving the
+`params` spanning that direction, their squared loadings (`weights`),
+the strongest pairwise `correlation` among them, the Hessian `rcond` and
 `n_directions`, the number of near-flat directions found (when a single
 parameter carries the direction on its own, the list has one `params`
 entry, `single = TRUE`, its `estimate`, and `correlation = NA`, and
@@ -804,7 +805,14 @@ optimum only on a different test, the relative gradient \\\max_i \|g_i\|
 and `hazard()` applies it too: when the optimizer reports convergence
 and the test fails, the fit is continued with
 [`stats::nlm()`](https://rdrr.io/r/stats/nlm.html) at SAS's tolerances,
-and the continued point is kept if it improves the log-likelihood.
+and the continued point is kept if it improves the log-likelihood. A
+multiphase fit that still fails the test with an early-phase `nu` below
+0.01 in size is restarted from where it stopped with that `nu` rescaled,
+because a `nu` at its limit of 0 can stop the other parameters from
+moving. The restart is kept only if it is better, and `fit$fit$message`
+says so. A fit whose maximum is at the limit can still fail the test
+afterwards, because the likelihood goes on rising toward the values the
+model does not allow.
 
 Every fit records the result in `fit$fit$rel_gradient` and, when the
 continuation improved the fit, its termination code in
