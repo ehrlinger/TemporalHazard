@@ -713,17 +713,16 @@ before you point it at a corpus.
 
   Two limits on that. An **unknown** keyword is *recorded, not refused*:
   a `%repeat` call brings a DATA step's own keywords through the same
-  parser, so refusing them would flag jobs that run. And an operand
-  carrying a **macro reference** gets no syntax verdict at all, because
-  SAS expands it before `PROC HAZARD` reads the statement, so the
-  translation cannot know what arrived. It still warns on a job whose
-  phases were built: the unread operand may be the one that sets a shape,
-  and the emitted phase would otherwise carry SAS's default where the job
-  wrote something else.
+  parser, so refusing them would flag jobs that run. And a `PROC HAZARD`
+  step that holds a **macro reference** (`&VARS`, `%SCREEN(...)`) is not
+  translated at all. SAS expands it before the procedure reads the step,
+  so the translation cannot know what arrived. The warning names the
+  references and suggests a way round: run the job once in SAS with
+  `options mprint;` and translate the expanded step from its log.
 
   Where no fit can stand in, the job's fit is bound to `NULL` under the
   same warning, and the document renders the other jobs. That covers a
-  syntax error that leaves no model, no phase selected, no `DATA=`, and a
+  macro reference, a syntax error that leaves no model, no phase selected, no `DATA=`, and a
   `SETG1` or `SETG3` entry refusal whose phases `hzr_phase()` will not
   build. Before 1.4.2 that last case emitted the fit anyway, and
   `hzr_phase()` then rejected the value when the chunk ran, so Quarto

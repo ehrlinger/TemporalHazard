@@ -73,12 +73,12 @@ test_that("without interval-censored rows the SAS objective is the log-likelihoo
   expect_equal(fs$fit$objective, fl$fit$objective, tolerance = 1e-8)
   expect_match(printed(fs), "log-lik:", fixed = TRUE)
   expect_identical(summary(fs)$log_lik, fs$fit$objective)
-  # #735: the limit layer examines this fixture. Before #787 the first search
-  # stopped at -99.0 with nu at 0, and the layer restarted it; now that search
-  # reaches -84.8 on a flat direction. That it left -99 is what is pinned.
+  # #735: the limit layer examines this fixture. The first search stops at
+  # -99.0 with nu at 0, and the layer restarts it at -84.8 on a flat
+  # direction. That the fit left -99 is what is pinned.
   expect_limit(fs, c("restarted", "kept"), c("weak_na", "weak", "span"))
   expect_limit(fl, c("restarted", "kept"), c("weak_na", "weak", "span"))
-  expect_gt(fl$fit$limit$original$objective, -86)
+  expect_gt(fl$fit$objective, -86)
 })
 
 test_that("interval rows the fit did not read do not change the label (#544)", {
@@ -746,6 +746,7 @@ test_that("a polish that found no maximum names a SAS objective (#563)", {
     r <- real(...)
     r$polish_code <- 5L
     r$rel_gradient <- 1e-2
+    r$unit_gradient <- 1e-2
     r$convergence <- 0L
     r
   })
@@ -782,6 +783,7 @@ test_that("a SAS polish with every interval row at weight 0 says log-likelihood 
     r <- real(...)
     r$polish_code <- 5L
     r$rel_gradient <- 1e-2
+    r$unit_gradient <- 1e-2
     r$convergence <- 0L
     r
   })

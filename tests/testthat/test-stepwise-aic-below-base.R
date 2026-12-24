@@ -141,7 +141,8 @@ test_that("an AIC screen of only such a candidate stops untested (#490)", {
 # not selected, and the warning above never reached the user. Each replicate's
 # screen is marked with `reason` here, so the count is deterministic. The
 # up-front screen on the real data is not pooled into the reasons.
-.aic_below_boot <- function(fx, reason = NULL, stopped = FALSE) {
+.aic_below_boot <- function(fx, reason = NULL, stopped = FALSE,
+                            criterion = "aic") {
   orig_sw <- hzr_stepwise
   local_mocked_bindings(
     hzr_stepwise = function(...) {
@@ -159,7 +160,7 @@ test_that("an AIC screen of only such a candidate stops untested (#490)", {
   boot <- withCallingHandlers(
     hzr_bootstrap(fx$fit, n_boot = 2, seed = 1,
                   scope = list(constant = ~ mal), direction = "forward",
-                  criterion = "aic", control = fx$control),
+                  criterion = criterion, control = fx$control),
     warning = function(w) {
       msgs <<- c(msgs, conditionMessage(w))
       invokeRestart("muffleWarning")
@@ -186,6 +187,11 @@ test_that("hzr_bootstrap() warns about replicates that declined an entry", {
   expect_length(hit, 1L)
   expect_match(hit, "^2 of 2 successful replicates")
   expect_match(hit, "below the current model's", fixed = TRUE)
+
+  # The Wald criterion refuses the same refits, and counts them alike (#550).
+  wald <- .aic_below_boot(fx, reason = "loglik_below_base", criterion = "wald")
+  expect_equal(wald$boot$uncomputable_reasons, c(loglik_below_base = 2L))
+  expect_length(grep(pat, wald$msgs, fixed = TRUE), 1L)
 
   # A refusal for other rows (#488) is declined the same way.
   rows <- .aic_below_boot(fx, reason = "rows_differ")

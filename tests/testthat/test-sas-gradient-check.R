@@ -79,11 +79,12 @@ test_that("hazard() warns only on the polish's hard failures, and records every 
   df <- data.frame(time = stats::rexp(80, 0.4), status = rep(c(1, 1, 0), length.out = 80),
                    z = stats::rnorm(80))
   real <- .hzr_optim_exponential
-  fit_with <- function(code, rel = 1e-2, conv = 0L) {
+  fit_with <- function(code, rel = 1e-2, conv = 0L, unit = rel) {
     testthat::local_mocked_bindings(.hzr_optim_exponential = function(...) {
       r <- real(...)
       r$polish_code <- code
       r$rel_gradient <- rel
+      r$unit_gradient <- unit
       r$convergence <- conv
       r
     })
@@ -95,6 +96,9 @@ test_that("hazard() warns only on the polish's hard failures, and records every 
   expect_identical(f5$fit$polish_code, 5L)
   # nlm code 4, SAS/C's "reached no convergence": warns and says how to go on.
   expect_warning(fit_with(4L), "iteration limit.*control\\$maxit")
+  # It gives the number that failed, not SAS's, which can pass.
+  expect_warning(fit_with(5L, rel = 3e-6, unit = 0.02),
+                 "per covariate SD; here 0.02", fixed = TRUE)
   # A fit that did not converge is not "converged over a failing point": no
   # gradient warning even with a hard-failure code attached.
   expect_no_warning(fit_with(4L, conv = 1L), message = "relative-gradient test")
@@ -201,6 +205,9 @@ test_that("with an inexact score the recorded test uses the objective's own grad
   # known way: a hundredth of the truth in its first component, which is the
   # one that sets SAS's maximum near this optimum, and right in its second.
   # The continuation still follows that score; the recorded test must not.
+  # The second search (#589) is switched off: it reaches the optimum, where
+  # the two statistics no longer differ.
+  testthat::local_mocked_bindings(.hzr_rescaled_search = function(...) NULL)
   biased <- function(theta, ...) rosen_score(theta) * c(0.01, 1)
   rel_biased <- function(theta) {
     max(abs(biased(theta)) * pmax(abs(theta), 1)) /
@@ -538,6 +545,7 @@ test_that("hazard() records the reason on the fit, and print()/summary() show it
   testthat::local_mocked_bindings(.hzr_optim_exponential = function(...) {
     r <- real(...)
     r$rel_gradient <- NA_real_
+    r$unit_gradient <- r$rel_gradient
     r$rel_gradient_reason <- "a planted reason"
     r
   })

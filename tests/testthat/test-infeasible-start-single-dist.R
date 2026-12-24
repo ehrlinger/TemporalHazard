@@ -8,7 +8,8 @@ infeasible_486 <- list(
   exponential = 800,
   weibull     = c(1e10, 1e10),
   lognormal   = c(0, -800),
-  loglogistic = c(0, 8)
+  # beta overflows. c(0, 8), past the old cutoff, is evaluated since #535.
+  loglogistic = c(0, 800)
 )
 sane_486 <- list(
   exponential = -3,
@@ -85,6 +86,11 @@ test_that("a lognormal fit started at the clamp is not converged (#486)", {
 test_that("a loglogistic fit started at the clamp is not converged (#486)", {
   expect_infeasible_486("loglogistic")
   expect_sane_486("loglogistic")
+  # A start past the old cutoff now fits, and to the same maximum (#535).
+  far <- fit_486("loglogistic", c(0, 8))$fit
+  expect_true(far$fit$converged)
+  expect_equal(far$fit$objective,
+               fit_486("loglogistic", sane_486$loglogistic)$fit$fit$objective)
 })
 
 test_that("a multiphase start at the clamp is still recorded as infeasible (#486)", {

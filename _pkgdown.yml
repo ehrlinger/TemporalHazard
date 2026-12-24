@@ -48,6 +48,7 @@ reference:
       - summary.hazard
       - predict.hazard
       - hzr_jacobian
+      - hzr_rmst
       - coef.hazard
       - vcov.hazard
   - title: Multiphase phases

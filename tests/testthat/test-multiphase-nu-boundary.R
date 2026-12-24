@@ -44,9 +44,8 @@ test_that("a fit started at a conserved fit's estimates leaves them (#787)", {
   expect_gt(from_conserved$fit$objective, conserved$fit$objective + 1)
   expect_equal(from_conserved$fit$objective, free$fit$objective,
                tolerance = 1e-6)
-  expect_match(from_conserved$fit$message, "restarted with nu rescaled")
-  # The search kept was made in rescaled coordinates, and says so.
-  expect_identical(from_conserved$fit$starts$coords, "standardised")
+  expect_match(from_conserved$fit$message, "restarted with the parameters")
+  expect_identical(from_conserved$fit$settled, "improved")
 
   # Both log_mu scores are at zero: moving either way lowers the likelihood.
   # The score on const.log_mu was 13.9.
@@ -56,21 +55,6 @@ test_that("a fit started at a conserved fit's estimates leaves them (#787)", {
     step <- replace(numeric(5), j, 1e-3)
     expect_lt(abs(ll(th + step) - ll(th - step)) / 2e-3, 0.05)
   }
-})
-
-test_that(".hzr_small_nu_scale() acts only on a stopped search with a small nu", {
-  res <- function(nu, rel = 1e-2, conv = 0L) {
-    list(par = c(-1, 0, nu, 1), rel_gradient = rel, convergence = conv)
-  }
-  s <- c(1, 1, 1, 1)
-  expect_identical(.hzr_small_nu_scale(res(-1e-5), 3L, s), c(1, 1, 1e-5, 1))
-  expect_null(.hzr_small_nu_scale(res(0.5), 3L, s))
-  expect_null(.hzr_small_nu_scale(res(0), 3L, s))
-  expect_null(.hzr_small_nu_scale(res(1e-5, rel = 1e-9), 3L, s))
-  expect_null(.hzr_small_nu_scale(res(1e-5, rel = NA_real_), 3L, s))
-  expect_null(.hzr_small_nu_scale(res(1e-5, conv = 1L), 3L, s))
-  expect_null(.hzr_small_nu_scale(res(1e-5), integer(0), s))
-  expect_null(.hzr_small_nu_scale(simpleError("x"), 3L, s))
 })
 
 test_that("a restart with a covariate and a fixed shape keeps both straight", {
@@ -93,7 +77,7 @@ test_that("a restart with a covariate and a fixed shape keeps both straight", {
   one <- fit(1)
   big <- fit(1000)
   for (f in list(one, big)) {
-    expect_match(f$fit$message, "restarted with nu rescaled")
+    expect_match(f$fit$message, "restarted with the parameters")
     # nu was the shape rescaled, and the fixed t_half did not move.
     expect_lt(abs(f$fit$theta[["early.nu"]]), 1e-6)
     expect_equal(f$fit$theta[["early.log_t_half"]], log(0.3))
@@ -113,4 +97,40 @@ test_that("a restart with a covariate and a fixed shape keeps both straight", {
   }
   ref <- sqrt(diag(solve(numDeriv::hessian(nll, th[free]))))
   expect_equal(se(one), ref[[4L]], tolerance = 1e-2)
+})
+
+test_that(".hzr_small_nu_scale() acts only on a stopped search with a small nu", {
+  res <- function(nu, rel = 1e-2, conv = 0L) {
+    list(par = c(-1, 0, nu, 1), unit_gradient = rel, convergence = conv)
+  }
+  s <- c(1, 1, 1, 1)
+  expect_identical(.hzr_small_nu_scale(res(-1e-5), 3L, s), c(1, 1, 1e-5, 1))
+  expect_null(.hzr_small_nu_scale(res(0.5), 3L, s))
+  expect_null(.hzr_small_nu_scale(res(0), 3L, s))
+  expect_null(.hzr_small_nu_scale(res(1e-5, rel = 1e-9), 3L, s))
+  expect_null(.hzr_small_nu_scale(res(1e-5, rel = NA_real_), 3L, s))
+  expect_null(.hzr_small_nu_scale(res(1e-5, conv = 1L), 3L, s))
+  expect_null(.hzr_small_nu_scale(res(1e-5), integer(0), s))
+  expect_null(.hzr_small_nu_scale(simpleError("x"), 3L, s))
+})
+
+test_that("a search on the nu -> 0 ridge is followed, whatever the rounding", {
+  # Stopped at m near 450, 0.09 of log-likelihood short, by the second search
+  # alone. The data moved in the 13th digit stand in for another platform.
+  set.seed(3)
+  n <- 300
+  tt <- stats::rexp(n, 0.3) + 0.01
+  d <- data.frame(ev = stats::rbinom(n, 1, 0.75), x1 = stats::rnorm(n))
+  tt <- tt * exp(-0.8 * d$x1)
+  for (i in 0:2) {
+    set.seed(100 + i)
+    d$tt <- if (i) tt * (1 + stats::rnorm(n) * 1e-13) else tt
+    f <- suppressWarnings(hazard(
+      time = d$tt, status = d$ev, data = d, dist = "multiphase",
+      phases = list(early = hzr_phase("cdf", t_half = 1, nu = 1.5, m = 0),
+                    const = hzr_phase("constant", formula = ~ x1)),
+      fit = TRUE, control = list(limit_restart = FALSE)))
+    expect_gt(f$fit$objective, -553.01)
+    expect_identical(f$fit$settled, "improved")
+  }
 })

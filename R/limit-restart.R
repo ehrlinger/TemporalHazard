@@ -118,6 +118,31 @@
   if (!length(hits)) NULL else unname(hits)
 }
 
+#' Would `hazard()` read a free shape as at a limit at these estimates?
+#'
+#' The records `.hzr_limit_trigger()` acts on, read before there is a fit
+#' object: a phase that is a step, or whose rise lies past the data, or, for a
+#' "hazard" phase, before them. A shape the caller fixed does not count.
+#' @param theta Every phase's own parameters, named.
+#' @param phases Named list of `hzr_phase` objects.
+#' @param held Names of the parameters held fixed.
+#' @param time,time_lower,time_upper The rows' times.
+#' @return `TRUE` or `FALSE`.
+#' @keywords internal
+#' @noRd
+.hzr_shape_at_limit <- function(theta, phases, held, time, time_lower = NULL,
+                                time_upper = NULL) {
+  recs <- .hzr_boundary_check_impl(theta, phases, time, TRUE,
+                                   time_lower = time_lower,
+                                   time_upper = time_upper)$boundary
+  if (!is.list(recs)) return(FALSE)
+  any(vapply(recs, function(r) {
+    user <- .hzr_limit_mechanisms[[r$mechanism]][[1L]]
+    key <- names(.hzr_limit_user_name)[.hzr_limit_user_name == user]
+    !paste0(r$phase, ".", key) %in% held
+  }, logical(1)))
+}
+
 #' Is `$weak` NA because the Hessian at a fitted optimum was unusable?
 #'
 #' `$weak` is NA for any reason the check could not look, and only some of
