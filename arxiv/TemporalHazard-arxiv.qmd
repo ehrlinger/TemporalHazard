@@ -69,14 +69,15 @@ knitr::opts_chunk$set(fig.align = "center", fig.width = 7, fig.height = 4.5,
                       warning = TRUE, cache = TRUE)
 options(width = 76, digits = 4)
 # The source commit this paper was rendered against. hzr_cumhaz_starts()
-# is not in the 1.4.2 release, and its mean-rate reading (mu_constant_mean)
-# came later still; stop here rather than part way through.
+# is not in the 1.4.2 release, and the fits below changed again up to #867
+# (whose .hzr_changed_design() this checks for); stop here rather than part
+# way through, or with numbers from an earlier commit.
 th_commit <- "3b1780da"
-if (!exists("hzr_cumhaz_starts", envir = asNamespace("TemporalHazard")) ||
-    !any(grepl("mu_constant_mean",
-               deparse(TemporalHazard::hzr_cumhaz_starts)))) {
+ns <- asNamespace("TemporalHazard")
+if (!exists("hzr_cumhaz_starts", envir = ns) ||
+    !exists(".hzr_changed_design", envir = ns)) {
   stop("This paper needs TemporalHazard from commit ", th_commit,
-       " or later: the installed hzr_cumhaz_starts() is missing or older.")
+       " or later: the installed version predates it.")
 }
 # Cached fits are refitted when the installed package's code changes.
 knitr::opts_chunk$set(cache.extra = unname(tools::md5sum(
@@ -410,7 +411,10 @@ run. The procedure's `CONDITION=` stop and its choice of optimizer have
 no counterpart: \pkg{TemporalHazard} maximizes with BFGS from \proglang{R}'s
 `optim()`, checks the result against HAZARD's own relative-gradient criterion,
 and continues with `nlm()`, the Dennis--Schnabel method HAZARD's optimizer
-was ported from, when that criterion is not met.
+was ported from, when that criterion is not met. It also takes the gradient
+per standard deviation of each covariate, so that the test does not depend
+on a covariate's units, and searches again from a fit that looks short of
+its maximum; `summary()` prints both gradients.
 
 **Work in progress.** Several pieces are still being built: confidence limits
 on each phase's share of a prediction; a function that fits every
@@ -624,7 +628,8 @@ procedure does. It fits an early phase plus a straight line to the curve,
 leaving out the last tenth of the risk set, where the curve rests on a few
 patients, and reports the starting scale and half-life of an early phase and
 the slope of a constant one. It also says when the curve shows no early
-phase, or a late rise.
+phase or a late rise, and when a bend in the curve is likely to pull the
+constant rate low.
 
 ```{r}
 #| label: starts
@@ -636,11 +641,7 @@ The reading puts the early phase's scale at about
 `r f2(starts$starts[["mu_early"]], 3)`, its half-life at
 `r f2(starts$starts[["t_half"]], 1)` months, and the constant rate at
 `r f2(1200 * starts$starts[["mu_constant"]], 1)` percent per year. It sees
-no late rise, but it flags the constant rate as likely to read low: the bend
-in the curve adds about `r round(100 * starts$bend_share)` percent as much
-hazard as the line's slope, and with no late phase the mean rate over the
-window, `r f2(1200 * starts$mu_constant_mean, 1)` percent per year, is the
-better guide. The object carries the phases and the starting vector in the
+no late rise. The object carries the phases and the starting vector in the
 order `hazard()` reads it, so the first fit needs no hand-written start.
 @fig-starts draws the reading: the line's intercept at time zero (the early
 scale), the time the curve reaches half that intercept (the half-life), and
@@ -649,14 +650,23 @@ later part of the curve. The curve bends upward over the later years, and
 the reading takes that bend up in a $t^2$ term so that it does not tilt the
 line. The slope is then the rate where the constant phase begins, and on
 these data it is lower than the curve's later slope. The bend is too small
-to count as a late rise. A start only has to be close enough for the
-optimizer, and the fitted model below corrects the rate.
+to count as a late rise, but large enough that the reading flags the
+constant rate as likely to read low: by the end of the window it reads, the
+bend adds about `r f2(100 * starts$bend_share, 0)` percent as much cumulative
+hazard as the constant rate does. If there is no late phase, the constant
+rate that carries the cumulative hazard of line and bend together over that
+window, `r f2(1200 * starts$mu_constant_mean, 1)` percent per year, is the
+better guide. A start only has to be close enough for the optimizer, and the
+fitted model below corrects the rate.
 
 ```{r}
 #| label: fig-starts
-#| fig-cap: "Starting values read off the cumulative hazard. Left: the curve as `hzr_cumhaz_starts()` reads it (solid), an early phase plus a straight line (dashed) plus a small upward bend. The line meets time zero at the early scale $\\mu_1$, and its slope is the constant rate $\\mu_2$ where the constant phase begins. Right: the first months, where the curve reaches $\\mu_1/2$ at the half-life $t_{1/2}$."
+#| fig-cap: "Starting values read off the cumulative hazard. Left: the curve as `hzr_cumhaz_starts()` reads it (solid), an early phase plus a straight line (dashed) plus an upward bend. The line meets time zero at the early scale $\\mu_1$, and its slope is the constant rate $\\mu_2$ where the constant phase begins. Right: the first months, where the curve reaches $\\mu_1/2$ at the half-life $t_{1/2}$."
 #| fig-height: 3.4
 #| echo: false
+# The prose says the reading finds an early phase and no late rise, and
+# flags the constant rate as likely to read low; stop the render if not.
+stopifnot(!starts$no_early, !starts$late_rising, starts$constant_low)
 st <- starts$starts
 cv <- starts$curve
 q1 <- ggplot(cv, aes(time, cumhaz)) + geom_step(color = col_data) +
@@ -822,6 +832,16 @@ hz <- fits[["Early, free"]]
 summary(hz)
 ```
 
+```{r}
+#| label: hz-rate-check
+#| include: false
+# The prose below says the fitted constant rate is closer to the reading's
+# mean rate than to its edge slope; stop the render if not.
+mu_fit <- exp(coef(hz)[["constant.log_mu"]])
+stopifnot(abs(mu_fit - starts$mu_constant_mean) <
+            abs(mu_fit - starts$starts[["mu_constant"]]))
+```
+
 The summary reports what is happening: $\nu$ and $m$ are identified only in
 combination. Along the ridge the shape of $G$ hardly changes while the two
 exponents trade off, and the likelihood is nearly flat. The standard errors
@@ -832,8 +852,8 @@ determined: its scale and half-life have usable standard errors, and so does
 the constant rate. That rate, `r f2(1200 * exp(coef(hz)[["constant.log_mu"]]), 1)`
 percent per year, is higher than the curve reading's
 `r f2(1200 * starts$starts[["mu_constant"]], 1)` (@fig-starts) and close to
-the mean rate of `r f2(1200 * starts$mu_constant_mean, 1)` that the reading
-offered in its place. Nothing about the fit is wrong.
+the `r f2(1200 * starts$mu_constant_mean, 1)` that the reading offered as the
+better guide if there is no late phase. Nothing about the fit is wrong.
 
 For the rest of the analysis we keep the free fit. The risk-factor model
 holds its shape parameters at their estimates (@sec-riskfactors), so the ridge
