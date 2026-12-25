@@ -43,7 +43,11 @@ as.data.frame(x, ...)
 
   A fitted `hazard` object built via the
   `formula = Surv(...) ~ predictors, data = df` interface, or a
-  multiphase fit from either interface.
+  multiphase fit from either interface. Each refit evaluates its
+  formulas again. If something they read, such as `cutoff` in
+  `age > cutoff`, has changed since the fit so that a formula no longer
+  builds the design `fit` was fitted to, `hzr_stepwise()` stops and
+  names the formula.
 
 - scope:
 

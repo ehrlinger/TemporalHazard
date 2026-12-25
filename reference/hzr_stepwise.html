@@ -110,7 +110,10 @@ multiphase models: a covariate can enter one phase and not another.</p>
 <dl><dt id="arg-fit">fit<a class="anchor" aria-label="anchor" href="#arg-fit"></a></dt>
 <dd><p>A fitted <code>hazard</code> object built via the
 <code>formula = Surv(...) ~ predictors, data = df</code> interface, or a multiphase
-fit from either interface.</p></dd>
+fit from either interface.  Each refit evaluates its formulas again.  If
+something they read, such as <code>cutoff</code> in <code>age &gt; cutoff</code>, has changed since
+the fit so that a formula no longer builds the design <code>fit</code> was fitted to,
+<code>hzr_stepwise()</code> stops and names the formula.</p></dd>
 
 
 <dt id="arg-scope">scope<a class="anchor" aria-label="anchor" href="#arg-scope"></a></dt>
