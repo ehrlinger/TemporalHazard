@@ -2175,16 +2175,16 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 #' Rebuilds the response, the global design and each phase's own design on
 #' the fit's data and compares them with the ones the fit stored. A part that
 #' cannot be compared is passed over: one the fit did not store, one whose
-#' formula stops (every replicate then fails, and says why), and, for a fit
+#' formula stops (every refit then fails, and says why), and, for a fit
 #' saved without the rows it used, a phase design with another number of rows.
 #'
 #' @param object A fitted `hazard` object.
 #' @param stored Its resolved global formula, or `NULL` for a vector fit.
-#' @param data The fit's data frame.
+#' @param data The fit's data frame, or the list it was given.
 #' @return Character vector describing the formulas that differ.
 #' @keywords internal
 #' @noRd
-.hzr_bootstrap_changed_design <- function(object, stored, data) {
+.hzr_changed_design <- function(object, stored, data) {
   quietly <- function(expr) {
     tryCatch(suppressWarnings(expr), error = function(e) NULL)
   }
@@ -2199,6 +2199,12 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
     # A stored NULL is a model without covariates or entry times, not a
     # missing record.
     parts <- intersect(parts, names(object$data))
+    # With a formula in every phase, the global covariates are in no phase.
+    if (identical(object$spec$dist, "multiphase") &&
+          !any(vapply(object$spec$phases, function(ph) is.null(ph$formula),
+                      logical(1)))) {
+      parts <- setdiff(parts, "x")
+    }
     if (any(vapply(parts, function(a) {
       differs(parsed[[a]], object$data[[a]])
     }, logical(1)))) {
@@ -2209,7 +2215,9 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
                    object$spec$phases)
   # The rows the fit used: one missing a value in any phase is dropped.
   used <- object$fit$rows_used
-  missing_now <- logical(nrow(data))
+  # hazard() also takes `data` as a list, which has no nrow().
+  n_rows <- nrow(data) %||% length(object$data$time)
+  missing_now <- logical(n_rows)
   for (nm in names(phases)) {
     then <- object$fit$x_list[[nm]]
     now <- quietly(.hzr_formula_design(phases[[nm]]$formula, data)$x)
@@ -2228,12 +2236,24 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
     }
   }
   # A row dropped for a missing value that is no longer missing would come
-  # back in the replicates, though the rows compared above still match.
-  if (length(changed) == 0L && length(used) == nrow(data) &&
+  # back in a refit, though the rows compared above still match.
+  if (length(changed) == 0L && length(used) == n_rows &&
         any(!used & !missing_now)) {
     changed <- "a phase formula"
   }
   changed
+}
+
+# What .hzr_changed_design() found, as the start of an error message.
+.hzr_changed_design_message <- function(changed) {
+  paste0("evaluated on the data the fit kept, ",
+         paste(changed, collapse = " and "), " no longer ",
+         if (length(changed) == 1L) "gives" else "give",
+         " the values the model was fitted to. Something it reads, such as ",
+         "a cutoff, a helper function or `options(\"contrasts\")`, has ",
+         "changed since the fit; or it gives new values each time, as a term ",
+         "with `jitter()` does and a column of `data` would not; or an ",
+         "earlier version of this package read the formula differently.")
 }
 
 # hzr_bootstrap(id =) as one value per row of the fit's `data` (or, without
@@ -2755,6 +2775,11 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
                       intersect(names(cl), names(object$spec)))) {
     cl[[a]] <- object$spec[[a]]
   }
+  # And the starting values: `theta = st$theta` read `st` again. A fit saved
+  # before they were stored still does.
+  if ("theta_start" %in% names(object$spec)) {
+    cl$theta <- object$spec$theta_start
+  }
   # CoE's default follows the data (#778): off when any interval- or
   # left-censored row carries weight under objective = "likelihood". A
   # resample that happens to draw none of those rows would turn it back on,
@@ -2957,17 +2982,11 @@ hzr_bootstrap <- function(object, n_boot = 200L, fraction = 1.0,
     # `~ I(age > cutoff)` may hold another value than it did at the fit. The
     # fit kept the design it was estimated on: every replicate must build
     # that one.
-    changed <- .hzr_bootstrap_changed_design(object, stored, orig_data)
+    changed <- .hzr_changed_design(object, stored, orig_data)
     if (length(changed) > 0L) {
-      stop("hzr_bootstrap(): evaluated on the data the fit kept, ",
-           paste(changed, collapse = " and "), " no longer ",
-           if (length(changed) == 1L) "gives" else "give",
-           " the values the model was fitted to. Something it reads, such as ",
-           "a cutoff, a helper function or `options(\"contrasts\")`, has ",
-           "changed since the fit, or an earlier version of this package ",
-           "read the formula differently. The replicates would be of another ",
-           "model. Restore what changed, or refit, and bootstrap that.",
-           call. = FALSE)
+      stop("hzr_bootstrap(): ", .hzr_changed_design_message(changed),
+           " The replicates would be of another model. Restore what changed, ",
+           "or refit, and bootstrap that.", call. = FALSE)
     }
     # The formula just checked is the one the replicates use.
     if (!is.null(stored)) cl$formula <- stored

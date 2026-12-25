@@ -88,6 +88,7 @@ test_that("a weak_na trigger restarts and returns the grid's best clean fit", {
   # Its call is the user's, not the winning grid start, so hzr_bootstrap()
   # refits from the user's start.
   expect_identical(fit$call$theta, quote(theta_ok))
+  expect_identical(fit$spec$theta_start, theta_ok)
 })
 
 # Where n_starts = 5 drifted on macOS: early.t_half at e^275.8, a rise past
