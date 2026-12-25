@@ -69,11 +69,14 @@ knitr::opts_chunk$set(fig.align = "center", fig.width = 7, fig.height = 4.5,
                       warning = TRUE, cache = TRUE)
 options(width = 76, digits = 4)
 # The source commit this paper was rendered against. hzr_cumhaz_starts()
-# is not in the 1.4.2 release; stop here rather than part way through.
-th_commit <- "39a519be"
-if (!exists("hzr_cumhaz_starts", envir = asNamespace("TemporalHazard"))) {
+# is not in the 1.4.2 release, and its mean-rate reading (mu_constant_mean)
+# came later still; stop here rather than part way through.
+th_commit <- "3b1780da"
+if (!exists("hzr_cumhaz_starts", envir = asNamespace("TemporalHazard")) ||
+    !any(grepl("mu_constant_mean",
+               deparse(TemporalHazard::hzr_cumhaz_starts)))) {
   stop("This paper needs TemporalHazard from commit ", th_commit,
-       " or later: the installed version has no hzr_cumhaz_starts().")
+       " or later: the installed hzr_cumhaz_starts() is missing or older.")
 }
 # Cached fits are refitted when the installed package's code changes.
 knitr::opts_chunk$set(cache.extra = unname(tools::md5sum(
@@ -633,7 +636,11 @@ The reading puts the early phase's scale at about
 `r f2(starts$starts[["mu_early"]], 3)`, its half-life at
 `r f2(starts$starts[["t_half"]], 1)` months, and the constant rate at
 `r f2(1200 * starts$starts[["mu_constant"]], 1)` percent per year. It sees
-no late rise. The object carries the phases and the starting vector in the
+no late rise, but it flags the constant rate as likely to read low: the bend
+in the curve adds about `r round(100 * starts$bend_share)` percent as much
+hazard as the line's slope, and with no late phase the mean rate over the
+window, `r f2(1200 * starts$mu_constant_mean, 1)` percent per year, is the
+better guide. The object carries the phases and the starting vector in the
 order `hazard()` reads it, so the first fit needs no hand-written start.
 @fig-starts draws the reading: the line's intercept at time zero (the early
 scale), the time the curve reaches half that intercept (the half-life), and
@@ -824,8 +831,9 @@ the analyst to infer it from a $z$-statistic. The early phase itself is well
 determined: its scale and half-life have usable standard errors, and so does
 the constant rate. That rate, `r f2(1200 * exp(coef(hz)[["constant.log_mu"]]), 1)`
 percent per year, is higher than the curve reading's
-`r f2(1200 * starts$starts[["mu_constant"]], 1)` (@fig-starts). Nothing about
-the fit is wrong.
+`r f2(1200 * starts$starts[["mu_constant"]], 1)` (@fig-starts) and close to
+the mean rate of `r f2(1200 * starts$mu_constant_mean, 1)` that the reading
+offered in its place. Nothing about the fit is wrong.
 
 For the rest of the analysis we keep the free fit. The risk-factor model
 holds its shape parameters at their estimates (@sec-riskfactors), so the ridge
