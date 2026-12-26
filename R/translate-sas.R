@@ -168,6 +168,16 @@
 #' confidence limits unless the SAS job says `NOCL`, so such a job stops at
 #' its `predict()` chunks.
 #'
+#' @section SAS macros:
+#' SAS expands macros before `PROC HAZARD` reads its statements, from
+#' definitions and `%LET` values that often live outside the job file. The
+#' translator does not expand them. A `PROC HAZARD` step holding a macro
+#' reference (`&VARS`, `%SCREEN(...)`) gets one warning that names the
+#' references, a row in `$untranslated`, and `NULL` in place of its fit; the
+#' rest of the file is translated. Run the job once in SAS with
+#' `options mprint;` and translate the expanded step from its log. The
+#' `%HAZARD( )` and `%HAZPRED( )` wrappers do not count as macros here.
+#'
 #' @section Repeated events:
 #' A job that builds its fit input with the SAS macro `%repeat` has that call
 #' translated to [hzr_repeated_events()]. The emitted chunk renames the
@@ -374,7 +384,7 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
         repeat_scan[[r$out_name]] <- b$end
       }
     } else if (identical(b$proc, "HAZARD")) {
-      r <- tryCatch(.hzr_parse_hazard(b), error = function(e) {
+      r <- tryCatch(.hzr_macro_step(b) %||% .hzr_parse_hazard(b), error = function(e) {
         stop("failed to parse PROC HAZARD block in ", basename(path), ": ",
              conditionMessage(e), call. = FALSE)
       })
@@ -393,7 +403,16 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
       # (`D[D$.hzr_keep, , drop = FALSE]`, #543, #395).
       dvars <- all.vars(r$call[["data"]])
       dname <- r$data_name %||% if (length(dvars)) dvars[[1L]] else NULL
-      if (!is.null(dname) && !is.null(repeat_scan[[dname]])) {
+      # A job SAS refuses fits nothing, so it gets no stop (#824). The scan is
+      # not moved past it, so the next job that reads the data still gets the
+      # stop; the refused job's own text is blanked, as it names the data too.
+      # A macro call around the step can hold a DATA step before it, which
+      # SAS runs, so the blanking starts at the PROC statement.
+      if (isTRUE(r$sas_refused)) {
+        at <- b$start - 1L +
+          regexpr("PROC HAZARD", substring(txt, b$start, b$end), fixed = TRUE)
+        substr(scan_txt, at, b$end) <- strrep(" ", b$end - at + 1L)
+      } else if (!is.null(dname) && !is.null(repeat_scan[[dname]])) {
         rs <- .hzr_rewrite_stops(substring(scan_txt, repeat_scan[[dname]] + 1L, b$start - 1L), dname)
         for (cl in rs$calls) calls[[.hzr_next_call_name(calls, "rewrite")]] <- cl
         untr <- rbind(untr, rs$untranslated)
@@ -497,7 +516,9 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
         notes[[obj_slot]] <- .hzr_sas_objective_note()
       }
       fits[[length(fits) + 1L]] <- list(slot = fit_slot, outhaz = r$outhaz,
-                                        refused = isTRUE(r$sas_refused))
+                                        refused = isTRUE(r$sas_refused),
+                                        not_translated = isTRUE(r$not_translated),
+                                        outhaz_unknown = isTRUE(r$outhaz_unknown))
     } else {
       r <- tryCatch(.hzr_parse_hazpred(b, txt), error = function(e) {
         stop("failed to parse PROC HAZPRED block in ", basename(path), ": ",
@@ -524,8 +545,23 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
       if (!is.null(this_inhaz)) {
         match_slot <- NULL
         refused_slot <- NULL
+        has_libref <- !is.null(librefs) &&
+          sub("[.].*$", "", this_inhaz) %in% names(librefs)
         if (length(fits)) {
           for (fi in rev(seq_along(fits))) {
+            # A step skipped for its macros still ran in SAS and wrote its
+            # OUTHAZ=. Reading an earlier fit of that name, or of a name the
+            # macros hide, would predict from the wrong model (#404).
+            # The dataset it left on disk is the right one, where the caller
+            # says where that is.
+            hidden <- isTRUE(fits[[fi]]$outhaz_unknown) ||
+              (isTRUE(fits[[fi]]$not_translated) &&
+                 identical(.hzr_sas_ds(fits[[fi]]$outhaz %||% ""),
+                           .hzr_sas_ds(this_inhaz)))
+            if (hidden) {
+              if (!has_libref) match_slot <- fits[[fi]]$slot
+              break
+            }
             if (is.null(fits[[fi]]$outhaz) ||
                   !identical(.hzr_sas_ds(fits[[fi]]$outhaz),
                              .hzr_sas_ds(this_inhaz))) {
@@ -545,8 +581,6 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
         # that name is already on disk: a libref the caller mapped comes
         # first, and only without one does the block fall back to the NULL
         # fit below (#822 review).
-        has_libref <- !is.null(librefs) &&
-          sub("[.].*$", "", this_inhaz) %in% names(librefs)
         if (!is.null(match_slot)) {
           fit_ref <- match_slot
         } else if (!is.null(refused_slot) && !has_libref) {
@@ -605,8 +639,16 @@ hzr_translate_sas <- function(path, out_dir = NULL, librefs = NULL) {
             !is.null(pred_call)) {
         pred_call <- as.call(list(quote(warning), paste0(
           "This PROC HAZPRED block predicts from `", fit_ref, "`, which is ",
-          "NULL because PROC HAZARD did not run that job, so this document ",
-          "makes no prediction for it."), call. = FALSE))
+          "NULL because ",
+          if (isTRUE(ref[[1L]]$outhaz_unknown)) {
+            paste0("that step uses SAS macros, is not translated, and may ",
+                   "have written the INHAZ= dataset")
+          } else if (isTRUE(ref[[1L]]$not_translated)) {
+            "that step uses SAS macros and is not translated"
+          } else {
+            "PROC HAZARD did not run that job"
+          },
+          ", so this document makes no prediction for it."), call. = FALSE))
         pred_haz_call <- NULL
       }
 

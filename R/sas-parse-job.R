@@ -649,6 +649,56 @@
   }, error = function(e) FALSE)
 }
 
+#' A PROC HAZARD step that holds a SAS macro reference, or `NULL` (#404).
+#'
+#' SAS expands macros before PROC HAZARD reads the step, from definitions and
+#' `%LET` values this file need not hold. What the step then says is not known
+#' here, so it is out of scope: one row, one message and no fit. A `%` or `&`
+#' in a quoted string is text (a title, a label) and does not count.
+#' @param block One block from `.hzr_sas_blocks()`.
+#' @return `NULL` when the step holds no reference, else the parts of
+#'   `.hzr_parse_hazard()`'s result that a job with no fit needs.
+#' @noRd
+.hzr_macro_step <- function(block) {
+  txt <- gsub("'[^']*'|\"[^\"]*\"", " ", block$text)
+  # A step with no enclosing %HAZARD( ) runs on to the next PROC, DATA or RUN,
+  # so its text can hold macro code that is not the step's: everything from a
+  # %MEND on, and statements that produce no text.
+  txt <- sub("(?i)%MEND\\b.*$", " ", txt, perl = TRUE)
+  txt <- gsub("(?i)%(LET|PUT|GLOBAL|LOCAL)\\b[^;]*;", " ", txt, perl = TRUE)
+  # So can the end of an %IF ... %THEN %DO; around the step, and the start of
+  # the next one.
+  txt <- sub("(?i)(%END ?;|(%ELSE|%IF|%DO)\\b[^;]*(?<=%DO) ?;|\\s)+$", " ", txt,
+             perl = TRUE)
+  refs <- unique(regmatches(
+    txt, gregexpr("%[A-Za-z_]\\w*|&+[A-Za-z_]\\w*", txt))[[1L]])
+  if (!length(refs)) return(NULL)
+  shown <- paste(refs, collapse = ", ")
+  outhaz <- regmatches(txt, regexec(
+    "\\bOUTHAZ ?= ?([A-Za-z_][\\w.]*)(?![\\w.&%])", txt, perl = TRUE))[[1L]]
+  # A macro standing on its own in the PROC statement can hold any option,
+  # OUTHAZ= among them, and so replace one written out.
+  opts <- sub(";.*$", "", sub("^.*?\\bPROC HAZARD\\b", "", txt, perl = TRUE))
+  opts <- gsub("\\w+ ?= ?[^ ]+", " ", opts)
+  list(
+    outhaz = if (length(outhaz)) outhaz[[2L]],
+    untranslated = .hzr_untranslated_frame(NA_integer_, shown, paste(
+      "SAS macros in a PROC HAZARD step, which SAS expands before the",
+      "procedure reads it; the step is not translated")),
+    tokens_seen = length(refs), tokens_mapped = 0L,
+    refusal_warnings = paste0(
+      "This PROC HAZARD step uses SAS macros (", shown, "). SAS expands them ",
+      "before the procedure reads the step, and hzr_translate_sas() does not, ",
+      "so the step is not translated. Run the job once in SAS with `options ",
+      "mprint;` and translate the expanded PROC HAZARD step from its log."),
+    # Rendered as a job SAS refused, with no fit to stand in. But SAS runs
+    # this one and writes its OUTHAZ=, which `not_translated` says.
+    sas_refused = TRUE, not_translated = TRUE,
+    # OUTHAZ=E&X: the name is not known, so it could be any.
+    outhaz_unknown = grepl("[%&]", opts) || (!length(outhaz) &&
+      grepl("\\bOUTHAZ ?=", txt, perl = TRUE)))
+}
+
 #' Parse a PROC HAZARD block into a hazard() call, or a stop() call when the
 #' block requests something this translator refuses (see .hzr_censor_spec()'s
 #' LCENSOR + ICENSOR refusal and the SELECTION stepwise refusal below).
@@ -2287,7 +2337,9 @@
     }
     if (eqp > 0L) {
       bad[[op]] <- "a value on an option that takes none (hazard_y.y:174-181)"
-      keep <- c(keep, key)
+      # A printing option changes nothing, and keeping it adds a second row
+      # for the one operand (#506).
+      if (!token %in% c("NOPRINTS", "NOPRINTQ")) keep <- c(keep, key)
       next
     }
     keep <- c(keep, op)
@@ -2315,9 +2367,9 @@
 #'
 #' Operands are resolved in `STEP` lexer context, matching HAZARD's own
 #' `BEGIN STEP` start condition once inside a `SELECTION` statement. `SELECT`
-#' is the one spelling that only resolves in `STMT` context (it is also an
-#' alias for the statement keyword itself), so a `STEP`-context miss falls
-#' back to `STMT` before being recorded as untranslated.
+#' resolves only in `STMT` context, as an alias for the statement keyword, so
+#' `SELECTION SELECT;` is a syntax error; `.hzr_selection_syntax()` drops it
+#' before this is reached.
 #'
 #' `SLENTRY` and `SLSTAY` are kept under `NOSTEPWISE` too: the forward
 #' screen still applies its entry threshold.
@@ -2348,7 +2400,6 @@
     key <- if (eqp > 0L) substring(op, 1L, eqp - 1L) else op
     val_txt <- if (eqp > 0L) substring(op, eqp + 1L) else NA_character_
     token <- .hzr_sas_token(key, "HAZARD", "STEP")
-    if (is.na(token)) token <- .hzr_sas_token(key, "HAZARD", "STMT")
     if (is.na(token)) {
       out$untranslated <- rbind(out$untranslated, .hzr_untranslated_frame(
         NA_integer_, key, "unknown SELECTION option"
@@ -2369,15 +2420,7 @@
       SLENTRY  = out$slentry <- num_opt(val_txt, key, "SLENTRY") %||% out$slentry,
       SLSTAY   = out$slstay <- num_opt(val_txt, key, "SLSTAY") %||% out$slstay,
       MAXSTEPS = {
-        v <- num_opt(val_txt, key, "MAXSTEPS")
-        # stpwprc.c:76-79 exits the job on a negative MAXSTEPS, so there is
-        # no run to translate.
-        if (!is.null(v) && v < 0) {
-          out$refuse <- c(out$refuse, paste0("MAXSTEPS=", format(v)))
-        } else if (!is.null(v)) {
-          # stpwprc.c:82 casts to int, so a fractional MAXSTEPS truncates.
-          out$max_steps <- trunc(v)
-        }
+        out$max_steps <- num_opt(val_txt, key, "MAXSTEPS") %||% out$max_steps
       },
       MOVE     = {
         out$max_move <- num_opt(val_txt, key, "MOVE") %||% out$max_move
@@ -2412,6 +2455,21 @@
       }
     )
   }
+  # stpwprc.c:76-79 exits the job on a negative MAXSTEPS, so there is no run
+  # to translate. It reads only the final value, and the last one written
+  # wins: `SELECTION MAXSTEPS=-1; SELECTION MAXSTEPS=5;` runs (#506).
+  if (!is.null(out$max_steps)) {
+    if (out$max_steps < 0) {
+      out$refuse <- c(out$refuse, paste0("MAXSTEPS=", format(out$max_steps)))
+      out["max_steps"] <- list(NULL)
+    } else {
+      # stpwprc.c:82 casts to int, so a fractional MAXSTEPS truncates.
+      out$max_steps <- trunc(out$max_steps)
+    }
+  }
+  # FAST or MAXVARS repeated across statements is one refusal (#506).
+  out$refuse <- unique(out$refuse)
+  out$robust <- unique(out$robust)
   for (kw in out$robust) {
     out$untranslated <- rbind(out$untranslated, .hzr_untranslated_frame(
       NA_integer_, kw, paste0(

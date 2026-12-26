@@ -689,8 +689,13 @@ log-likelihood by less than `reltol` relative to its size, which on a flat
 ridge can be short of the maximum. `hazard()` then applies SAS/C HAZARD's
 own test, a relative gradient of at most about 6e-6, and when a stop fails
 it continues with `stats::nlm()`. The result is kept in
-`fit$fit$rel_gradient` and `fit$fit$polish_code`, and `print()` shows it;
-see the "Convergence" section of `?hazard`.
+`fit$fit$rel_gradient` and `fit$fit$polish_code`. SAS's number changes with
+the units of a covariate, so `hazard()` judges the fit by the same test per
+standard deviation of each covariate (`fit$fit$unit_gradient`). A fit that
+fails it is searched again from where it stopped, with the parameters
+rescaled, and a better fit is kept. `print()` shows both numbers and says
+when the second search found nothing better; see the "Convergence" section of
+`?hazard`.
 
 **`maxit`** (default 1000) sets the iteration cap for BFGS and for the
 `nlm()` continuation. Hitting `maxit`

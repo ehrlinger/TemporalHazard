@@ -402,14 +402,13 @@ test_that("failure_reasons tallies every failed replicate, by reason, without wa
 })
 
 test_that("a bootstrap whose every replicate fails warns, and still returns its reasons", {
-  # A real refit failure: the captured `theta` no longer holds finite values,
-  # so hazard() refuses every replicate's refit.
+  # A real refit failure: the stored starting values are no longer finite, so
+  # hazard() refuses every replicate's refit.
   d <- avc_fixture()
-  th <- c(0.1, 1)
   vf <- hazard(time = d$int_dead, status = d$dead, dist = "weibull",
-               theta = th, fit = TRUE)
-  expect_true(exists("th", envir = vf$call_env, inherits = FALSE))
-  assign("th", c(NA_real_, 1), envir = vf$call_env)
+               theta = c(0.1, 1), fit = TRUE)
+  expect_identical(vf$spec$theta_start, c(0.1, 1))
+  vf$spec$theta_start <- c(NA_real_, 1)
 
   expect_warning(
     b <- hzr_bootstrap(vf, n_boot = 3L, seed = 1L),

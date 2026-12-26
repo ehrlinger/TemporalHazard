@@ -624,7 +624,62 @@ test_that("reusing a name after a top-level fit does not change the model", {
   expect_equal(est(wb), before)
 
   # Only the names the fit does not store are copied: not `data`.
-  expect_setequal(ls(wb$call_env), c("tl_form", "tl_start"))
+  expect_setequal(ls(wb$call_env), "tl_form")
+})
+
+test_that("starting values given as an expression are the fit's own", {
+  # `theta = tl_st$theta` was read again for each replicate, so reusing
+  # `tl_st` started every replicate somewhere else, with no warning.
+  est <- function(fit, ...) {
+    b <- suppressWarnings(hzr_bootstrap(fit, n_boot = 3, seed = 11, ...))
+    expect_equal(b$n_success, 3)
+    b$replicates[c("parameter", "estimate")]
+  }
+  first <- c(-1.5, log(0.15), 1.4, 1, -7.5)
+  far <- c(-6, log(50), 3, 2, -1)
+  mp <- quote(TemporalHazard::hazard(
+    survival::Surv(int_dead, dead) ~ 1, data = tl_data, dist = "multiphase",
+    phases = list(early = TemporalHazard::hzr_phase("cdf", t_half = 0.15,
+                                                    nu = 1.4, m = 1),
+                  constant = TemporalHazard::hzr_phase("constant")),
+    theta = tl_st$theta, fit = TRUE,
+    control = list(n_starts = 1L, limit_restart = FALSE)))
+  fit <- at_top_level(list(tl_st = list(theta = first),
+                           tl_st2 = list(theta = c(0.3, 1))), mp)
+  expect_identical(fit$spec$theta_start, first)
+  before <- est(fit)
+  assign("tl_st", list(theta = far), envir = globalenv())
+  # The new start does lead somewhere else, so the match below says it was
+  # not used.
+  other <- suppressWarnings(eval(mp, globalenv()))
+  expect_gt(abs(other$fit$objective - fit$fit$objective), 0.01)
+  expect_equal(est(fit), before)
+  # Gone altogether, each replicate used to fail.
+  assign("tl_st", NULL, envir = globalenv())
+  expect_equal(est(fit), before)
+
+  # A single distribution, and the base refit of a selection.
+  wb <- eval(quote(TemporalHazard::hazard(
+    survival::Surv(int_dead, dead) ~ 1, data = tl_data, dist = "weibull",
+    theta = tl_st2$theta, fit = TRUE)), globalenv())
+  sel <- list(scope = ~ age, criterion = "wald", slentry = 0.99)
+  before <- est(wb)
+  before_sel <- do.call(est, c(list(wb), sel))
+  assign("tl_st2", list(theta = c(NA, 1)), envir = globalenv())
+  expect_equal(est(wb), before)
+  expect_equal(do.call(est, c(list(wb), sel)), before_sel)
+})
+
+test_that("a fit keeps the starting values it was given, restarted or not", {
+  start <- c(0.3, 1)
+  wb <- hazard(survival::Surv(int_dead, dead) ~ 1, data = avc_278,
+               dist = "weibull", theta = start, fit = TRUE)
+  expect_identical(wb$spec$theta_start, start)
+  none <- suppressWarnings(hazard(
+    survival::Surv(int_dead, dead) ~ 1, data = avc_278, dist = "multiphase",
+    phases = list(constant = hzr_phase("constant")), fit = TRUE))
+  expect_true("theta_start" %in% names(none$spec))
+  expect_null(none$spec$theta_start)
 })
 
 test_that("a `scope` reads a reused name as it is now", {

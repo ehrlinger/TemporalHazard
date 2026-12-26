@@ -50,6 +50,7 @@ test_that("a flagged count survives suppressWarnings() and a saved .rds (#606)",
     r <- real(...)
     r$polish_code <- 2L          # meets the #531 rule by construction
     r$rel_gradient <- 1e-2
+    r$unit_gradient <- r$rel_gradient
     r$convergence <- 0L
     r
   })
@@ -99,6 +100,7 @@ test_that("print() shows the flag line at none, and on a result with no fields",
     if (!is.na(code)) {
       r$polish_code <- code
       r$rel_gradient <- 1e-2
+      r$unit_gradient <- r$rel_gradient
       r$convergence <- 0L
     }
     r

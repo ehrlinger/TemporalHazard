@@ -317,18 +317,13 @@
 #' @noRd
 .hzr_theta_parscale <- function(phases, covariate_counts, x_list,
                                 weights = NULL) {
-  wsd <- function(col, w) {
-    if (is.null(w)) w <- rep(1, length(col))
-    m <- sum(w * col) / sum(w)
-    sqrt(sum(w * (col - m)^2) / sum(w))
-  }
   out <- unlist(lapply(names(phases), function(nm) {
     np <- .hzr_phase_n_params(phases[[nm]],
                               n_covariates = covariate_counts[[nm]])
     k <- covariate_counts[[nm]]
     s <- rep(1, np)
     if (k > 0L && !is.null(x_list[[nm]])) {
-      sds <- apply(x_list[[nm]], 2L, wsd, w = weights)
+      sds <- apply(x_list[[nm]], 2L, .hzr_weighted_sd, w = weights)
       ok <- is.finite(sds) & sds > 0
       s[np - k + seq_len(k)][ok] <- 1 / sds[ok]
     }
@@ -346,11 +341,11 @@
 #'   `.hzr_theta_parscale()`.
 #' @return `opt_scale` with each nu below 1e-2 in size measured in units of
 #'   itself. `NULL` when the search errored, did not converge or met the
-#'   relative-gradient test, or when no nu is that small.
+#'   unit-free gradient test (#747), or when no nu is that small.
 #' @noRd
 .hzr_small_nu_scale <- function(result, nu_idx, opt_scale) {
   if (inherits(result, "error") || !isTRUE(result$convergence == 0L) ||
-      !isTRUE(result$rel_gradient > .Machine$double.eps^(1 / 3))) {
+      !isTRUE(result$unit_gradient > .Machine$double.eps^(1 / 3))) {
     return(NULL)
   }
   size <- abs(result$par[nu_idx])
@@ -3014,6 +3009,56 @@
   # Each free nu, the parameter just before m.
   nu_free_idx <- if (any_fixed) which(free_idx %in% (m_full - 1L)) else m_full - 1L
 
+  # Whether a phase has collapsed to a step or left the data: a shape at its
+  # limit, which hazard() refuses. A restart that ends there is not a better
+  # fit (#589). The records and the exemption for a shape the caller fixed are
+  # .hzr_limit_trigger()'s, so the two agree.
+  shape_names <- unlist(lapply(names(phases), function(nm) {
+    .hzr_phase_theta_names(phases[[nm]], nm, character(0))
+  }), use.names = FALSE)
+  shape_pos <- unlist(lapply(names(phases), function(nm) {
+    mu_pos[[nm]] - 1L +
+      seq_along(.hzr_phase_theta_names(phases[[nm]], nm, character(0)))
+  }), use.names = FALSE)
+  phase_at_limit <- function(par) {
+    full <- if (any_fixed) expand_theta(par) else par
+    .hzr_shape_at_limit(
+      stats::setNames(full[shape_pos], shape_names), phases,
+      held = if (any_fixed) shape_names[!shape_pos %in% free_idx],
+      time, time_lower, time_upper)
+  }
+
+  # The weights' scale, case and event, that the limit check reads a gain on.
+  value_scale <- .hzr_limit_weight_scale(
+    list(time = time, status = status, weights = weights,
+         event_weights = event_weights))
+
+  # Whether the standard errors the fit would report at `par` exist: the full
+  # information, with a conserved log_mu re-solved and free, as below.
+  se_usable <- function(par) {
+    full <- if (any_fixed) expand_theta(par) else par
+    mask <- free_mask
+    if (use_conserve && !is.null(fixmu_pos)) {
+      full <- .hzr_conserve_events(
+        full, fixmu_phase, fixmu_pos, .hzr_coe_time(time, status, time_upper),
+        status, phases, covariate_counts, x_list, total_events,
+        weights = weights, time_lower = time_lower)
+      mask[fixmu_pos] <- TRUE
+    }
+    H <- tryCatch(
+      .hzr_constrained_hessian(
+        full, time = time, status = status, time_lower = time_lower,
+        time_upper = time_upper, x = x, weights = weights,
+        event_weights = event_weights, phases = phases,
+        covariate_counts = covariate_counts, x_list = x_list),
+      error = function(e) NULL)
+    if (!is.matrix(H)) return(NA)
+    s <- .hzr_theta_parscale(phases, covariate_counts, x_list, weights)
+    H <- (H * outer(s, s))[mask, mask, drop = FALSE]
+    v <- suppressWarnings(.hzr_safe_solve(H))$vcov
+    is.matrix(v) && all(is.finite(diag(v)))
+  }
+
   # --- Multi-start optimization -----------------------------------------------
   n_starts <- if (!is.null(control$n_starts)) control$n_starts else 5L
   control$n_starts <- NULL  # remove before passing to optim
@@ -3150,7 +3195,7 @@
   # units. Neither path dominates, because the likelihood has several local
   # maxima and which one a path reaches depends on the path: standardising
   # alone moved some fixtures to better maxima and others to worse ones.
-  # Keeping the raw path means no fit ends lower than it did before.
+  # Keeping the raw path means a start ends no lower than it did before.
   # Both paths invert the Hessian in u (hessian_scale), so rcond and the
   # covariance's accuracy do not depend on the units either: in the raw
   # parameters the weak-direction check read the distorted correlations as a
@@ -3244,6 +3289,14 @@
           # chain-rule term, so it is the gradient of the objective (#565).
           gradient_exact = TRUE,
           sign_bounded = m_free_idx,
+          limit_idx = c(nu_free_idx, m_free_idx),
+          value_scale = value_scale,
+          has_se = function(par) {
+            se_usable(if (is.null(scale)) par else scale * par)
+          },
+          at_limit = function(par) {
+            phase_at_limit(if (is.null(scale)) par else scale * par)
+          },
           # Each start is scored against the likelihood below and an
           # infeasible one recorded in `starts` (#486).
           mark_infeasible = FALSE,
@@ -3308,6 +3361,15 @@
       } else {
         is.finite(v_u)
       }
+      # Nor is a trivial gain worth the standard errors, the rule the second
+      # search follows (#589). Not the reverse: a slightly worse point is not
+      # taken for its standard errors, which on a ridge can exist and be huge.
+      if (take_u && is.finite(v_r) &&
+            v_u - v_r < .hzr_limit_span_tau * value_scale &&
+            isFALSE(se_usable(run_u$result$par)) &&
+            isTRUE(se_usable(run$result$par))) {
+        take_u <- FALSE
+      }
       lost <- if (take_u) run else run_u
       if (take_u) {
         run <- run_u
@@ -3319,14 +3381,12 @@
     if (!is.null(lost) && inherits(lost$result, "error")) {
       lost_message[start_i] <- conditionMessage(lost$result)
     }
-    # A search can stop short because an early-phase nu sits at its limit of 0
-    # (#787). There the likelihood is not defined for nu < 0 (or changes over
-    # a distance of order nu), so a step of the size the other parameters need
-    # leaves the feasible region, the line search shrinks it to about nu, and
-    # nothing moves: convergence 0 with a score of 14 on a log_mu. Measuring
-    # nu in units of itself makes its step the size of the others'. Each pass
-    # starts where the last stopped and is kept only if it is better, so no
-    # start ends lower than it did.
+    # An early-phase nu running to 0 can leave a long curved ridge that the
+    # second search, one pass from where it stopped, does not follow: it gave up
+    # 0.41 of log-likelihood on one fit. So the whole search is run again with
+    # nu in units of itself (#787), each pass from the last, and kept on the
+    # second search's terms: better, not at a limit, and not a trivial gain
+    # that costs the standard errors.
     # An m at 0 with nu negative can stop a search the same way. It is left
     # alone: on data with no early phase, freeing it climbed into a step at
     # t_half, and a fit that used to return was refused instead.
@@ -3339,8 +3399,15 @@
         break
       }
       v_run <- search_value(run$result)
-      if (!isTRUE(search_value(again$result) >
-                    v_run + 1e-6 * max(1, abs(v_run)))) break
+      gain <- search_value(again$result) - v_run
+      if (!isTRUE(gain > 1e-6 * max(1, abs(v_run)))) break
+      if (phase_at_limit(again$result$par) ||
+            (gain < .hzr_limit_span_tau * value_scale &&
+               isFALSE(se_usable(again$result$par)) &&
+               isTRUE(se_usable(run$result$par)))) {
+        run$result$settled <- "limit"
+        break
+      }
       again$result$message <- paste0(
         "restarted with nu rescaled",
         if (length(again$result$message) && nzchar(again$result$message)) {
@@ -3348,6 +3415,7 @@
         }
       )
       again$result$counts <- run$result$counts + again$result$counts
+      again$result$settled <- "improved"
       run <- again
       start_coords[start_i] <- "standardised"
     }

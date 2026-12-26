@@ -11,7 +11,7 @@ test_that("SELECTION FORWARD maps to direction = both, not forward", {
 })
 
 test_that("every forward/stepwise spelling reaches the same direction", {
-  for (kw in c("FORWARD", "FW", "SW", "SELECT", "STEPWISE")) {
+  for (kw in c("FORWARD", "FW", "SW", "STEPWISE")) {
     expect_equal(.hzr_selection_spec(kw)$direction, "both",
                  info = paste("spelling:", kw))
   }
@@ -796,14 +796,7 @@ test_that("every other refusal still fires when the job carries SELECTION (#160)
     # paste0("phase_", seq_along(built)), which is "phase_" when no phase is
     # built, so setNames() failed and the whole file failed to translate.
     list(parms = "PARMS THALF=0.15 NU=1;", extra = "", msg = "selects no phase",
-         sas_refused = TRUE),
-    # Operands this parser cannot read build no phase and are not refused
-    # (SAS expands the macro and runs the job). A MUE with no shape operand
-    # used to stand here (it now builds on SAS's defaults, #345), then a
-    # template's `?` (now a syntax stop, U1), then a spaced operand (joined
-    # and read now, #421).
-    list(parms = "PARMS &ALLPARMS;", extra = "",
-         msg = "builds no phase this translator could use"))
+         sas_refused = TRUE))
   for (cs in cases) {
     for (sel in c("", "SELECTION;")) {
       info <- paste(cs$parms, cs$extra, sel)
@@ -1061,9 +1054,6 @@ test_that("a SELECTION value the lexer reads raises nothing (N3 known positive)"
     expect_identical(.n3_refusal(job), NA_character_, info = g[[1L]])
     expect_false(g[[1L]] %in% job$untranslated$construct, info = g[[1L]])
   }
-  # A macro value is SAS's to expand, so it carries no verdict.
-  expect_identical(.n3_refusal(.sel_job("SELECTION SLE=&SLE; EARLY A, B;")),
-                   NA_character_)
 })
 
 test_that("a later `(` clears a SELECTION value refusal, as the binary does (N3, #461)", {

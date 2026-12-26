@@ -438,7 +438,7 @@ test_that("Synthetic 3-phase fixture round-trip: parameters recovered", {
                            m = fixture$phases$late$m)
     ),
     fit = TRUE,
-    # This round-trip check validates recovery from a stored converged theta.
+    # This round-trip check starts from a stored theta.
     # Keep optimization deterministic and disable CoE reparameterization,
     # which can move theta along a near-flat ridge while preserving objective.
     control = list(n_starts = 1, conserve = FALSE, maxit = 1000, reltol = 1e-8)
@@ -446,11 +446,16 @@ test_that("Synthetic 3-phase fixture round-trip: parameters recovered", {
 
   expect_true(!is.null(refit$fit))
 
-  # Parameter estimates should match fixture within tolerance
-  expect_equal(refit$fit$theta, fixture$fit$theta, tolerance = 1e-3)
-
-  # Log-likelihood should match
-  expect_equal(refit$fit$objective, fixture$fit$logl, tolerance = 1e-2)
+  # The stored fit stopped 0.38 log-likelihood short of the maximum, which the
+  # second search now reaches (#589). So the refit is not at the stored
+  # estimates, but it must be no worse, and at a maximum.
+  expect_gte(refit$fit$objective, fixture$fit$logl)
+  expect_equal(refit$fit$objective, -172.7156, tolerance = 1e-5)
+  expect_lte(refit$fit$unit_gradient, .Machine$double.eps^(1 / 3))
+  # The log scales and half-life the data identify stay where they were. The
+  # constant and late phases trade off along a ridge and do not.
+  expect_equal(unname(refit$fit$theta[1:3]), unname(fixture$fit$theta[1:3]),
+               tolerance = 0.01)
 })
 
 

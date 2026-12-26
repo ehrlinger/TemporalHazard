@@ -206,10 +206,12 @@ test_that("(f) genuine left truncation is unchanged", {
   expect_equal(ft$value, -61.048341005835724, tolerance = 1e-6)
   # log_mu, log_t_half, nu and log_mu: m sits at ~6e-10, where a relative
   # comparison is meaningless, so it is checked on its own absolute scale.
+  # The second search (#589) moves the others by up to 1e-4 at an equal
+  # log-likelihood; an entry-time change moves them by far more.
   expect_equal(unname(ft$par[c(1, 2, 3, 5)]),
                c(-0.87430560608249352, -0.42697704500116312,
                  0.40509325865065615, -0.50755433855562759),
-               tolerance = 1e-6)
+               tolerance = 1e-3)
   expect_lt(abs(ft$par[4]), 1e-6)
 })
 

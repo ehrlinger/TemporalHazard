@@ -181,6 +181,7 @@ test_that("a select-mode bootstrap counts replicates whose candidate refits fail
     if (!only_intercept || length(r$par) == 1L) {
       r$polish_code <- code
       r$rel_gradient <- 1e-2
+      r$unit_gradient <- 1e-2
       r$convergence <- 0L
     }
     r

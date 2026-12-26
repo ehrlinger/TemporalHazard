@@ -671,7 +671,7 @@ test_that("a likelihood that is not finite is reported as -Inf, for every family
     exponential = list(start = 0.1, bad = 800),
     weibull = list(start = c(0.3, 1.2), bad = c(2, 1e5)),
     lognormal = list(start = c(1, 0), bad = c(0, -800)),
-    loglogistic = list(start = c(-1, 0), bad = c(800, -800))
+    loglogistic = list(start = c(-1, 0), bad = c(0, 800))
   )
   for (d in names(cases)) {
     f <- hazard(survival::Surv(int_dead, dead) ~ 1, data = a, dist = d,

@@ -415,3 +415,51 @@ test_that("Log-logistic negative log-likelihood at boundary", {
   expect_true(is.finite(logl_small))
   expect_true(is.finite(logl_large))
 })
+
+test_that("the log-logistic log-likelihood is finite past exp() overflow (#535)", {
+  t <- c(0.5, 2, 7)
+  st <- c(1, 0, 1)
+  # term = exp(800) t overflows, so by hand log(1 + term) is log(term);
+  # with beta = 1,
+  # log f = a - 2 (a + log t), log S = -(a + log t).
+  a <- 800
+  by_hand <- sum(ifelse(st == 1, a - 2 * (a + log(t)), -(a + log(t))))
+  ll <- .hzr_logl_loglogistic(c(a, 0), t, st, return_gradient = TRUE)
+  expect_equal(as.numeric(ll), by_hand)
+  # d/da: 1 - 2 per event, -1 per censored row.
+  expect_equal(attr(ll, "gradient")[1], -3)
+  # Below the old cutoff of 100 the value is unchanged and continuous with it.
+  f <- function(a) .hzr_logl_loglogistic(c(a, 0), t, st)
+  # A ratio: expect_equal() compares numbers this small absolutely.
+  expect_equal((f(100.5) - f(99.5)) / -3, 1, tolerance = 1e-8)
+})
+
+test_that("the log-logistic Hessian is finite past overflow, with entry times (#535)", {
+  skip_if_not_installed("numDeriv")
+  t <- c(0.5, 2, 7, 3)
+  st <- c(1, 0, 1, 0)
+  s <- c(0, 0.5, 2, 0)
+  x <- cbind(x = c(-1, 0, 1, 2))
+  # exp(log term) overflows from the first row on; both entry rows too.
+  th <- c(800, 1, 2)
+  nll <- function(p) {
+    -as.numeric(.hzr_logl_loglogistic(p, t, st, time_lower = s, x = x))
+  }
+  g <- .hzr_gradient_loglogistic(th, t, st, time_lower = s, x = x)
+  h <- .hzr_hessian_loglogistic(th, t, st, time_lower = s, x = x)
+  expect_true(all(is.finite(g)) && all(is.finite(h)))
+  expect_equal(g, -numDeriv::grad(nll, th), tolerance = 1e-6)
+  expect_equal(unname(h), numDeriv::hessian(nll, th), tolerance = 1e-3)
+  expect_gt(max(abs(h)), 1)
+})
+
+test_that("a log-logistic interval row survives both CDFs rounding to 1 (#535)", {
+  ll <- function(a, l, u) {
+    .hzr_logl_loglogistic(c(a, 0), l, 2, time_lower = l, time_upper = u)
+  }
+  # 1 - F(t) is 1 / term, so F(4) - F(2) is exp(-a) (1/2 - 1/4).
+  expect_equal(ll(50, 2, 4), -50 + log(1 / 4))
+  expect_equal(ll(-1, 2, 4),
+               log(stats::plogis(-1 + log(4)) - stats::plogis(-1 + log(2))))
+  expect_equal(ll(-1, 0, 4), stats::plogis(-1 + log(4), log.p = TRUE))
+})

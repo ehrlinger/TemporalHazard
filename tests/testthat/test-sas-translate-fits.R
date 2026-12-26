@@ -156,36 +156,6 @@ test_that("a plain EVENT/TIME job's emitted call fits with no time_lower/time_up
   expect_null(fit$data$time_upper)
 })
 
-test_that("a PARMS that builds no usable phase emits a stop(), not a fit", {
-  # A template's `?` builds no phase and is not refused: the parser cannot
-  # read it. (A MUE without a shape operand used to be here too; it now
-  # builds on SAS's defaults, #345, and is executed in the test below.) The fit chunk
-  # used to be hazard(fit = TRUE, theta = c()) under the default Weibull,
-  # which rendered an unfitted object. The test above is the paired case: a
-  # usable PARMS still emits hazard().
-  # (A template's `?` used to be the example; PROC HAZARD's lexer rejects `?`,
-  # so it is now a syntax stop (U1). An operand written with spaces around `=`
-  # is joined and read now (#421). A macro-only PARMS is the parser's own
-  # limit: SAS expands it and runs the job, this parser cannot read it.)
-  for (parms in c("PARMS &ALLPARMS;")) {
-    f <- withr::local_tempfile(fileext = ".sas")
-    writeLines(paste(
-      "%HAZARD( PROC HAZARD DATA=AVCS CONDITION=14;",
-      "EVENT DEAD; TIME INT_DEAD;", parms, ");"
-    ), f)
-    job <- suppressWarnings(hzr_translate_sas(f))
-    expect_identical(job$calls$fit[[3L]][[1L]], as.name("stop"), info = parms)
-    msg <- tryCatch(eval(job$calls$fit, new.env()), error = conditionMessage)
-    expect_match(msg, "builds no phase this translator could use", info = parms)
-    # A MUE or MUL with no shape operand now builds its phase (#345), so the
-    # message must not offer it as a cause.
-    expect_no_match(msg, "with no shape operand", fixed = TRUE, info = parms)
-    # Not the reference's own refusal, which needs a PARMS the parser read.
-    expect_false(any(grepl("modterm.c", job$untranslated$reason, fixed = TRUE)),
-                 info = parms)
-  }
-})
-
 # #683: times drawn from one exponential give the early phase nothing to fit,
 # so its t_half runs past the data and hazard() refuses the fit. Here 30% of
 # the times come from an early hazard (mean 0.125, near the jobs' THALF=0.15),
@@ -1027,6 +997,27 @@ test_that("a PROC-line value the lexer rejects warns and still fits (U1, #403)",
   expect_identical(job$calls$fit[[3L]][[1L]], as.name("hazard"))
 })
 
+# A step with a SAS macro in it is not translated (#404): one row, one message
+# and no fit, whatever else the step says.
+.expect_macro_step <- function(job, info = NULL) {
+  expect_identical(job$calls$fit, quote(fit <- NULL), info = info)
+  expect_identical(NROW(job$untranslated), 1L, info = info)
+  expect_match(.u1_msg(job), "uses SAS macros", fixed = TRUE, info = info)
+  expect_no_match(.u1_msg(job), "hazard_y.y", fixed = TRUE, info = info)
+}
+
+test_that("a macro-only PARMS emits no fit (#404)", {
+  # The fit chunk used to be hazard(fit = TRUE, theta = c()) under the default
+  # Weibull, which rendered an unfitted object. SAS expands the macro and runs
+  # the job; this parser cannot read it.
+  f <- withr::local_tempfile(fileext = ".sas")
+  writeLines(paste(
+    "%HAZARD( PROC HAZARD DATA=AVCS CONDITION=14;",
+    "EVENT DEAD; TIME INT_DEAD; PARMS &ALLPARMS; );"
+  ), f)
+  .expect_macro_step(suppressWarnings(hzr_translate_sas(f)))
+})
+
 test_that("MAXITER or CONDITION with no value warns and still fits (U1, #433)", {
   # hazard_y.y:63-64 are `MAXITER '=' NUMBER` and `CONDITION '=' NUMBER`.
   # No NUMBER, no rule: the option falls to `hazardopt : error` (:77),
@@ -1041,10 +1032,8 @@ test_that("MAXITER or CONDITION with no value warns and still fits (U1, #433)", 
     expect_match(msg, "PROC HAZARD does not run this job", fixed = TRUE, info = proc)
     expect_match(msg, "hazard_y.y:63-64", fixed = TRUE, info = proc)
   }
-  # A macro is still exempt: SAS expands it before PROC HAZARD reads the
-  # statement, so whether a NUMBER arrives is not knowable here.
-  job <- .u1_job(proc = " MAXITER=&N", parms = "MUE=0.2 THALF=1 NU=1")
-  expect_identical(job$calls$fit[[3L]][[1L]], as.name("hazard"))
+  # With a macro there, whether a NUMBER arrives is not knowable here.
+  .expect_macro_step(.u1_job(proc = " MAXITER=&N", parms = "MUE=0.2 THALF=1 NU=1"))
   # And a value that is present and numeric is untouched. MAXITER alone
   # leaves no row; CONDITION always leaves one, because hazard() reads no
   # `condition` and that is recorded rather than emitted (#384). So the
@@ -1197,17 +1186,7 @@ test_that("U1 review 3: the last DELTA wins, and more known-unfittable jobs warn
   job <- .u1_job(proc = " FOO", parms = "MUE=0.2 THALF=1 NU=1")
   expect_false(.u1_refuses(job))
   expect_true("FOO" %in% job$untranslated$construct)
-  # FIXTAU whose TAU this parser could not read: PROC HAZARD fixes TAU at the
-  # written value or at 0.75*Tmax, never at the 1 the emitted phase pins.
-  job <- .u1_job(parms = "MUL=0.2 GAMMA=1 TAU=&T FIXTAU")
-  expect_true(.u1_refuses(job))
-  expect_match(.u1_msg(job), "FIXTAU", fixed = TRUE)
-  # An active MU whose phase this parser could not build: PROC HAZARD fits
-  # that phase, so the emitted model is short of one.
-  job <- .u1_job(parms = "MUE=0.2 THALF=0.5 NU=1 M=1 MUL=0.3 &SHAPE FIXGE2")
-  expect_true(.u1_refuses(job))
-  expect_match(.u1_msg(job), "MUL", fixed = TRUE)
-  # Control: the same job with the late shape written builds both phases.
+  # A job with both shapes written builds both phases.
   expect_false(.u1_refuses(.u1_job(parms = "MUE=0.2 THALF=0.5 NU=1 M=1 MUL=0.3 GAMMA=2 ETA=1 WEIBULL")))
 })
 
@@ -1265,8 +1244,7 @@ test_that("every refusal class warns AND lists a row, and a clean job does neith
     "FIXMNU1 on an active early"     = list("", "MUE=0.2 THALF=1 NU=2 M=0.5 FIXMNU1"),
     "DELTA != 0 on an active early"  = list("", "MUE=0.2 THALF=0.3 NU=1 DELTA=0.5"),
     "FIXTAU with no TAU written"     = list("", "MUL=0.2 GAMMA=2 ETA=1 ALPHA=1 FIXTAU"),
-    "FIXGAE2 without WEIBULL"        = list("", "MUL=0.1 TAU=8 ALPHA=2 GAMMA=5 ETA=1 FIXGAE2"),
-    "an operand read as a macro"     = list("", "MUE=0.2 THALF=0.3 NU=1 M=0 &FLAGS")
+    "FIXGAE2 without WEIBULL"        = list("", "MUL=0.1 TAU=8 ALPHA=2 GAMMA=5 ETA=1 FIXGAE2")
   )
   for (nm in names(classes)) {
     job <- .u1_job(proc = classes[[nm]][[1L]], parms = classes[[nm]][[2L]])
@@ -1425,38 +1403,17 @@ test_that("the refusal message's claim about hzr_phase() matches what happens (#
   expect_gt(says_no, 0L)
 })
 
-test_that("a macro call whose arguments contain spaces stays one operand (#433 review)", {
-  # Operands are split on whitespace, so `%FLAGS(A, B)` became `%FLAGS(A,`
-  # and `B)`. Only the first looked like a macro; the remainder was judged on
-  # its own, giving a job SAS runs a false $untranslated row and a false
-  # warning. SAS expands the whole call before PROC HAZARD reads any operand,
-  # so it must travel as one token and stay indeterminate.
-  one_row <- function(parms) {
-    job <- .u1_job(parms = parms)
-    job$untranslated
+test_that("a macro call is named once, and other parentheses are not a macro (#433, #404)", {
+  # Operands are split on whitespace, so `%FLAGS(A, B)` once became two, and
+  # the second was judged on its own.
+  for (call in c("%FLAGS(A, B)", "%FLAGS(A,B)", "%FLAGS(A, B, C)")) {
+    job <- .u1_job(parms = paste("MUE=0.2 THALF=1", call, "NU=1"))
+    .expect_macro_step(job, info = call)
+    expect_identical(job$untranslated$construct, "%FLAGS", info = call)
   }
-  # The reported two-argument case, and its no-space control.
-  u <- one_row("MUE=0.2 THALF=1 NU=1 %FLAGS(A, B)")
-  expect_identical(NROW(u), 1L)
-  expect_identical(u$construct, "%FLAGS(A, B)")
-  u <- one_row("MUE=0.2 THALF=1 NU=1 %FLAGS(A,B)")
-  expect_identical(NROW(u), 1L)
-  expect_identical(u$construct, "%FLAGS(A,B)")
-  # Three arguments, so the joiner is not special-cased to one space.
-  u <- one_row("MUE=0.2 THALF=1 NU=1 %F(A, B, C)")
-  expect_identical(NROW(u), 1L)
-  expect_identical(u$construct, "%F(A, B, C)")
-
-  # OVER-REACH CONTROL, the direction a joiner fails in: an operand AFTER the
-  # macro must still be read. Without this the test could not tell a correct
-  # join from one that swallowed the rest of the statement.
-  job <- .u1_job(parms = "MUE=0.2 THALF=1 %F(A, B) NU=1")
-  expect_identical(NROW(job$untranslated), 1L)
-  expect_true(any(grepl("nu = 1", deparse(job$calls$fit), fixed = TRUE)))
-
   # A non-macro token carrying parentheses is NOT joined: it is not a macro,
   # and reading unreadable phase text as a variable is tracked by #440.
-  u <- one_row("MUE=0.2 THALF=1 NU=1 LOG(A, B)")
+  u <- .u1_job(parms = "MUE=0.2 THALF=1 NU=1 LOG(A, B)")$untranslated
   expect_gt(NROW(u), 1L)
 })
 
@@ -2642,13 +2599,11 @@ test_that("a cleared phase stop gives AGE=ABC as an example, not as this job (#4
 
 test_that("a `(` inside a macro call does not clear a refusal (#461)", {
   # SAS expands %LOGT() before PROC HAZARD's lexer reads the job, so its `(`
-  # may never reach hazard_l.l:56. Not an oracle row: the binary sees only
-  # the expansion. The known positive is the same job with LOG().
-  macro <- .u1_msg(.p431_job(paste(
+  # may never reach hazard_l.l:56, and the step is not judged at all (#404).
+  # The known positive is the same job with LOG().
+  .expect_macro_step(.p431_job(paste(
     "PROC HAZARD DATA=D; EVENT DEAD; TIME TT;",
     "PARMS MUE=0.2 THALF=1 NU=ABC; EARLY AGE, %LOGT();")))
-  expect_match(macro, "does not run this job", fixed = TRUE)
-  expect_no_match(macro, "clears its syntax-error flag", fixed = TRUE)
   plain <- .u1_msg(.p431_job(paste(
     "PROC HAZARD DATA=D; EVENT DEAD; TIME TT;",
     "PARMS MUE=0.2 THALF=1 NU=ABC; EARLY AGE, LOG();")))
@@ -3262,11 +3217,6 @@ test_that("a negative MAXITER fits as though it were absent (#496)", {
 test_that("an ICENSOR operand PROC HAZARD cannot parse warns (U1, #495)", {
   for (ic in c("C3=TL,", "C3,=TL", ",C3=TL", "C3=TL,,", "C3=TL AGE",
                "C3 TL", "C3", "C3==TL", "C3=TL,AGE", "C,3=TL",
-               # A stray comma outside a macro is met whatever it expands to.
-               "C3=&T,", "&C,=TL",
-               # A macro call hides nothing outside itself, and a macro after
-               # a `(` hides nothing beside it (Copilot on #546).
-               "C3=TL, %TRIM(X)", "C3=TL(X,&M)",
                # After a `(` the lexer is in the PROC-line state, where any
                # text sets the flag again (binary: SYNTAX for each).
                "C3=TL(X)", "C3=TL()X", "C3=TL()=", "C3=TL() = 1")) {
@@ -3279,16 +3229,10 @@ test_that("an ICENSOR operand PROC HAZARD cannot parse warns (U1, #495)", {
     expect_true(any(startsWith(job$untranslated$construct, "ICENSOR")),
                 info = ic)
   }
-  # Controls: the grammar's own shape, spaced or not; a macro, which SAS
-  # expands before PROC HAZARD reads it; and a `(`, which leaves the ICNS
-  # lexer state (the binary fits `C3=TL()` to -635.394, the clean value).
-  # `)` is whitespace to the lexer (hazard_l.l:32), and a macro reference
-  # joined to a name is one name once SAS resolves it.
-  for (ic in c("C3 = TL", "C3=TL", "C3 =TL", "&CNT = TL", "C3=TL()",
-               "&&C3 = TL", "C&I = TL&I", "C3 = TL&S",
-               # A macro alone after a `(` may expand to nothing, an
-               # indirect one included.
-               "C3=TL(&M)", "C3=TL(&&M)")) {
+  # Controls: the grammar's own shape, spaced or not; and a `(`, which leaves
+  # the ICNS lexer state (the binary fits `C3=TL()` to -635.394, the clean
+  # value). `)` is whitespace to the lexer (hazard_l.l:32).
+  for (ic in c("C3 = TL", "C3=TL", "C3 =TL", "C3=TL()")) {
     job <- .p495_job(ic)
     expect_null(.u1_refusal_chunk(job), info = ic)
     expect_identical(NROW(job$untranslated), 0L, info = ic)
@@ -3301,20 +3245,11 @@ test_that("an ICENSOR operand PROC HAZARD cannot parse warns (U1, #495)", {
   expect_null(.u1_refusal_chunk(job))
   expect_match(paste(deparse(job$calls$fit), collapse = " "), "time_lower",
                fixed = TRUE)
-  # The joined reference is carried whole, never cut at the `&` into a
-  # different variable (r-reviewer pass 2 on #546).
-  txt <- paste(deparse(.p495_job("C3 = TL&S")$calls$fit), collapse = " ")
-  expect_match(txt, "`TL&S`", fixed = TRUE)
-  txt <- paste(deparse(.p495_job("C&I = TL&I")$calls$fit), collapse = " ")
-  expect_match(txt, "`C&I`", fixed = TRUE)
-  # A macro that hides the shape entirely leaves no ICENSOR to emit; the
-  # job warns that the fit has no interval-censored rows.
-  for (ic in c("C3 = %TRIM(TL)", "&ICSTMT")) {
-    job <- .p495_job(ic)
-    expect_match(.u1_msg(job), "no interval-censored rows", fixed = TRUE,
-                 info = ic)
-    expect_no_match(paste(deparse(job$calls$fit), collapse = " "),
-                    "time_lower", fixed = TRUE)
+  # A macro in the statement leaves the step untranslated (#404), so no
+  # reference is ever cut at its `&` into a different variable.
+  for (ic in c("C3=&T,", "&CNT = TL", "C3 = TL&S", "C3=TL(&M)",
+               "C3 = %TRIM(TL)", "&ICSTMT")) {
+    .expect_macro_step(.p495_job(ic), info = ic)
   }
 })
 
@@ -3519,58 +3454,26 @@ test_that("the translated document says the ICENSOR objective is not a log-likel
 # and `EARLY AGE;` fits (-206.704). The translation exempted the whole
 # statement when any item was a macro, so these fitted with no warning and no
 # row.
-test_that("a macro does not exempt an empty phase item (#479)", {
+test_that("an empty phase item is refused, and one beside a macro is not judged (#479, #404)", {
   job_for <- function(ph, env = parent.frame()) {
     f <- withr::local_tempfile(fileext = ".sas", .local_envir = env)
     writeLines(paste("%HAZARD( PROC HAZARD DATA=D; EVENT DEAD; TIME TT;",
                      "PARMS MUE=0.2 THALF=1 MUC=0.01;", ph, ");"), f)
     suppressWarnings(hzr_translate_sas(f))
   }
-  for (ph in c("EARLY , &X;", "EARLY SEX,, &X;", "EARLY &X, ;",
-               "EARLY &X,,AGE;", "CONSTANT SEX,, &X;", "EARLY , %X;",
-               "EARLY , %F(A,B);")) {
+  for (ph in c("EARLY , SEX;", "EARLY SEX,, AGE;", "EARLY SEX, ;",
+               "CONSTANT SEX,, AGE;")) {
     job <- job_for(ph)
-    expect_false(is.null(.u1_refusal_chunk(job)), info = ph)
     expect_match(.u1_msg(job), "hazard_y.y:206-207", fixed = TRUE, info = ph)
     expect_true(any(grepl(",", job$untranslated$construct, fixed = TRUE) &
                       grepl("206-207", job$untranslated$reason, fixed = TRUE)),
                 info = ph)
   }
-  # Controls: a macro item, alone or beside a variable, is a whole item, and
-  # a macro call's own arguments, empty ones included, are the macro's.
-  for (ph in c("EARLY &X;", "EARLY AGE, &X;", "EARLY &X, AGE;",
-               "EARLY %F(A,B);", "EARLY %F(A,,B);", "EARLY %F(A, ,B), &X;")) {
-    job <- job_for(ph)
-    expect_null(.u1_refusal_chunk(job), info = ph)
-    expect_false(any(grepl("206-207", job$untranslated$reason, fixed = TRUE)),
-                 info = ph)
+  for (ph in c("EARLY , &X;", "EARLY &X,,AGE;", "EARLY &X;", "EARLY %F(A,,B);",
+               "EARLY %F(A,(B),,C);", "EARLY %&M(A,,B);", "EARLY %STR (A, B);",
+               "EARLY %STR(A,,B);", "EARLY , &X; LATE LOG();")) {
+    .expect_macro_step(job_for(ph), info = ph)
   }
-  # A macro call's arguments may hold their own parentheses; the call still
-  # ends at its matching `)`, so its empty argument is not a phase item.
-  # A call whose name comes from a macro variable (`%&M(...)`, which SAS
-  # rescans to `%F(...)`) is a macro call too (Copilot, #559).
-  for (ph in c("EARLY %F(A,(B),,C);", "EARLY %F(A,,(B));",
-               "EARLY %F(%G(A,,B),C);", "EARLY %&M(A,,B);",
-               "EARLY %F&N(A,,B);", "EARLY %&M.X(A,,B);",
-               "EARLY %STR&X(A,,B);", "EARLY %STR (A, B);")) {
-    job <- job_for(ph)
-    expect_false(any(grepl("206-207", job$untranslated$reason, fixed = TRUE)),
-                 info = ph)
-  }
-  # A quoting function is not a user macro: PROC HAZARD reads its argument
-  # as text, so `%STR(A,,B)` reaches the parser as `A,,B` and fails there.
-  for (ph in c("EARLY %STR(A,,B);", "EARLY %NRSTR(A,,B);",
-               "EARLY A, %STR(,) B;", "EARLY %BQUOTE(A,,B);",
-               "EARLY , %&M(A,B);")) {
-    job <- job_for(ph)
-    expect_true(any(grepl("206-207", job$untranslated$reason, fixed = TRUE)),
-                info = ph)
-  }
-  expect_false(any(grepl("206-207", job_for("EARLY %STR(A,B);")$untranslated$reason,
-                         fixed = TRUE)))
-  # A later `(` clears the flag, and the warning says so (#461).
-  expect_match(.u1_msg(job_for("EARLY , &X; LATE LOG();")),
-               "clears its syntax-error flag", fixed = TRUE)
 })
 
 test_that("INHAZ= finds an OUTHAZ= spelled with WORK., either way (#688)", {

@@ -372,3 +372,17 @@ test_that("log-normal optimizer produces finite parameters with high censoring",
   expect_true(all(is.finite(fit$par)))
   expect_true(is.finite(fit$value))
 })
+
+test_that("a log-normal interval row survives both CDFs rounding to 1 (#535)", {
+  ll <- function(mu, l, u) {
+    .hzr_logl_lognormal(c(mu, 0), l, 2, time_lower = l, time_upper = u)
+  }
+  # z from 20 to 21: both CDFs are 1. The upper tails are not.
+  tails <- stats::pnorm(-c(20, 21))
+  expect_equal(ll(-20, 1, exp(1)), log(tails[1] - tails[2]))
+  # And where the probability scale works, the same number, in either tail.
+  expect_equal(ll(0.5, 1, 3),
+               log(stats::pnorm(log(3) - 0.5) - stats::pnorm(-0.5)))
+  expect_equal(ll(3, 1, 3), log(stats::pnorm(log(3) - 3) - stats::pnorm(-3)))
+  expect_equal(ll(0.5, 0, 3), stats::pnorm(log(3) - 0.5, log.p = TRUE))
+})

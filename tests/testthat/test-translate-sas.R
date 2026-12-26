@@ -318,18 +318,9 @@ test_that("a PROC HAZARD job with no PARMS is refused, not fitted", {
                "no PARMS operands (no MUE, MUC or MUL)")
 })
 
-test_that("a PARMS this parser cannot read is recorded but NOT refused", {
-  # The false positive the refusal gate exists to prevent, and it is not
-  # hypothetical: .hzr_parse_hazard() splits operands on " ", so `MUE = 0.2`
-  # yields "MUE", "=", "0.2" and nothing parses -- while HAZARD's own lexer
-  # discards whitespace unconditionally (hazard_l.l:32, rule at :50), making
-  # this a well-formed parmsopt (hazard_y.y:138) whose job RUNS with an active
-  # early phase. Attributing a refusal to PROC HAZARD here would be false.
-  #
-  # Nor can it be fitted: with no phase built there are no starting values,
-  # and the fit chunk this used to emit -- hazard(fit = TRUE, theta = c())
-  # under the default Weibull -- bound an unfitted object, and now errors.
-  # So the translator stops in place of the fit, saying the limit is its own.
+test_that("a PARMS only SAS can expand is recorded but NOT refused by SAS", {
+  # SAS expands the macro and runs the job, so attributing a refusal to PROC
+  # HAZARD here would be false. The limit is the translator's (#404).
   f <- withr::local_tempfile(fileext = ".sas")
   writeLines(paste("PROC HAZARD DATA=D; TIME FU; EVENT DEAD;",
                    "PARMS &ALLPARMS; RUN;"), f)
@@ -338,13 +329,10 @@ test_that("a PARMS this parser cannot read is recorded but NOT refused", {
   expect_false(any(grepl("No phase selected", job$untranslated$reason,
                          fixed = TRUE)))
   expect_false(any(vapply(job$calls, .is_hazard_fit, logical(1))))
-  says_limit <- function(x) {
-    any(grepl("not a PROC HAZARD refusal", as.character(x), fixed = TRUE))
-  }
-  expect_true(any(vapply(job$calls, says_limit, logical(1))))
-  # ... and the operands it could not read are still reported, so declining to
-  # refuse is not the same as declaring the job fine.
-  expect_true("&ALLPARMS" %in% job$untranslated$construct)
+  msg <- tryCatch(eval(job$calls$refusal), warning = conditionMessage)
+  expect_match(msg, "hzr_translate_sas() does not", fixed = TRUE)
+  expect_false(grepl("PROC HAZARD does not run", msg, fixed = TRUE))
+  expect_identical(job$untranslated$construct, "&ALLPARMS")
 })
 
 test_that("a second PARMS statement adds to the first rather than replacing it", {
@@ -433,14 +421,6 @@ test_that("a refusal a later macro could clear is worded as uncertain (#560)", {
     "no warning"
   }, warning = conditionMessage)
   expect_match(m, "^PROC HAZARD does not run this job: ")
-  writeLines(paste("%HAZARD( PROC HAZARD DATA=D NOCOV=1; EVENT DEAD;",
-                   "TIME TT; PARMS MUE=0.2 THALF=1; CONSTANT %F; );"), f)
-  job <- suppressWarnings(hzr_translate_sas(f))
-  m <- tryCatch({
-    eval(job$calls$refusal, new.env())
-    "no warning"
-  }, warning = conditionMessage)
-  expect_match(m, "unless a macro reference", fixed = TRUE)
 })
 
 test_that("paren-reset verdicts read as the binary measured them (#480)", {
@@ -538,12 +518,8 @@ test_that("sweep: macro calls stay one phase item, rows are not doubled (#560, #
     suppressWarnings(hzr_translate_sas(f))
   }
   # A comma inside a macro call's arguments does not split the item.
-  for (s in c("%F(A,B)", "%TRIM(%SCAN(X,1))")) {
-    j <- job_of(paste0("EARLY ", s, ", AGE;"))
-    terms <- attr(stats::terms(eval(j$calls$fit[[3L]]$phases[[2L]]$formula)),
-                  "term.labels")
-    expect_identical(terms, c(paste0("`", s, "`"), "AGE"), info = s)
-    expect_identical(NROW(j$untranslated), 0L, info = s)
+  for (m in c("%F(A,B)", "%TRIM(%SCAN(X,1))")) {
+    expect_identical(.hzr_sas_split_items(paste0(m, ",AGE")), c(m, "AGE"))
   }
   # An empty item next to a `()` item is one refusal, one row.
   for (s in c("LATE ,();", "EARLY AGE,,();")) {
