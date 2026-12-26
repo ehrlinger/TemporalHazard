@@ -259,8 +259,9 @@ starts
 #>   early mu    (edge intercept): 0.1161
 #>   early t_half                : 1.059
 #>   constant mu (edge slope)    : 0.002181
-#>   Constant mu may read low: the bend adds 55% as much hazard as the edge's slope; the mean rate over the window is 0.003375,
-#>   a better guide only if there is no late phase.
+#>   Constant mu may read low: the bend adds 55% as much hazard as the edge's
+#>     slope; the mean rate over the window is 0.003375, a better guide only if
+#>     there is no late phase.
 ```
 
 We hold the early phase’s `m` at 1 and estimate its half-life and `nu`
@@ -596,11 +597,11 @@ final fit’s phase formulas:
 lapply(fit_step$fit$phases, `[[`, "formula")
 #> $early
 #> ~nyha + double_ + mitral + age_cop + ao_pinc
-#> <environment: 0x563554e84f20>
+#> <environment: 0x56208c1aeb48>
 #> 
 #> $constant
 #> ~black + i_path + age_cop
-#> <environment: 0x563554cc9970>
+#> <environment: 0x56208c08bc58>
 ```
 
 ### 5.2 4b. Refit with the shape free
