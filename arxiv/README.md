@@ -16,9 +16,10 @@ cd arxiv
 quarto render TemporalHazard-arxiv.qmd
 ```
 
-It needs TemporalHazard installed from source at commit `39a519be` or later
-(`hzr_cumhaz_starts()` is not in the 1.4.2 release, and the setup chunk stops
-without it), with ggplot2 and gridExtra, and a LaTeX that runs `pdflatex`.
+It needs TemporalHazard installed from source at commit `3b1780da` or later
+(`hzr_cumhaz_starts()` is not in the 1.4.2 release; the setup chunk stops
+without it, or on a build from before #867, which that commit merges), with
+ggplot2 and gridExtra, and a LaTeX that runs `pdflatex`.
 The commit is recorded as `th_commit` in the setup chunk and printed in the
 paper's computational details; update it when you render against a later one. An uncached render takes about four minutes, most
 of it the stepwise selection and the CABGKUL three-phase fit; `cache: true`
