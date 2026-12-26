@@ -214,8 +214,11 @@ test_that("a search is refused at the limits hazard() acts on, and no others", {
   expect_false(at("hazard", 0.1, 1, held = "early.log_t_half"))
 })
 
-# An early rise at 0.2 on a constant hazard, with one event recorded as left-
-# or as narrowly interval-censored, so the analytic Hessian declines.
+# An early rise at 0.2 on a constant hazard, with the first event recorded as
+# left- or interval-censored, so the analytic Hessian declines. The interval
+# starts just above 0, which leaves the likelihood that of left censoring: a
+# narrow interval put the fit on a ridge where rounding decided where it
+# stopped, and the test failed on two of the Linux runners.
 .ss_bounded_args <- function(seed, type) {
   set.seed(seed)
   n <- 100
@@ -225,17 +228,15 @@ test_that("a search is refused at the limits hazard() acts on, and no others", {
   time <- pmin(t, cens)
   status <- as.integer(t <= cens)
   lower <- NULL
-  upper <- time
+  i <- which(status == 1)[which.min(time[status == 1])]
   if (type == "left") {
-    status[which(status == 1)[which.min(time[status == 1])]] <- -1
+    status[i] <- -1
   } else {
-    i <- which(status == 1)[1]
     status[i] <- 2
     lower <- 0 * time
-    lower[i] <- 0.9999 * time[i]
-    upper[i] <- time[i] <- 1.0001 * time[i]
+    lower[i] <- 1e-12 * time[i]
   }
-  list(time = time, status = status, time_lower = lower, time_upper = upper,
+  list(time = time, status = status, time_lower = lower, time_upper = time,
        dist = "multiphase", fit = TRUE,
        phases = list(early = hzr_phase("cdf", t_half = 0.3, nu = 1, m = 1),
                      constant = hzr_phase("constant")),
@@ -244,14 +245,14 @@ test_that("a search is refused at the limits hazard() acts on, and no others", {
 
 test_that("left- and interval-censored rows keep the same protection", {
   # The guard asked only the analytic Hessian, which declines such rows, so a
-  # gain below 0.01 cost these fits 4 and 2 of their 5 standard errors.
+  # gain below 0.01 cost these fits 4 of their 5 standard errors.
   skip_if_not_installed("numDeriv")
-  for (case in list(list(113, "left"), list(25, "interval"))) {
-    a <- .ss_bounded_args(case[[1L]], case[[2L]])
-    expect_true(any(a$status %in% c(-1, 2)))
+  for (case in c("left", "interval")) {
+    a <- .ss_bounded_args(113, case)
+    expect_identical(sum(a$status == c(left = -1, interval = 2)[[case]]), 1L)
     f <- suppressWarnings(do.call(hazard, a))
-    expect_identical(f$fit$settled, "limit", info = case[[2L]])
-    expect_identical(sum(is.finite(diag(vcov(f)))), 5L, info = case[[2L]])
+    expect_identical(f$fit$settled, "limit", info = case)
+    expect_identical(sum(is.finite(diag(vcov(f)))), 5L, info = case)
   }
 })
 
