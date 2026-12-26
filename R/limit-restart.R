@@ -1050,10 +1050,12 @@
                           fixed = fixed)
   ctrl <- control
   ctrl$n_starts <- 1L   # the grid IS the multi-start; 9 x n_starts is waste
-  runs <- lapply(grid, function(s) {
+  run_from <- function(s, second_search = TRUE) {
     .hzr_limit_capture(cl, env, inputs,
-                       restart = list(theta = s, control = ctrl))
-  })
+                       restart = list(theta = s, control = ctrl,
+                                      second_search = second_search))
+  }
+  runs <- lapply(grid, run_from)
   # A grid start is clean when it does not trigger. Under an unusable-Hessian
   # trigger, a start whose Hessian is unusable too is in the same unchecked
   # state, not a rescue (#734: on the #551 seed-15 fixture every start drifted
@@ -1062,6 +1064,21 @@
   # with a degenerate spike (+772 against -147.6). Every other trigger judges
   # its starts as before #734.
   strict <- all(vapply(trigger, `[[`, "", "source") %in% c("weak_na", "span"))
+  # So a start whose second search (#589) climbed to where the Hessian is
+  # unusable is turned down, and the sound point it climbed from would be lost
+  # with it: one fit ended 1.36 of log-likelihood lower for that. Such a start
+  # is taken without the second search instead, where that leaves it clean.
+  if (strict) {
+    dirty <- function(r) {
+      .hzr_limit_usable(r$value) && !is.null(.hzr_limit_trigger(r$value))
+    }
+    for (i in seq_along(runs)) {
+      if (!dirty(runs[[i]]) ||
+            !identical(runs[[i]]$value$fit$settled, "improved")) next
+      plain <- run_from(grid[[i]], second_search = FALSE)
+      if (.hzr_limit_usable(plain$value) && !dirty(plain)) runs[[i]] <- plain
+    }
+  }
   rows <- data.frame(
     start = seq_along(runs),
     objective = vapply(runs, function(r) {

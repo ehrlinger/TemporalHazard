@@ -213,3 +213,144 @@ test_that("a search is refused at the limits hazard() acts on, and no others", {
   expect_false(at("cdf", 1e9, 0.1, held = "early.log_t_half"))
   expect_false(at("hazard", 0.1, 1, held = "early.log_t_half"))
 })
+
+# An early rise at 0.2 on a constant hazard, with one event recorded as left-
+# or as narrowly interval-censored, so the analytic Hessian declines.
+.ss_bounded_args <- function(seed, type) {
+  set.seed(seed)
+  n <- 100
+  early <- ifelse(stats::runif(n) < 0.2, abs(0.2 + 0.05 * stats::rnorm(n)), Inf)
+  t <- pmin(early, stats::rexp(n, 0.1))
+  cens <- stats::runif(n, 1, 10)
+  time <- pmin(t, cens)
+  status <- as.integer(t <= cens)
+  lower <- NULL
+  upper <- time
+  if (type == "left") {
+    status[which(status == 1)[which.min(time[status == 1])]] <- -1
+  } else {
+    i <- which(status == 1)[1]
+    status[i] <- 2
+    lower <- 0 * time
+    lower[i] <- 0.9999 * time[i]
+    upper[i] <- time[i] <- 1.0001 * time[i]
+  }
+  list(time = time, status = status, time_lower = lower, time_upper = upper,
+       dist = "multiphase", fit = TRUE,
+       phases = list(early = hzr_phase("cdf", t_half = 0.3, nu = 1, m = 1),
+                     constant = hzr_phase("constant")),
+       control = list(n_starts = 1, conserve = FALSE, limit_restart = FALSE))
+}
+
+test_that("left- and interval-censored rows keep the same protection", {
+  # The guard asked only the analytic Hessian, which declines such rows, so a
+  # gain below 0.01 cost these fits 4 and 2 of their 5 standard errors.
+  skip_if_not_installed("numDeriv")
+  for (case in list(list(113, "left"), list(25, "interval"))) {
+    a <- .ss_bounded_args(case[[1L]], case[[2L]])
+    expect_true(any(a$status %in% c(-1, 2)))
+    f <- suppressWarnings(do.call(hazard, a))
+    expect_identical(f$fit$settled, "limit", info = case[[2L]])
+    expect_identical(sum(is.finite(diag(vcov(f)))), 5L, info = case[[2L]])
+  }
+})
+
+test_that("the guard falls back to a numeric Hessian in the other models too", {
+  # The caller's Hessian declines, as it does for left-censored rows.
+  skip_if_not_installed("numDeriv")
+  .ss_stand_still()
+  testthat::local_mocked_bindings(
+    .hzr_rescaled_search = function(objective, gradient, theta, s, maxit,
+                                    gradtl) {
+      if (theta >= 2) return(NULL)
+      list(par = 2, value = objective(theta) - 0.01, counts = c(1L, 1L),
+           code = NA_integer_)
+    },
+    .hzr_numeric_hessian = function(fn, par) matrix(if (par < 1) 1 else NaN))
+  for (hook in list(NULL, function(theta) NULL)) {
+    f <- suppressWarnings(.hzr_optim_generic(
+      logl_fn = function(theta, ...) 1e-3 * theta,
+      gradient_fn = function(theta, ...) 0.1 - 0.04 * theta, time = 1,
+      status = 1, theta_start = 0, mark_infeasible = FALSE,
+      hessian_fn = hook))
+    expect_identical(f$settled, "limit")
+    expect_true(is.matrix(f$vcov))
+  }
+})
+
+test_that("a shape at its limit is read in theta, not in the search's units", {
+  # The same point and slope, searched in theta and in units of the shape.
+  .ss_stand_still()
+  testthat::local_mocked_bindings(.hzr_rescaled_search = function(...) NULL)
+  at <- function(s) {
+    .hzr_optim_generic(
+      logl_fn = function(theta, ...) -5 * s * theta,
+      gradient_fn = function(theta, ...) -5 * s, time = 1, status = 1,
+      theta_start = 1e-6 / s, mark_infeasible = FALSE,
+      hessian_fn = function(theta) matrix(1), limit_idx = 1L,
+      coord_scale = s, hessian_scale = 1 / s)$unit_gradient
+  }
+  expect_identical(at(1), 0)
+  expect_identical(at(1e-6), 0)
+})
+
+test_that("a grid start keeps the sound point its second search left", {
+  # Every start's second search climbs to where the Hessian is unusable. The
+  # layer turns such starts down, so without the retake the first fit, which
+  # is worse and has no standard errors either, was returned.
+  a <- .ss_bounded_args(113, "left")
+  a$control$limit_restart <- TRUE
+  real <- .hzr_limit_capture
+  seen <- logical(0)
+  testthat::local_mocked_bindings(.hzr_limit_capture = function(
+      cl, env, inputs = NULL, restart = NULL) {
+    out <- real(cl, env, inputs, restart)
+    if (!inherits(out$value, "hazard")) return(out)
+    unusable <- function(v, by, settled) {
+      v$fit$objective <- v$fit$objective + by
+      v$fit$settled <- settled
+      v$fit$weak <- NA
+      v$fit$vcov <- NA
+      v$fit$pd <- NA
+      v
+    }
+    if (is.null(restart)) {
+      out$value <- unusable(out$value, -5, NA_character_)
+    } else {
+      seen <<- c(seen, isFALSE(restart$second_search))
+      if (!isFALSE(restart$second_search)) {
+        out$value <- unusable(out$value, 1, "improved")
+      }
+    }
+    out
+  })
+  f <- suppressWarnings(do.call(hazard, a))
+  expect_true(any(seen))
+  expect_identical(f$fit$limit$outcome, "restarted")
+  expect_identical(sum(is.finite(diag(vcov(f)))), 5L)
+  expect_false("second_search" %in% names(f$spec$control))
+})
+
+test_that("the layer's switch turns the second search off, without a warning", {
+  a <- .ss_bounded_args(3, "left")
+  seen <- list()
+  real <- .hzr_optim_generic
+  testthat::local_mocked_bindings(.hzr_optim_generic = function(...) {
+    out <- real(...)
+    seen[[length(seen) + 1L]] <<- out$settled
+    out
+  })
+  run <- function(on) {
+    seen <<- list()
+    got <- .hzr_limit_capture(
+      quote(do.call(hazard, a)), environment(),
+      restart = list(theta = NULL, control = a$control, second_search = on))
+    expect_s3_class(got$value, "hazard")
+    messages <- vapply(got$warnings, conditionMessage, "")
+    expect_false(any(grepl("second_search", messages)))
+    unlist(seen)
+  }
+  environment(run)$a <- a
+  expect_true("improved" %in% run(TRUE))
+  expect_true(all(is.na(run(FALSE))))
+})

@@ -753,14 +753,17 @@ out a shape \code{nu} or \code{m} that is pressed against its limit of 0, where 
 slope is expected. A fit that fails that test is searched again from where
 it stopped, with each parameter measured in units of its own standard
 error, and a better fit is kept. \code{fit$fit$settled} records the outcome:
-\code{NA} when no second search was needed (or \code{control$maxit} had already run
-out), \code{"improved"}, \code{"no better point"}, or \code{"limit"} when the only better
-fit found has a shape parameter at a limit, is further from passing the
-test than the fit it would replace, usually because a parameter is running
-off to one, or gains too little to be worth losing the standard errors.
-\code{hazard()} keeps the fit it had. "No better point" does not prove a maximum, but nothing better was
-found nearby. \code{print()} and \code{summary()} show this result, and SAS's number
-on a line of its own.
+\code{NA} when no second search was run (none was needed, the gradient could not
+be evaluated, or \code{control$maxit} had already run out), \code{"improved"}, \code{"no better point"}, or \code{"limit"} when the only better fit found has a shape
+parameter at a limit, is further from passing the test than the fit it would
+replace, usually because a parameter is running off to one, or gains too
+little to be worth losing the standard errors. \code{hazard()} then keeps the
+best fit it had. A multiphase fit whose \code{nu} is small is also restarted with
+\code{nu} measured in units of itself. That restart may move further from passing
+the test, as long as the log-likelihood rises, because the slope in \code{nu}
+grows as \code{nu} nears 0. "No better point" does not prove a maximum, but
+nothing better was found nearby. \code{print()} and \code{summary()} show this result,
+and SAS's number on a line of its own.
 
 Every fit records the result in \code{fit$fit$rel_gradient} and, when the
 continuation improved the fit, its termination code in

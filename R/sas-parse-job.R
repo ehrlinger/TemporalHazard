@@ -690,7 +690,10 @@
       "This PROC HAZARD step uses SAS macros (", shown, "). SAS expands them ",
       "before the procedure reads the step, and hzr_translate_sas() does not, ",
       "so the step is not translated. Run the job once in SAS with `options ",
-      "mprint;` and translate the expanded PROC HAZARD step from its log."),
+      "mprint;` and translate the expanded PROC HAZARD step from its log. ",
+      "If an `&` here is the AND operator, put a space on each side of it. ",
+      "A macro call that follows the step counts as part of it unless `RUN;` ",
+      "ends the step first."),
     # Rendered as a job SAS refused, with no fit to stand in. But SAS runs
     # this one and writes its OUTHAZ=, which `not_translated` says.
     sas_refused = TRUE, not_translated = TRUE,

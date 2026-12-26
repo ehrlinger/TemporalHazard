@@ -207,6 +207,9 @@ NULL
 #'   (#518). The multiphase path passes
 #'   `FALSE`: it scores each start against the likelihood itself and records
 #'   such a start as `"infeasible"` in its `starts` table.
+#' @param second_search Whether a fit that fails the unit-free gradient test
+#'   is searched again (#589). `FALSE` only for a start the limit layer takes
+#'   once more without it.
 #' @param objective_name What `rel_gradient_reason` calls the objective, from
 #'   `.hzr_objective_name_rows()` (#563). The `mark_infeasible` warnings
 #'   (`hzr_infeasible_start`, `hzr_start_past_penalty`,
@@ -245,6 +248,7 @@ NULL
     value_scale = .hzr_limit_weight_scale(
       list(time = time, status = status, weights = weights)),
     mark_infeasible = TRUE,
+    second_search = TRUE,
     objective_name = "log-likelihood") {
 
   control <- utils::modifyList(
@@ -510,7 +514,8 @@ NULL
     # The same test per unit of each covariate's standard deviation, which
     # does not change with the covariate's units (#747).
     gu <- g * unit_scale
-    at <- limit_idx[abs(theta[limit_idx]) < 1e-2 &
+    # A shape is at 0 in theta: rescaled by its own size it is near 1.
+    at <- limit_idx[abs((theta * (coord_scale %||% 1))[limit_idx]) < 1e-2 &
                       -g[limit_idx] * theta[limit_idx] > 0]
     gu[at] <- 0
     unit <- max(abs(gu) * pmax(abs(theta / unit_scale), 1)) /
@@ -621,7 +626,8 @@ NULL
   # result if it is better. If nothing better turns up, say that. A
   # continuation that ran out of iterations is left where the caller's maxit
   # stopped it.
-  if (!use_bounds && result$convergence == 0L && isTRUE(rel$unit > gradtl) &&
+  if (second_search && !use_bounds && result$convergence == 0L &&
+        isTRUE(rel$unit > gradtl) &&
         !identical(polish_code, 4L)) {
     settled <- "no better point"
     best <- NULL
@@ -660,16 +666,23 @@ NULL
     # Nor is a gain too small to matter worth the standard errors: 0.0016 of
     # log-likelihood moved a fit to where its Hessian could not be inverted.
     # The threshold is the limit check's own.
-    if (is.null(has_se) && !is.null(hessian_fn)) {
+    # Judged on the Hessian the fit would report from: the analytic one, or
+    # the numeric one where that declines (left- and interval-censored rows).
+    if (is.null(has_se)) {
       has_se <- function(par) {
-        H <- tryCatch(suppressWarnings(hessian_fn(par)),
-                      error = function(e) NULL)
+        H <- if (!is.null(hessian_fn)) {
+          tryCatch(suppressWarnings(hessian_fn(par)), error = function(e) NULL)
+        }
+        if (!is.matrix(H) && .hzr_numderiv_available()) {
+          H <- tryCatch(.hzr_numeric_hessian(objective, par),
+                        error = function(e) NULL)
+        }
         if (!is.matrix(H)) return(NA)
         v <- suppressWarnings(invert_hessian(H))$vcov
         is.matrix(v) && all(is.finite(diag(v)))
       }
     }
-    if (!is.null(best) && !is.null(has_se) &&
+    if (!is.null(best) &&
           result$value - best$value <
             .hzr_limit_span_tau * value_scale &&
           isFALSE(has_se(best$par)) && isTRUE(has_se(result$par))) {

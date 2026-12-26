@@ -278,14 +278,18 @@ NULL
 #' slope is expected. A fit that fails that test is searched again from where
 #' it stopped, with each parameter measured in units of its own standard
 #' error, and a better fit is kept. `fit$fit$settled` records the outcome:
-#' `NA` when no second search was needed (or `control$maxit` had already run
-#' out), `"improved"`, `"no better point"`, or `"limit"` when the only better
-#' fit found has a shape parameter at a limit, is further from passing the
-#' test than the fit it would replace, usually because a parameter is running
-#' off to one, or gains too little to be worth losing the standard errors.
-#' `hazard()` keeps the fit it had. "No better point" does not prove a maximum, but nothing better was
-#' found nearby. `print()` and `summary()` show this result, and SAS's number
-#' on a line of its own.
+#' `NA` when no second search was run (none was needed, the gradient could not
+#' be evaluated, or `control$maxit` had already run out), `"improved"`, `"no
+#' better point"`, or `"limit"` when the only better fit found has a shape
+#' parameter at a limit, is further from passing the test than the fit it would
+#' replace, usually because a parameter is running off to one, or gains too
+#' little to be worth losing the standard errors. `hazard()` then keeps the
+#' best fit it had. A multiphase fit whose `nu` is small is also restarted with
+#' `nu` measured in units of itself. That restart may move further from passing
+#' the test, as long as the log-likelihood rises, because the slope in `nu`
+#' grows as `nu` nears 0. "No better point" does not prove a maximum, but
+#' nothing better was found nearby. `print()` and `summary()` show this result,
+#' and SAS's number on a line of its own.
 #'
 #' Every fit records the result in `fit$fit$rel_gradient` and, when the
 #' continuation improved the fit, its termination code in
@@ -1237,6 +1241,7 @@ hazard <- function(formula = NULL,
   # restores it when this fit returns.
   .hzr_limit_state$inner <- FALSE
   # A restart start: the layer hands over the grid start and control here.
+  no_second_search <- isFALSE(.hzr_limit_state$restart$second_search)
   if (!is.null(.hzr_limit_state$restart)) {
     theta <- .hzr_limit_state$restart$theta
     control <- .hzr_limit_state$restart$control
@@ -1933,6 +1938,9 @@ hazard <- function(formula = NULL,
   # Only the names this fit reads go on: consumers read control with `$`,
   # which would partial-match a warned name such as n_starts_extra (#405).
   control <- .hzr_validate_control(control, dist)
+  # The layer's own switch, added after validation, which would drop it as a
+  # name no user may set.
+  if (no_second_search) control$second_search <- FALSE
 
   # A single-distribution theta must have one entry per parameter and, for
   # Weibull, a positive scale and shape, fitted or not: an unfitted object
@@ -2306,12 +2314,12 @@ hazard <- function(formula = NULL,
     if (.hzr_possible_false_maximum(fit_state, dist)) {
       warning(warningCondition(paste0(
         "The fit may not be a maximum: the optimizer stopped with a relative ",
-        "gradient of ", signif(.hzr_unit_gradient(fit_state), 3),
+        "gradient, per standard deviation of each covariate, of ", signif(.hzr_unit_gradient(fit_state), 3),
         if (!is.na(fit_state$polish_code %||% NA_integer_)) {
           paste0(" (nlm code ", fit_state$polish_code, ")")
         },
-        ", where SAS/C HAZARD requires at most ",
-        signif(.Machine$double.eps^(1 / 3), 3),
+        ", above the ", signif(.Machine$double.eps^(1 / 3), 3),
+        " that hazard() accepts",
         if (identical(fit_state$settled, "no better point")) {
           ", and a second search from there found nothing better"
         },
