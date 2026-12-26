@@ -245,8 +245,8 @@ Some calls that ran under 1.4.2 now give a different result, or stop:
   between starts still goes by the log-likelihood alone, so a start without
   standard errors can win by a little. A final multiphase fit can also end
   lower, when the limit check settles on a different start. Against 1.4.2 on
-  126 simulated multiphase fits, none ended lower by more than 0.001, 16 ended
-  higher and one was refused that 1.4.2 returned; 6 of the 62 with left- or
+  127 simulated multiphase fits, none ended lower by more than 0.001, 17 ended
+  higher and one was refused that 1.4.2 returned; 7 of the 63 with left- or
   interval-censored rows lost some or all of their standard errors, and none
   of the others did. The whole set took roughly 1.5 to 2 times as long, and
   one took nearly 10 times as long. `fit$fit$settled` records whether the
