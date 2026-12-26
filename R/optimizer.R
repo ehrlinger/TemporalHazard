@@ -666,8 +666,9 @@ NULL
     # Nor is a gain too small to matter worth the standard errors: 0.0016 of
     # log-likelihood moved a fit to where its Hessian could not be inverted.
     # The threshold is the limit check's own.
-    # Judged on the Hessian the fit would report from: the analytic one, or
-    # the numeric one where that declines (left- and interval-censored rows).
+    # Judged on the analytic Hessian, or on the numeric one where that
+    # declines (left- and interval-censored rows), as the reported one is. The
+    # multiphase path passes its own has_se().
     if (is.null(has_se)) {
       has_se <- function(par) {
         H <- if (!is.null(hessian_fn)) {

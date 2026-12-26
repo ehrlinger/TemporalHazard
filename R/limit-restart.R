@@ -1067,16 +1067,21 @@
   # So a start whose second search (#589) climbed to where the Hessian is
   # unusable is turned down, and the sound point it climbed from would be lost
   # with it: one fit ended 1.36 of log-likelihood lower for that. Such a start
-  # is taken without the second search instead, where that leaves it clean.
+  # is taken without the second search instead, where that leaves it clean. Not
+  # a start that did not beat the original: taken again, it could not win.
   if (strict) {
-    dirty <- function(r) {
-      .hzr_limit_usable(r$value) && !is.null(.hzr_limit_trigger(r$value))
-    }
+    bar <- fit0$fit$objective + 1e-6 * max(1, abs(fit0$fit$objective))
     for (i in seq_along(runs)) {
-      if (!dirty(runs[[i]]) ||
-            !identical(runs[[i]]$value$fit$settled, "improved")) next
+      v <- runs[[i]]$value
+      if (!.hzr_limit_usable(v) || !identical(v$fit$settled, "improved") ||
+            !.hzr_limit_weak_unusable(v) || v$fit$objective <= bar) next
       plain <- run_from(grid[[i]], second_search = FALSE)
-      if (.hzr_limit_usable(plain$value) && !dirty(plain)) runs[[i]] <- plain
+      if (.hzr_limit_usable(plain$value) &&
+            is.null(.hzr_limit_trigger(plain$value))) {
+        # A better point was found and turned down, which is what "limit" says.
+        plain$value$fit$settled <- "limit"
+        runs[[i]] <- plain
+      }
     }
   }
   rows <- data.frame(

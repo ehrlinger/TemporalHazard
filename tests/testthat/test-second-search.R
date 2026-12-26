@@ -327,6 +327,8 @@ test_that("a grid start keeps the sound point its second search left", {
   f <- suppressWarnings(do.call(hazard, a))
   expect_true(any(seen))
   expect_identical(f$fit$limit$outcome, "restarted")
+  # The better point it was turned down for is on the record.
+  expect_identical(f$fit$settled, "limit")
   expect_identical(sum(is.finite(diag(vcov(f)))), 5L)
   expect_false("second_search" %in% names(f$spec$control))
 })

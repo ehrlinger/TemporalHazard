@@ -10,9 +10,10 @@ Some calls that ran under 1.4.2 now give a different result, or stop:
 
 - Some fits, with or without phases, reach a higher log-likelihood, and their
   estimates and standard errors change with it, because `hazard()` searches
-  again when a fit looks short of its maximum (#589). A few multiphase fits
-  end slightly lower. A fit that is searched again takes longer. Bootstraps
-  and stepwise screens refit the model, so their results can change too.
+  again when a fit looks short of its maximum (#589). A better fit can be one
+  whose standard errors do not exist, and a few multiphase fits end lower.
+  Fits take longer. Bootstraps and stepwise screens refit the model, so their
+  results can change too.
 - The "may not be a maximum" warning can appear, or go away, for the same
   data, because its test no longer depends on a covariate's units (#747).
 - A job with a `WEIGHT` statement, translated again by
@@ -34,8 +35,9 @@ Some calls that ran under 1.4.2 now give a different result, or stop:
   divided by 1, so the conservation ratio (E/O) read too low.
 - A multiphase fit whose search stopped with an early-phase `nu` near 0 can
   reach a different maximum, with different estimates and standard errors
-  (#787). A few such fits, on data with no early phase to find, now stop with
-  an error that `nu` ran to its limit, where 1.4.2 returned an estimate.
+  (#787). A few multiphase fits, mostly on data with no early phase to find,
+  now stop with an error that `nu` or `t_half` ran to its limit, where 1.4.2
+  returned an estimate.
 - `hzr_bootstrap()` gives different replicates for a fit made with
   `weights = w` where `w` was `NULL`, for data or objects with names it used
   itself, and for a top-level fit whose `phases`, `dist`, `time_windows`,
@@ -65,7 +67,9 @@ Some calls that ran under 1.4.2 now give a different result, or stop:
   above.
 - `hzr_translate_sas()` writes no fit for a `PROC HAZARD` step that contains
   SAS macros, and names the macros instead (#404). Expand the macros in the
-  SAS source first.
+  SAS source first. An `&` with no space after it, as in `AGE>5&MALE=1`,
+  reads as a macro, so put spaces around it. A macro call after a step with no
+  `RUN;` counts as part of that step.
 
 ## Changes since 1.4.2
 
@@ -167,16 +171,15 @@ Some calls that ran under 1.4.2 now give a different result, or stop:
   `fit$fit$limit` can change, and a standard error reported at the old point
   can be `NA` at the new one. A final fit can also end lower than before: no
   single search does, but the limit check then starts elsewhere and can settle
-  on a different fit. In one of the package's own tests it ends 0.05 lower. On
-  data with no early phase to find, the fit returned can differ by several
-  units in either direction, as it already could from a change in the twelfth
-  digit of a covariate. A fit that is restarted usually takes 2 to 3 times as
-  long, and took 8 times as long at worst. A restart can also carry `nu` all
-  the way to its limit. When no other start then finds a fit inside the
-  limits, `hazard()` stops and says so, as it already did for a search that
-  reached the limit unaided. With `n_starts = 1`, and before the second search
-  of #589 was added, that turned 3 of 96 simulated fits on data with no early phase from an estimate into an error,
-  and none of 96 on data with one.
+  on a different fit. On data with no early phase to find, the fit returned
+  can differ by several units in either direction, as it already could from a
+  change in the twelfth digit of a covariate. A fit that is restarted takes
+  longer (see #589 below). A restart can also carry `nu` all the way to its
+  limit. When no other start then finds a fit inside the limits, `hazard()`
+  stops and says so, as it already did for a search that reached the limit
+  unaided. With `n_starts = 1`, and before the second search of #589 was
+  added, that turned 3 of 96 simulated fits on data with no early phase from
+  an estimate into an error, and none of 96 on data with one.
 
 * **`hzr_bootstrap()` no longer confuses your names with its own.** When the
   data of a weighted fit held a column called `boot_weights`, or the data of a
@@ -237,11 +240,18 @@ Some calls that ran under 1.4.2 now give a different result, or stop:
   starts from where the fit stopped, measures each parameter in units of its
   own standard error, and keeps a better fit, so some fits, with or without
   phases, reach a higher log-likelihood than before and their estimates change
-  with it. A final multiphase fit can also end slightly lower, when the limit
-  check settles on a different start, or when a small gain would cost the
-  standard errors. `fit$fit$settled` records whether the search was needed and
-  what it found, and `print()` and `summary()` show it. The restart
-  for a small `nu` (#787) follows it.
+  with it. A small gain is turned down when it would cost the standard errors;
+  a larger one is kept, and then some or all of them can be `NA`. The choice
+  between starts still goes by the log-likelihood alone, so a start without
+  standard errors can win by a little. A final multiphase fit can also end
+  lower, when the limit check settles on a different start. Against 1.4.2 on
+  126 simulated multiphase fits, none ended lower by more than 0.001, 16 ended
+  higher and one was refused that 1.4.2 returned; 6 of the 62 with left- or
+  interval-censored rows lost some or all of their standard errors, and none
+  of the others did. The whole set took roughly 1.5 to 2 times as long, and
+  one took nearly 10 times as long. `fit$fit$settled` records whether the
+  search was needed and what it found, and `print()` and `summary()` show it.
+  The restart for a small `nu` (#787) follows it.
 * Whether a fit looks short of its maximum no longer depends on a covariate's
   units (#747). The gradient test is taken per standard deviation of each
   covariate, as `fit$fit$unit_gradient`, and leaves out a `nu` or `m` pressed

@@ -3058,7 +3058,9 @@
       # The analytic Hessian declines left- and interval-censored rows, and
       # the reported vcov() then comes from this numeric one. Judged on the
       # analytic one alone the answer was NA, which no guard acts on, so such
-      # fits could lose their standard errors for a trivial gain.
+      # fits could lose their standard errors for a trivial gain. Without the
+      # optimizer's 1e10 clamp, so a shape within rounding of its limit, where
+      # the reported matrix can be finite and meaningless, reads as unusable.
       tryCatch(
         .hzr_numeric_hessian(function(free) {
           full[mask] <- free
