@@ -11,8 +11,8 @@ Some calls that ran under 1.4.2 now give a different result, or stop:
 - Some fits, with or without phases, reach a higher log-likelihood, and their
   estimates and standard errors change with it, because `hazard()` searches
   again when a fit looks short of its maximum (#589). A few multiphase fits
-  end slightly lower. Bootstraps and stepwise screens refit the model, so
-  their results can change too.
+  end slightly lower. A fit that is searched again takes longer. Bootstraps
+  and stepwise screens refit the model, so their results can change too.
 - The "may not be a maximum" warning can appear, or go away, for the same
   data, because its test no longer depends on a covariate's units (#747).
 - A job with a `WEIGHT` statement, translated again by
@@ -42,8 +42,9 @@ Some calls that ran under 1.4.2 now give a different result, or stop:
   `objective`, `theta` or formula name was reused before the bootstrap. Run
   those bootstraps again. The same holds for a top-level fit whose starting
   values were an expression, such as `theta = st$theta`, if `st` was reused.
-  A fit saved by an earlier version did not keep those values, so refit it
-  before you bootstrap it.
+  A fit saved by an earlier version did not keep its starting values, whether
+  given as `theta = th` or as an expression, so refit it before you bootstrap
+  it.
 - `hzr_bootstrap()` keeps a replicate in which one phase had no events left to
   fit, without that phase's estimates. It dropped the replicate before, so the
   summary of the other phases can now rest on more replicates (#662).
@@ -58,7 +59,10 @@ Some calls that ran under 1.4.2 now give a different result, or stop:
   screen, 1.4.2 screened from the new formula without saying so; run that
   screen again.
 - `hzr_stepwise()` now stops when a constant or helper the formula reads, such
-  as `cutoff` in `age > cutoff`, has changed since the fit (#865).
+  as `cutoff` in `age > cutoff`, has changed since the fit (#865). It also
+  stops for a formula that gives different values each time it is read, such
+  as one with `jitter()`, and for the fits saved by 1.1.0 or earlier described
+  above.
 - `hzr_translate_sas()` writes no fit for a `PROC HAZARD` step that contains
   SAS macros, and names the macros instead (#404). Expand the macros in the
   SAS source first.
@@ -259,7 +263,8 @@ Some calls that ran under 1.4.2 now give a different result, or stop:
   reused since, the replicates started elsewhere and could end at another
   solution, with no warning. The fit now keeps the values, in
   `fit$spec$theta_start`. A fit saved by an earlier version did not keep them,
-  so refit it, or leave `st` unchanged, before you bootstrap it.
+  and reads a plain name such as `theta = th` again too, so refit it, or leave
+  that variable unchanged, before you bootstrap it.
 
 # TemporalHazard 1.4.2
 

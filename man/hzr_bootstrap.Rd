@@ -321,9 +321,10 @@ one of them. If
 something a formula reads, such as \code{cutoff} in \code{age > cutoff}, has changed
 so that the formula no longer builds the design \code{object} was fitted to,
 \code{hzr_bootstrap()} stops and names the formula. A fit saved by version 1.4.2
-or earlier did not keep its starting values: if they were given as an
-expression, such as \code{theta = st$theta}, in a fit made at top level, each
-replicate reads \code{st} again, so refit the model or leave \code{st} unchanged.
+or earlier did not keep its starting values. If a fit made at top level was
+given them by name or as an expression, such as \code{theta = th} or
+\code{theta = st$theta}, each replicate reads \code{th} or \code{st} again, so refit the
+model or leave that variable unchanged.
 }
 \section{Selection mode is experimental}{
 
