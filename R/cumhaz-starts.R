@@ -350,9 +350,6 @@ print.hzr_cumhaz_starts <- function(x, digits = 4, ...) {
       format(x$starts[["t_half"]], digits = digits), "\n", sep = "")
   cat("  constant mu (edge slope)    : ",
       format(x$starts[["mu_constant"]], digits = digits), "\n", sep = "")
-  if (isTRUE(x$no_early)) {
-    cat("  No early phase: the edge meets the axis near zero.\n")
-  }
   if (isTRUE(x$late_rising)) {
     cat("  Late rate still rising: consider a late phase.\n")
   }

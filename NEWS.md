@@ -1,3 +1,271 @@
+# TemporalHazard 1.5.0
+
+A GitHub release, not submitted to CRAN; CRAN carries 1.4.2. It adds
+`hzr_rmst()`, `hzr_cumhaz_starts()` and the `event_weights` argument to
+`hazard()`.
+
+## Breaking changes
+
+Some calls that ran under 1.4.2 now give a different result, or stop:
+
+- Some fits, with or without phases, reach a higher log-likelihood, and their
+  estimates and standard errors change with it, because `hazard()` searches
+  again when a fit looks short of its maximum (#589). A few multiphase fits
+  end slightly lower. A fit that is searched again takes longer. Bootstraps
+  and stepwise screens refit the model, so their results can change too.
+- The "may not be a maximum" warning can appear, or go away, for the same
+  data, because its test no longer depends on a covariate's units (#747).
+- A job with a `WEIGHT` statement, translated again by
+  `hzr_translate_sas()`, gives different estimates, because `WEIGHT` is now
+  written as `event_weights` (#840). A file translated by an earlier version
+  keeps the old likelihood until it is translated again.
+- The newly translated job stops if any row's `WEIGHT` value is missing or
+  negative, and asks you to drop those rows, as SAS does. Before, a censored
+  row with a missing weight stayed in the fit.
+- `hzr_stepwise()` and `hzr_bootstrap()` with `direction = "backward"` and
+  no `slstay` now remove terms at 0.05, not 0.20, as PROC HAZARD does.
+- `hzr_kaplan()` and `hzr_gof()` give a cumulative hazard of `Inf`, not
+  708.4, where Kaplan-Meier survival is 0.
+- A row subset of an `hzr_gof()` table, such as `head(gof)`, is now a plain
+  data frame without the `"summary"` attribute (#842). Read the totals from
+  the whole table.
+- `print()` on an `hzr_gof()` table divides by the observed events even when
+  they total less than 1, as they can with small case weights. Before, it
+  divided by 1, so the conservation ratio (E/O) read too low.
+- A multiphase fit whose search stopped with an early-phase `nu` near 0 can
+  reach a different maximum, with different estimates and standard errors
+  (#787). A few such fits, on data with no early phase to find, now stop with
+  an error that `nu` ran to its limit, where 1.4.2 returned an estimate.
+- `hzr_bootstrap()` gives different replicates for a fit made with
+  `weights = w` where `w` was `NULL`, for data or objects with names it used
+  itself, and for a top-level fit whose `phases`, `dist`, `time_windows`,
+  `objective`, `theta` or formula name was reused before the bootstrap. Run
+  those bootstraps again. The same holds for a top-level fit whose starting
+  values were an expression, such as `theta = st$theta`, if `st` was reused.
+  A fit saved by an earlier version did not keep its starting values, whether
+  given as `theta = th` or as an expression, so refit it before you bootstrap
+  it.
+- `hzr_bootstrap()` keeps a replicate in which one phase had no events left to
+  fit, without that phase's estimates. It dropped the replicate before, so the
+  summary of the other phases can now rest on more replicates (#662).
+- `hzr_bootstrap()` now stops when something a formula reads, such as a
+  cutoff, has changed since the fit. It also stops for two kinds of formula
+  fit saved by 1.1.0 or earlier: those with a `Surv()` response of type
+  `"left"`, `"interval"` or `"interval2"`, whose censoring codes those
+  versions misread, and those with a factor in a formula without an intercept
+  (`~ 0 + f`). Refit those models.
+- `hzr_stepwise()` screens from the formula the fit was given. If you fitted
+  at top level with `hazard(fo, ...)` and reused the name `fo` before the
+  screen, 1.4.2 screened from the new formula without saying so; run that
+  screen again.
+- `hzr_stepwise()` now stops when a constant or helper the formula reads, such
+  as `cutoff` in `age > cutoff`, has changed since the fit (#865). It also
+  stops for a formula that gives different values each time it is read, such
+  as one with `jitter()`, and for the fits saved by 1.1.0 or earlier described
+  above.
+- `hzr_translate_sas()` writes no fit for a `PROC HAZARD` step that contains
+  SAS macros, and names the macros instead (#404). Expand the macros in the
+  SAS source first.
+
+## Changes since 1.4.2
+
+* New function `hzr_rmst()` gives the restricted mean survival time from a
+  fitted model: the area under the survival curve up to a horizon `tau`, for
+  one or more covariate profiles and the difference between two, with a
+  delta-method standard error of the area itself (#572). A weighted fit gets
+  the area without a standard error, and one with `event_weights` other than 1
+  is refused, as its curve is not a survival probability.
+
+* New `hzr_cumhaz_starts()` reads starting values for an early-plus-constant
+  multiphase model off the Nelson cumulative hazard, as the PROC HAZARD
+  fitting procedure reads them by eye: the early scale where a straight edge
+  along the later curve meets the axis, the constant scale from its slope,
+  and the early `t_half`. It returns ready `phases` and `theta` for
+  `hazard()`, and flags a curve with no early phase or a late rise.
+  Right-censored data only; `time` may be a `Surv` object.
+  It also says when its constant rate reads low (#845): a bend in the curve
+  pulls the edge's slope below what an early-plus-constant fit finds. The
+  result carries `bend_share`, `mu_constant_mean` (the mean rate of line and
+  bend over the window) and a `constant_low` flag, set when the bend adds a
+  quarter or more as much hazard as the constant phase. The mean rate is a
+  better guide only if there is no late phase; one too weak to set
+  `late_rising` still inflates it.
+
+* The SAS-to-R migration vignette explains why `PROC HAZARD` and `hazard()`
+  standard errors can differ. When a shape is estimated, HAZARD releases
+  before 4.4.7 use a forward-difference Hessian, which can understate the
+  standard errors of strongly correlated parameters; `hazard()` uses analytic
+  second derivatives for event, right-censored and start/stop rows. The
+  vignette also flags start/stop fits with every shape fixed under
+  conservation of events, whose standard errors from those releases are
+  unreliable for a different reason. HAZARD 4.4.7 fixes both (#826). The
+  vignette no longer says its example fit warns of an ill-conditioned
+  Hessian, which it does not.
+
+* `print()` on a row subset of an `hzr_gof()` table, such as
+  `head(gof)`, prints the rows instead of failing on the missing totals
+  (#842).
+* The `hzr_gof()` help no longer suggests that `cum_expected` should track
+  `cum_observed` over time. `cum_expected` leaves out the patients still at
+  risk, so it meets `cum_observed` only at the end; the example now plots
+  the expected deaths by each time, computed with `predict()` (#841).
+* A fit with Conservation of Events no longer warns that its Hessian is not
+  positive definite, or that its variances are non-positive, when the
+  warning came from the search's reduced Hessian, which is discarded. The
+  warnings from the Hessian behind the returned `vcov()` still appear
+  (#843).
+* The `valves` help page gives `nyha` as augmented NYHA class on a 1 to 5
+  scale, and credits the HAZARD example data as its source.
+
+* The clinical analysis walkthrough vignette now uses the `valves` data
+  (death after heart valve replacement) in place of `avc`. It reads its
+  starting values with `hzr_cumhaz_starts()`, selects risk factors with the
+  shape held and then refits with the shape free, and plots the deaths
+  expected by each time, rather than `cum_expected`, against the observed
+  deaths.
+
+* `hzr_stepwise()` and `hzr_bootstrap()` now take PROC HAZARD's `SLSTAY`
+  default for the direction: `slstay = 0.05` for `direction = "backward"`,
+  and `0.20`, as before, for `"both"` and `"forward"`. A backward screen
+  that relied on the old default of `0.20` now drops more terms; pass
+  `slstay = 0.2` to keep the old behaviour. `slentry` stays at `0.30`.
+
+* `hzr_kaplan()` and `hzr_gof()` now give a Kaplan-Meier cumulative hazard
+  of `Inf` where survival is 0. They gave 708.4, a numerical cap, which
+  reads as an estimate. Code that sums or plots `cumhaz` or `km_cumhaz`
+  should leave those rows out.
+
+* New `event_weights` argument to `hazard()` for `dist = "multiphase"` (#840).
+  It multiplies a row's log hazard on an exact event, and its interval density
+  under `objective = "sas"`, and leaves the cumulative hazard alone: a hazard
+  of event magnitude per unit of exposure. It combines with case `weights`, and
+  is carried through `hzr_bootstrap()`, `hzr_stepwise()`, the score test,
+  `hzr_evaluate()`, `hzr_deciles()` and `hzr_gof()`. Conservation of Events
+  conserves the event-weighted count. Left-censored rows, and interval-censored
+  rows under `objective = "likelihood"`, refuse it, since they have no separate
+  event term to weight; the single distributions do not support it. An event
+  with weight 0 is treated as the censored row it is equivalent to, in the
+  likelihood and in the convergence checks. A fit whose weighted events are all
+  on rows dropped for a missing covariate is refused, and so is an
+  `hzr_deciles(status = )` that leaves no weighted event. Keep event weights
+  near 1 on average: very small ones, around 0.001, can stop a fit early.
+* **`hzr_translate_sas()` now writes a `WEIGHT` statement as
+  `event_weights`, which changes the fit of every translated job with
+  `WEIGHT`** (#840). It used to fold `WEIGHT` into `weights`, which also
+  multiplied the event rows' exposure. That reproduced HAZARD source builds
+  up to 4.4.6, but not the production C-Version 4.3.0. HAZARD 4.4.7
+  restores the 4.3.0 likelihood (`ehrlinger/hazard#57`). The count from
+  `EVENT`, `ICENSOR` or `RCENSOR` stays in `weights`. `hz.tm123.OMC` now fits to the 4.3.0 log-likelihood,
+  -576.557, in place of -581.528. Unweighted jobs are unchanged.
+
+* A multiphase fit no longer stops short because an early-phase `nu` sits at
+  its limit of 0 (#787). A `conserve = FALSE` fit started from a conserved
+  fit's estimates could return them unchanged with `converged = TRUE`, 1.4
+  log-likelihood units below the maximum. Such a fit is now restarted with
+  `nu` rescaled and kept if it is better, so some fits with a small `nu` reach
+  a higher log-likelihood than before. Their estimates change with it,
+  `fit$fit$limit` can change, and a standard error reported at the old point
+  can be `NA` at the new one. A final fit can also end lower than before: no
+  single search does, but the limit check then starts elsewhere and can settle
+  on a different fit. In one of the package's own tests it ends 0.05 lower. On
+  data with no early phase to find, the fit returned can differ by several
+  units in either direction, as it already could from a change in the twelfth
+  digit of a covariate. A fit that is restarted usually takes 2 to 3 times as
+  long, and took 8 times as long at worst. A restart can also carry `nu` all
+  the way to its limit. When no other start then finds a fit inside the
+  limits, `hazard()` stops and says so, as it already did for a search that
+  reached the limit unaided. With `n_starts = 1`, and before the second search
+  of #589 was added, that turned 3 of 96 simulated fits on data with no early phase from an estimate into an error,
+  and none of 96 on data with one.
+
+* **`hzr_bootstrap()` no longer confuses your names with its own.** When the
+  data of a weighted fit held a column called `boot_weights`, or the data of a
+  vector-interface fit (`time =`, `status =`) held `boot_time`, `boot_status`,
+  `boot_time_lower` or `boot_time_upper`, every replicate was refitted on that
+  column instead of the resample. An object of yours called `boot_data`, used
+  in the model's call or formula, was replaced by the resampled data. The
+  estimates were wrong, and the replicates could all count as successes with no
+  warning. Fits without those names are unchanged.
+* **`hzr_bootstrap()` keeps an unweighted fit unweighted.** When a fit's call
+  said `weights = w` and `w` was `NULL`, as in a wrapper with an optional
+  weights argument, the bootstrap looked `w` up again. It could then use an
+  unrelated `w`, giving wrong estimates and standard errors with every
+  replicate a success and no warning, or stop with `object 'w' not found`. If
+  you bootstrapped such a fit, run it again.
+* **`hzr_bootstrap()` resamples the model you fitted, not one that has since
+  taken its name.** For a fit made at top level, with `phases = ph`,
+  `dist = d` or a formula given by name, each replicate looked the name up
+  again. If you had reused it for another model, the bootstrap resampled that
+  model, and nothing said so; with another formula, the coefficient of one
+  covariate could be reported under the name of a different one. The same happened when a
+  formula read a constant, such as `cutoff` in `age > cutoff`, that had
+  changed since. Replicates now use the phases, distribution and formula the
+  fit was given. When something a formula reads has changed, so that it no
+  longer builds the design the model was fitted to, `hzr_bootstrap()` stops
+  and says which formula. If you reused a name between fitting and
+  bootstrapping, run the bootstrap again.
+
+* The test that refits the multivariable model in the clinical analysis
+  walkthrough now compares p-values on the z scale. On some platforms rounding
+  moved the far-tail p-values by more than the test's tolerance while the
+  estimates, standard errors and z statistics agreed (#849).
+
+* The log-logistic likelihood no longer returns "not defined" for a large
+  scale: it is computed in logs, so `hzr_evaluate()` reports the
+  log-likelihood where it used to report `-Inf`, and a fit started far from
+  the data reaches the maximum instead of stopping (#535). The same holds for
+  log-logistic and log-normal interval-censored rows whose two CDF values both
+  round to 1.
+* `hzr_translate_sas()` no longer writes a stop for a rewritten `%REPEAT`
+  dataset ahead of a `PROC HAZARD` step that SAS refuses (#824). The next step
+  that reads the dataset still gets it.
+* A negative `MAXSTEPS` that a later one replaces no longer stops a job
+  translated by `hzr_translate_sas()`, as in SAS (#506).
+* `hzr_translate_sas()` no longer tries to translate a `PROC HAZARD` step that
+  contains SAS macros (#404). SAS expands them before the procedure reads the
+  step. Such a step used to stop the translation, or give a call with a
+  macro name in it; it now gives one message naming the macros and no fit, and
+  the rest of the job is translated.
+* `hzr_bootstrap()` keeps a replicate in which one phase of a multiphase fit
+  had no events left to fit. It leaves out that phase's estimates and pools the
+  others, where it dropped the whole replicate before. `n` in the summary is
+  then the number of replicates behind each estimate, a warning names the
+  phase, and `n_vanished_replicates` and `vanished_phases` hold the counts. In
+  the package's `omc` data, whose early phase holds under one event, 92 of 300
+  replicates lost that phase. With `scope`, such a replicate still fails (#662).
+* `hazard()` searches again when a fit looks short of its maximum (#589). It
+  starts from where the fit stopped, measures each parameter in units of its
+  own standard error, and keeps a better fit, so some fits, with or without
+  phases, reach a higher log-likelihood than before and their estimates change
+  with it. A final multiphase fit can also end slightly lower, when the limit
+  check settles on a different start, or when a small gain would cost the
+  standard errors. `fit$fit$settled` records whether the search was needed and
+  what it found, and `print()` and `summary()` show it. The restart
+  for a small `nu` (#787) follows it.
+* Whether a fit looks short of its maximum no longer depends on a covariate's
+  units (#747). The gradient test is taken per standard deviation of each
+  covariate, as `fit$fit$unit_gradient`, and leaves out a `nu` or `m` pressed
+  against its limit of 0. The "may not be a maximum" warning and the counts in
+  `hzr_bootstrap()` use it. SAS's own number is still computed, in
+  `fit$fit$rel_gradient`, and is printed on a line labelled as SAS's.
+
+* **`hzr_stepwise()` stops when the base model has changed under it.** Each
+  candidate is refitted from the base model's formula, evaluated again. If a
+  constant or helper the formula reads, such as `cutoff` in `age > cutoff`, had
+  changed since the fit, every candidate extended another base model. When that
+  model fitted better, the step's gain in log-likelihood and its AIC credited
+  the change to the candidate, and nothing said so. `hzr_stepwise()` now stops
+  and names the formula, as `hzr_bootstrap()` does. If you changed such a value
+  between fitting and selecting, run the selection again (#865).
+* **`hzr_bootstrap()` starts each replicate from the starting values the fit was
+  given.** For a fit made at top level with an expression, such as
+  `theta = st$theta`, each replicate evaluated it again. If `st` had been
+  reused since, the replicates started elsewhere and could end at another
+  solution, with no warning. The fit now keeps the values, in
+  `fit$spec$theta_start`. A fit saved by an earlier version did not keep them,
+  and reads a plain name such as `theta = th` again too, so refit it, or leave
+  that variable unchanged, before you bootstrap it.
+
 # TemporalHazard 1.4.2
 
 Submitted to CRAN; CRAN carries 1.4.0. It also carries the changes of
