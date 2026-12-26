@@ -2345,14 +2345,15 @@ print.hzr_nelson <- function(x, digits = 4, ...) {
 #' screen had a candidate refit fail, so that candidate was never tested.
 #'
 #' Every replicate refits the model `object` was fitted with: its stored
-#' `phases`, `dist`, `time_windows` and `objective`, and the formula it was
-#' given, even if you have since reused a variable that held one of them. If
+#' `phases`, `dist`, `time_windows`, `objective` and starting values, and the
+#' formula it was given, even if you have since reused a variable that held
+#' one of them. If
 #' something a formula reads, such as `cutoff` in `age > cutoff`, has changed
 #' so that the formula no longer builds the design `object` was fitted to,
-#' `hzr_bootstrap()` stops and names the formula. Starting values given as an
-#' expression, such as `theta = st$theta` in a fit made at top level, are read
-#' again for each replicate, so keep `st` unchanged until the bootstrap has
-#' run.
+#' `hzr_bootstrap()` stops and names the formula. A fit saved by version 1.4.2
+#' or earlier did not keep its starting values: if they were given as an
+#' expression, such as `theta = st$theta`, in a fit made at top level, each
+#' replicate reads `st` again, so refit the model or leave `st` unchanged.
 #'
 #' @param object A fitted `hazard` object (with `fit = TRUE`).
 #' @param n_boot Integer: number of bootstrap replicates (default 200).
