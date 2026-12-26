@@ -1,6 +1,12 @@
 # hzr_cumhaz_starts(): starting values read off the cumulative hazard.
 skip_on_cran()
 
+# A printout as one string, its lines joined, so a phrase can be found
+# wherever the wrap falls.
+printed_text <- function(r) {
+  paste(trimws(utils::capture.output(print(r))), collapse = " ")
+}
+
 # Event times drawn from a cumulative hazard big_h(t) by inverting it at an
 # Exp(1) draw, censored at t_max.
 sim_cumhaz <- function(n, big_h, t_max = 120, seed = 1) {
@@ -167,10 +173,10 @@ test_that("with a late rise the mean rate is not offered as the constant rate", 
   for (r in flagged) {
     expect_true(r$late_rising)
     expect_gt(r$mu_constant_mean, 0.004)
-    out <- utils::capture.output(print(r))
-    expect_true(any(grepl("add a late phase instead", out, fixed = TRUE)))
-    expect_false(any(grepl("the mean rate over the window is", out,
-                           fixed = TRUE)))
+    out <- printed_text(r)
+    expect_true(grepl("add a late phase instead", out, fixed = TRUE))
+    expect_false(grepl("the mean rate over the window is", out,
+                       fixed = TRUE))
   }
 })
 
@@ -212,7 +218,39 @@ test_that("the offered mean rate carries its condition: no late phase", {
   med <- function(f) stats::median(vapply(offered, f, numeric(1))) / 0.004
   expect_gt(med(function(r) r$mu_constant_mean) - 1,
             1 - med(function(r) r$starts[["mu_constant"]]))
-  out <- utils::capture.output(print(offered[[1L]]))
-  expect_true(any(grepl("the mean rate over the window is", out, fixed = TRUE)))
-  expect_true(any(grepl("only if there is no late phase", out, fixed = TRUE)))
+  out <- printed_text(offered[[1L]])
+  expect_true(grepl("the mean rate over the window is", out, fixed = TRUE))
+  expect_true(grepl("only if there is no late phase", out, fixed = TRUE))
+})
+
+test_that("print() wraps each note to the width, with no stray fragment", {
+  # The CABGKUL reading's note used to print a line wider than the console
+  # and then break by hand, leaving "so it" alone on a line once wrapped.
+  data(cabgkul, package = "TemporalHazard", envir = environment())
+  data(valves, package = "TemporalHazard", envir = environment())
+  vlv <- valves[!is.na(valves$nyha), ]
+  late <- hzr_cumhaz_starts(cabgkul$int_dead, cabgkul$dead)
+  flat <- hzr_cumhaz_starts(vlv$int_dead, vlv$dead)
+  # Both branches of the note must be exercised, or the test covers nothing.
+  expect_true(late$constant_low && late$late_rising)
+  expect_true(flat$constant_low && !flat$late_rising)
+  for (w in c(40L, 60L, 76L, 80L)) {
+    for (r in list(late, flat)) {
+      out <- withr::with_options(list(width = w),
+                                 utils::capture.output(print(r)))
+      note <- out[grep("^  Constant mu may read low", out):length(out)]
+      expect_lt(max(nchar(note)), w)
+      # Every line after the first is a continuation, indented by four.
+      expect_true(all(grepl("^    \\S", note[-1L])))
+      expect_gt(min(nchar(trimws(note[-length(note)]))), w / 3)
+    }
+  }
+  expect_identical(
+    sub("^.*(Constant mu may read low)", "\\1", printed_text(late)),
+    paste0("Constant mu may read low: the bend adds ",
+           format(round(100 * late$bend_share)),
+           "% as much hazard as the edge's slope. The mean rate over the ",
+           "window includes the late rise, so it is no guide to the ",
+           "constant phase: add a late phase instead.")
+  )
 })

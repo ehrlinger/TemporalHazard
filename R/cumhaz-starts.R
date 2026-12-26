@@ -343,6 +343,12 @@ hzr_cumhaz_starts <- function(time, status, tail_share = 0.1,
 #' @param ... Ignored.
 #' @export
 print.hzr_cumhaz_starts <- function(x, digits = 4, ...) {
+  # Each note is one sentence, wrapped to the console width here rather than
+  # broken by hand, so a narrower width cannot leave a stray fragment.
+  note <- function(...) {
+    cat(strwrap(paste0(...), width = getOption("width"), indent = 2L,
+                exdent = 4L), sep = "\n")
+  }
   cat("Starting values read off the cumulative hazard\n")
   cat("  early mu    (edge intercept): ",
       format(x$starts[["mu_early"]], digits = digits), "\n", sep = "")
@@ -351,29 +357,29 @@ print.hzr_cumhaz_starts <- function(x, digits = 4, ...) {
   cat("  constant mu (edge slope)    : ",
       format(x$starts[["mu_constant"]], digits = digits), "\n", sep = "")
   if (isTRUE(x$no_early)) {
-    cat("  No early phase: the edge meets the axis near zero.\n")
+    note("No early phase: the edge meets the axis near zero.")
   }
   if (isTRUE(x$late_rising)) {
-    cat("  Late rate still rising: consider a late phase.\n")
+    note("Late rate still rising: consider a late phase.")
   }
   if (isTRUE(x$constant_low)) {
-    cat("  Constant mu may read low: the bend adds ",
-        format(round(100 * x$bend_share)), "% as much hazard as the edge's ",
-        "slope", sep = "")
+    low <- paste0("Constant mu may read low: the bend adds ",
+                  format(round(100 * x$bend_share)),
+                  "% as much hazard as the edge's slope")
     if (isTRUE(x$late_rising)) {
       # The mean rate also carries the late phase's hazard, so it reads
       # high; it is no guide to the constant phase here.
-      cat(". The mean rate over the window includes the late rise, so it\n",
-          "  is no guide to the constant phase: add a late phase instead.\n",
-          sep = "")
+      note(low, ". The mean rate over the window includes the late rise, ",
+           "so it is no guide to the constant phase: add a late phase ",
+           "instead.")
     } else {
-      cat("; the mean rate over the window is ",
-          format(x$mu_constant_mean, digits = digits),
-          ",\n  a better guide only if there is no late phase.\n", sep = "")
+      note(low, "; the mean rate over the window is ",
+           format(x$mu_constant_mean, digits = digits),
+           ", a better guide only if there is no late phase.")
     }
   }
   if (is.null(x$phases)) {
-    cat("  No early + constant starts proposed: ", x$reason, ".\n", sep = "")
+    note("No early + constant starts proposed: ", x$reason, ".")
   }
   invisible(x)
 }
