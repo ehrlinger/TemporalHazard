@@ -1024,8 +1024,8 @@ summary(fit2)
 #>   dist:         weibull 
 #>   engine:       native-r-m2 
 #>   converged:    TRUE 
-#>   gradient:     7.27e-07 per covariate SD (met: at most 6.06e-06)
-#>   SAS gradient: relative 5.48e-06 (SAS/C requires <= 6.06e-06; met)
+#>   gradient:     7.25e-07 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 5.53e-06 (SAS/C requires <= 6.06e-06; met)
 #>   log-lik:      -293.553 
 #> 
 #>   Not done in this run: none
@@ -1035,10 +1035,10 @@ summary(fit2)
 #> Coefficients:
 #>          estimate  std_error      z_stat      p_value
 #> mu    0.121945239 0.06230315  1.95728845 5.031356e-02
-#> nu    1.143693612 0.08429713 13.56740874 6.249249e-42
+#> nu    1.143693611 0.08429713 13.56740876 6.249248e-42
 #> beta1 0.001709381 0.00880783  0.19407518 8.461170e-01
-#> beta2 0.156089942 0.09059311  1.72297800 8.489250e-02
-#> beta3 0.017414360 0.36292196  0.04798376 9.617292e-01
+#> beta2 0.156089942 0.09059311  1.72297801 8.489250e-02
+#> beta3 0.017414361 0.36292196  0.04798376 9.617292e-01
 
 # \donttest{
 # -- Parametric survival with Kaplan-Meier overlay -----------------
