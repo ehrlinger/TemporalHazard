@@ -1069,11 +1069,14 @@
   # with it: one fit ended 1.36 of log-likelihood lower for that. Such a start
   # is taken without the second search instead, where that leaves it clean. Not
   # a start that did not beat the original: taken again, it could not win.
+  # "limit" counts too: a later pass refused at a limit relabels a point an
+  # earlier one improved.
   if (strict) {
     bar <- fit0$fit$objective + 1e-6 * max(1, abs(fit0$fit$objective))
     for (i in seq_along(runs)) {
       v <- runs[[i]]$value
-      if (!.hzr_limit_usable(v) || !identical(v$fit$settled, "improved") ||
+      if (!.hzr_limit_usable(v) ||
+            !isTRUE(v$fit$settled %in% c("improved", "limit")) ||
             !.hzr_limit_weak_unusable(v) || v$fit$objective <= bar) next
       plain <- run_from(grid[[i]], second_search = FALSE)
       if (.hzr_limit_usable(plain$value) &&

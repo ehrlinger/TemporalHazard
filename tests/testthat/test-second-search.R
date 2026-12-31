@@ -256,6 +256,21 @@ test_that("left- and interval-censored rows keep the same protection", {
   }
 })
 
+test_that("the numeric Hessian the guard asks has the conserved log_mu free", {
+  # Conservation of Events holds log_mu fixed in the search, and the reported
+  # vcov() frees it again. A gain of 0.009 cost this fit 4 of its 5.
+  skip_if_not_installed("numDeriv")
+  a <- .ss_bounded_args(75, "interval")
+  i <- which(a$status == 2)
+  a$time_lower[i] <- 0.5 * a$time[i]
+  a$objective <- "sas"
+  a$control$conserve <- TRUE
+  f <- suppressWarnings(do.call(hazard, a))
+  expect_identical(f$fit$conserve$fixmu_phase, "constant")
+  expect_identical(f$fit$settled, "limit")
+  expect_identical(sum(is.finite(diag(vcov(f)))), 5L)
+})
+
 test_that("the guard falls back to a numeric Hessian in the other models too", {
   # The caller's Hessian declines, as it does for left-censored rows.
   skip_if_not_installed("numDeriv")
@@ -298,11 +313,14 @@ test_that("a shape at its limit is read in theta, not in the search's units", {
 test_that("a grid start keeps the sound point its second search left", {
   # Every start's second search climbs to where the Hessian is unusable. The
   # layer turns such starts down, so without the retake the first fit, which
-  # is worse and has no standard errors either, was returned.
+  # is worse and has no standard errors either, was returned. A later pass
+  # refused at a limit relabels the improved point "limit".
+  skip_if_not_installed("numDeriv")
   a <- .ss_bounded_args(113, "left")
   a$control$limit_restart <- TRUE
   real <- .hzr_limit_capture
   seen <- logical(0)
+  label <- NULL
   testthat::local_mocked_bindings(.hzr_limit_capture = function(
       cl, env, inputs = NULL, restart = NULL) {
     out <- real(cl, env, inputs, restart)
@@ -320,18 +338,21 @@ test_that("a grid start keeps the sound point its second search left", {
     } else {
       seen <<- c(seen, isFALSE(restart$second_search))
       if (!isFALSE(restart$second_search)) {
-        out$value <- unusable(out$value, 1, "improved")
+        out$value <- unusable(out$value, 1, label)
       }
     }
     out
   })
-  f <- suppressWarnings(do.call(hazard, a))
-  expect_true(any(seen))
-  expect_identical(f$fit$limit$outcome, "restarted")
-  # The better point it was turned down for is on the record.
-  expect_identical(f$fit$settled, "limit")
-  expect_identical(sum(is.finite(diag(vcov(f)))), 5L)
-  expect_false("second_search" %in% names(f$spec$control))
+  for (label in c("improved", "limit")) {
+    seen <- logical(0)
+    f <- suppressWarnings(do.call(hazard, a))
+    expect_true(any(seen), info = label)
+    expect_identical(f$fit$limit$outcome, "restarted", info = label)
+    # The better point it was turned down for is on the record.
+    expect_identical(f$fit$settled, "limit", info = label)
+    expect_identical(sum(is.finite(diag(vcov(f)))), 5L, info = label)
+    expect_false("second_search" %in% names(f$spec$control), info = label)
+  }
 })
 
 test_that("the layer's switch turns the second search off, without a warning", {
