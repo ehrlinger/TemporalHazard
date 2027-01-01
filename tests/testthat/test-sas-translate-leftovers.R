@@ -93,6 +93,15 @@ test_that("a step with SAS macros gives one message and no fit (#404)", {
                  fixed = TRUE)
     expect_match(msg_of(got), "options mprint;", fixed = TRUE)
   }
+  # An unspaced AND reads as a macro reference; the message says what to do,
+  # and doing it translates the step.
+  unspaced <- .left_translate(.left_job(rest = c("WHERE AGE>5&MALE=1;",
+                                                 "EARLY AGE;")))
+  expect_match(msg_of(unspaced), "put a space on each side", fixed = TRUE)
+  spaced <- .left_translate(.left_job(rest = c("WHERE AGE>5 & MALE=1;",
+                                               "EARLY AGE;")))
+  expect_false("&MALE" %in% spaced$untranslated$construct)
+  expect_identical(spaced$calls$fit[[3L]][[1L]], quote(hazard))
   # Known negatives: the %HAZARD wrapper itself, and text in quotes.
   plain <- .left_translate(.left_job())
   expect_identical(plain$calls$fit[[3L]][[1L]], quote(hazard))

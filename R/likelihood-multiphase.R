@@ -3052,9 +3052,27 @@
         event_weights = event_weights, phases = phases,
         covariate_counts = covariate_counts, x_list = x_list),
       error = function(e) NULL)
+    H <- if (is.matrix(H)) {
+      H[mask, mask, drop = FALSE]
+    } else if (.hzr_numderiv_available()) {
+      # The analytic Hessian declines left- and interval-censored rows, and
+      # the reported vcov() then comes from this numeric one. Judged on the
+      # analytic one alone the answer was NA, which no guard acts on, so such
+      # fits could lose their standard errors for a trivial gain. Without the
+      # optimizer's 1e10 clamp, so a shape within rounding of its limit, where
+      # the reported matrix can be finite and meaningless, reads as unusable.
+      tryCatch(
+        .hzr_numeric_hessian(function(free) {
+          full[mask] <- free
+          -logl_fn_unwrapped(
+            .hzr_apply_constraints(full, phases, covariate_counts),
+            time, status, time_lower, time_upper, x, weights = weights)
+        }, full[mask]),
+        error = function(e) NULL)
+    }
     if (!is.matrix(H)) return(NA)
-    s <- .hzr_theta_parscale(phases, covariate_counts, x_list, weights)
-    H <- (H * outer(s, s))[mask, mask, drop = FALSE]
+    s <- .hzr_theta_parscale(phases, covariate_counts, x_list, weights)[mask]
+    H <- H * outer(s, s)
     v <- suppressWarnings(.hzr_safe_solve(H))$vcov
     is.matrix(v) && all(is.finite(diag(v)))
   }
@@ -3113,6 +3131,10 @@
   start_seed <- if (!is.null(control$start_seed)) control$start_seed else 3L
   control$start_seed <- NULL  # remove before passing to optim
   control$limit_restart <- NULL  # read by hazard()'s limit layer (#683)
+  # Set only by that layer, never by a user: whether a doubtful fit is
+  # searched again (#589).
+  second_search <- !isFALSE(control$second_search)
+  control$second_search <- NULL
   # Held to what set.seed() takes, and rejected rather than coerced.  Negative
   # seeds are fine, but a non-whole number is not: truncating it would make 3.9
   # and 3 select the SAME ensemble, and a user sweeping 3.1/3.5/3.9 would believe
@@ -3300,6 +3322,7 @@
           # Each start is scored against the likelihood below and an
           # infeasible one recorded in `starts` (#486).
           mark_infeasible = FALSE,
+          second_search = second_search,
           objective_name = objective_name
         ),
         warning = keep
@@ -3384,13 +3407,15 @@
     # An early-phase nu running to 0 can leave a long curved ridge that the
     # second search, one pass from where it stopped, does not follow: it gave up
     # 0.41 of log-likelihood on one fit. So the whole search is run again with
-    # nu in units of itself (#787), each pass from the last, and kept on the
-    # second search's terms: better, not at a limit, and not a trivial gain
-    # that costs the standard errors.
+    # nu in units of itself (#787), each pass from the last, and kept when it
+    # is better, not at a limit, and not a trivial gain that costs the standard
+    # errors. Unlike the second search, a gradient further from passing does
+    # not stop it: as nu goes to 0 the slope in nu grows on the way to a better
+    # fit.
     # An m at 0 with nu negative can stop a search the same way. It is left
     # alone: on data with no early phase, freeing it climbed into a step at
     # t_half, and a fit that used to return was refused instead.
-    for (pass in seq_len(5L)) {
+    for (pass in if (second_search) seq_len(5L)) {
       scale_nu <- .hzr_small_nu_scale(run$result, nu_free_idx, opt_scale)
       if (is.null(scale_nu)) break
       again <- search_once(run$result$par, scale_nu, opt_scale / scale_nu)

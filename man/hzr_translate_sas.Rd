@@ -151,7 +151,10 @@ translator does not expand them. A \verb{PROC HAZARD} step holding a macro
 reference (\verb{&VARS}, \verb{\%SCREEN(...)}) gets one warning that names the
 references, a row in \verb{$untranslated}, and \code{NULL} in place of its fit; the
 rest of the file is translated. Run the job once in SAS with
-\verb{options mprint;} and translate the expanded step from its log. The
+\verb{options mprint;} and translate the expanded step from its log. An \code{&}
+with no space after it (\code{AGE>5&MALE=1}) reads as a macro reference, so put
+spaces around an \code{&} that means AND. A step runs to \code{RUN;} or the next
+step, so a macro call after a step with no \code{RUN;} counts as part of it. The
 \verb{\%HAZARD( )} and \verb{\%HAZPRED( )} wrappers do not count as macros here.
 }
 
