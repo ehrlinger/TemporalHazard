@@ -19,7 +19,7 @@ This is the R equivalent of the SAS bootstrap.hazard.sas macro."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">TemporalHazard</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.4.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.5.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -181,10 +181,11 @@ See <code><a href="hzr_stepwise.html">hzr_stepwise()</a></code>.</p></dd>
 <dd><p>Optional patient identifier, for data with more than one row per
 patient, such as time-varying covariates in counting-process form
 (<code>Surv(start, stop, event)</code> or <code>time_lower =</code>). Either the name of a
-column of the fit's <code>data</code>, or a vector with one value per row the fit
-kept. Prefer the column name: when <code><a href="hazard.html">hazard()</a></code> drops rows, such as those
-at time 0, a vector built from the original data is the wrong length,
-and a column is looked up in the rows the fit kept. When
+column of the fit's <code>data</code>, or a vector with one value per row of the
+data stored on the fit. Prefer the column name: the stored data leave out
+rows at time 0 but keep rows with a missing covariate, which the fit did
+not use, so a vector built from the original data, or from the rows the
+fit used, can be the wrong length. When
 given, each replicate draws patients with replacement and keeps every row
 of each patient drawn, so a patient drawn twice contributes all of its
 rows twice, and <code>fraction</code> counts patients rather than rows. This is SAS
@@ -450,6 +451,17 @@ Two more kinds of replicate are counted, warned about once and kept in the
 same way: one whose base refit or final fit stopped on <code><a href="https://rdrr.io/r/stats/nlm.html" class="external-link">nlm()</a></code> code 4 or 5
 and failed the relative-gradient test, and, in selection mode, one whose
 screen had a candidate refit fail, so that candidate was never tested.</p>
+<p>Every replicate refits the model <code>object</code> was fitted with: its stored
+<code>phases</code>, <code>dist</code>, <code>time_windows</code>, <code>objective</code> and starting values, and the
+formula it was given, even if you have since reused a variable that held
+one of them. If
+something a formula reads, such as <code>cutoff</code> in <code>age &gt; cutoff</code>, has changed
+so that the formula no longer builds the design <code>object</code> was fitted to,
+<code>hzr_bootstrap()</code> stops and names the formula. A fit saved by version 1.4.2
+or earlier did not keep its starting values. If a fit made at top level was
+given them by name or as an expression, such as <code>theta = th</code> or
+<code>theta = st$theta</code>, each replicate reads <code>th</code> or <code>st</code> again, so refit the
+model or leave that variable unchanged.</p>
     </div>
     <div class="section level2">
     <h2 id="selection-mode-is-experimental">Selection mode is experimental<a class="anchor" aria-label="anchor" href="#selection-mode-is-experimental"></a></h2>

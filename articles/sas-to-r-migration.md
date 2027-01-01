@@ -644,8 +644,8 @@ summary(fit)
 #>   Phase: early (cdf)
 #>                  estimate    std_error    z_stat      p_value
 #>   log_mu     -1.048588674 7.526909e-01 -1.393120 1.635835e-01
-#>   log_t_half -1.658055935 3.631463e-01 -4.565807 4.975769e-06
-#>   nu          1.437419379 1.770559e-01  8.118449 4.721790e-16
+#>   log_t_half -1.658055935 3.631463e-01 -4.565807 4.975756e-06
+#>   nu          1.437419379 1.770559e-01  8.118449 4.721786e-16
 #>   m           1.000000000           NA        NA           NA
 #>   age        -0.032055532 9.380701e-03 -3.417179 6.327371e-04
 #>   com_iv      1.336565977 4.173308e-01  3.202654 1.361675e-03
@@ -668,28 +668,28 @@ optimum. R agrees that it is one. The log-likelihood is -160.408, the
 value SAS prints for this model, and the standard errors agree with the
 SAS listing to within 0.31%: `AGE` is 0.009381 here against SAS’s
 0.009380, and the early-phase `log_mu` (SAS’s `E0`) is 0.7527 against
-0.7550. [`summary()`](https://rdrr.io/r/base/summary.html) notes an
-ill-conditioned Hessian (`rcond = 4.41e-12`); SAS reports the same
-condition for this fit as a log10 condition code of 11.12. Run
-interactively, the fit also raises `Hessian is ill-conditioned`
-warnings. The chunk hides them because
-[`summary()`](https://rdrr.io/r/base/summary.html) reports the same
-thing.
+0.7550. SAS reports an ill-conditioned Hessian for this fit, a log10
+condition code of 11.12.
 
 ### Why don’t the standard errors always match?
 
 Here they agree to within 0.31%. Don’t expect that on every fit. In the
 two cases we have run down where the programs part company on a standard
-error, it was `PROC HAZARD` that was off.
+error, it was `PROC HAZARD` that was off. HAZARD 4.4.7 replaces the
+calculation described here, so this section applies to listings from
+releases before it, including the 4.3.0 production build. The
+`Procedure HAZARD (C-Version ...)` note in the SAS log names yours.
 
 Both programs take their standard errors from the inverse of the Hessian
 (the matrix of second derivatives of the log-likelihood), but they
 compute that matrix differently. When every shape parameter is fixed,
 `PROC HAZARD` uses analytic second derivatives. When any shape is
-estimated, as `THALF` and `NU` are in this example, it switches to a
-forward-difference approximation: it steps each parameter a small
-distance in one direction only and reads the curvature off the change in
-the log-likelihood. A multiphase
+estimated, as `THALF` and `NU` are in this example, releases before
+4.4.7 switch to a forward-difference approximation: they step each
+parameter a small distance in one direction only and read the curvature
+off the change in the log-likelihood. HAZARD 4.4.7 steps in both
+directions, a central difference, which is far more accurate. A
+multiphase
 [`hazard()`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md)
 fit uses analytic second derivatives for event, right-censored and
 start/stop rows. It falls back to a numeric Hessian from `numDeriv`
@@ -698,8 +698,8 @@ the analytic matrix can’t be computed: a non-finite entry, or a shape
 parameter that isn’t positive.
 
 The one-sided difference is often close enough. It is here, even though
-`rcond` says this fit is badly conditioned, so conditioning alone won’t
-tell you which fits to worry about. Its weak spot is a group of strongly
+SAS calls this fit ill-conditioned, so conditioning alone won’t tell you
+which fits to worry about. Its weak spot is a group of strongly
 correlated parameters, typically the early-phase intercept (`E0`) and
 the covariates whose coefficients move with it. Inverting the matrix
 magnifies the approximation error along that direction, and the standard
@@ -723,32 +723,35 @@ The second is one of HAZARD’s own test jobs, a 243-row fit (fixture
 events on. Its stored listing gives the early intercept, estimated at
 0.003, a standard error of 0.0159.
 [`hazard()`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md)
-gives 0.339. So does a build of HAZARD with the forward difference
-replaced by a central difference, and the two agree on every other
-parameter to four or five significant figures. There the cause is
-settled: the forward difference understated that standard error about
-21-fold. The investigations are in [TemporalHazard issue
+gives 0.339. So does HAZARD with the central difference that 4.4.7 uses,
+and the two agree on every other parameter to four or five significant
+figures. There the cause is settled: the forward difference understated
+that standard error about 21-fold. The investigations are in
+[TemporalHazard issue
 \#826](https://github.com/ehrlinger/TemporalHazard/issues/826) and
 [hazard issue \#50](https://github.com/ehrlinger/hazard/issues/50).
 
-So if [`summary()`](https://rdrr.io/r/base/summary.html) and your SAS
-listing disagree on a few standard errors, in a fit with an estimated
-shape, and the parameters that disagree are correlated with each other,
-trust the R values. In such a fit conservation of events is not the
-cause: `PROC HAZARD` switches it off before building the covariance, as
+So if [`summary()`](https://rdrr.io/r/base/summary.html) and a SAS
+listing from before 4.4.7 disagree on a few standard errors, in a fit
+with an estimated shape, and the parameters that disagree are correlated
+with each other, trust the R values. In such a fit conservation of
+events is not the cause: `PROC HAZARD` switches it off before building
+the covariance, as
 [`hazard()`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md)
 does, and both work from the full likelihood with every intercept free.
 
-Fixing every shape doesn’t make `PROC HAZARD`’s standard errors safe
-either. A start/stop fit with conservation of events on, covariates, and
-every shape fixed takes the analytic path with conservation still on,
-and there the start-time term reads memory that was never set ([hazard
-issue \#49](https://github.com/ehrlinger/hazard/issues/49)). On the
-build we tested, `PROC HAZARD` refused the Hessian and printed no
-standard errors; another compiler could print ones that look plausible
-and are wrong. The estimates and the log-likelihood are not affected.
-For standard errors on such a fit, use
-[`hazard()`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md).
+Fixing every shape doesn’t make those releases’ standard errors safe
+either. There, a start/stop fit with conservation of events on,
+covariates, and every shape fixed takes the analytic path with
+conservation still on, and the start-time term reads memory that was
+never set ([hazard issue
+\#49](https://github.com/ehrlinger/hazard/issues/49), also fixed in
+4.4.7). On the build we tested, `PROC HAZARD` refused the Hessian and
+printed no standard errors; another compiler could print ones that look
+plausible and are wrong. The estimates and the log-likelihood are not
+affected. For standard errors on such a fit, use
+[`hazard()`](https://ehrlinger.github.io/TemporalHazard/reference/hazard.md)
+or HAZARD 4.4.7.
 
 ------------------------------------------------------------------------
 

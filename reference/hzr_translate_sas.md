@@ -174,8 +174,12 @@ translator does not expand them. A `PROC HAZARD` step holding a macro
 reference (`&VARS`, `%SCREEN(...)`) gets one warning that names the
 references, a row in `$untranslated`, and `NULL` in place of its fit;
 the rest of the file is translated. Run the job once in SAS with
-`options mprint;` and translate the expanded step from its log. The
-`%HAZARD( )` and `%HAZPRED( )` wrappers do not count as macros here.
+`options mprint;` and translate the expanded step from its log. An `&`
+with no space after it (`AGE>5&MALE=1`) reads as a macro reference, so
+put spaces around an `&` that means AND. A step runs to `RUN;` or the
+next step, so a macro call after a step with no `RUN;` counts as part of
+it. The `%HAZARD( )` and `%HAZPRED( )` wrappers do not count as macros
+here.
 
 ## Repeated events
 

@@ -817,16 +817,20 @@ leaves out a shape `nu` or `m` that is pressed against its limit of 0,
 where a slope is expected. A fit that fails that test is searched again
 from where it stopped, with each parameter measured in units of its own
 standard error, and a better fit is kept. `fit$fit$settled` records the
-outcome: `NA` when no second search was needed (or `control$maxit` had
-already run out), `"improved"`, `"no better point"`, or `"limit"` when
-the only better fit found has a shape parameter at a limit, is further
-from passing the test than the fit it would replace, usually because a
+outcome: `NA` when no second search was run (none was needed, the
+gradient could not be evaluated, or `control$maxit` had already run
+out), `"improved"`, `"no better point"`, or `"limit"` when the only
+better fit found has a shape parameter at a limit, is further from
+passing the test than the fit it would replace, usually because a
 parameter is running off to one, or gains too little to be worth losing
-the standard errors. `hazard()` keeps the fit it had. "No better point"
-does not prove a maximum, but nothing better was found nearby.
-[`print()`](https://rdrr.io/r/base/print.html) and
-[`summary()`](https://rdrr.io/r/base/summary.html) show this result, and
-SAS's number on a line of its own.
+the standard errors. `hazard()` then keeps the best fit it had. A
+multiphase fit whose `nu` is small is also restarted with `nu` measured
+in units of itself. That restart may move further from passing the test,
+as long as the log-likelihood rises, because the slope in `nu` grows as
+`nu` nears 0. "No better point" does not prove a maximum, but nothing
+better was found nearby. [`print()`](https://rdrr.io/r/base/print.html)
+and [`summary()`](https://rdrr.io/r/base/summary.html) show this result,
+and SAS's number on a line of its own.
 
 Every fit records the result in `fit$fit$rel_gradient` and, when the
 continuation improved the fit, its termination code in
@@ -1024,8 +1028,8 @@ summary(fit2)
 #>   dist:         weibull 
 #>   engine:       native-r-m2 
 #>   converged:    TRUE 
-#>   gradient:     7.25e-07 per covariate SD (met: at most 6.06e-06)
-#>   SAS gradient: relative 5.53e-06 (SAS/C requires <= 6.06e-06; met)
+#>   gradient:     7.27e-07 per covariate SD (met: at most 6.06e-06)
+#>   SAS gradient: relative 5.48e-06 (SAS/C requires <= 6.06e-06; met)
 #>   log-lik:      -293.553 
 #> 
 #>   Not done in this run: none
@@ -1035,10 +1039,10 @@ summary(fit2)
 #> Coefficients:
 #>          estimate  std_error      z_stat      p_value
 #> mu    0.121945239 0.06230315  1.95728845 5.031356e-02
-#> nu    1.143693611 0.08429713 13.56740876 6.249248e-42
+#> nu    1.143693612 0.08429713 13.56740874 6.249249e-42
 #> beta1 0.001709381 0.00880783  0.19407518 8.461170e-01
-#> beta2 0.156089942 0.09059311  1.72297801 8.489250e-02
-#> beta3 0.017414361 0.36292196  0.04798376 9.617292e-01
+#> beta2 0.156089942 0.09059311  1.72297800 8.489250e-02
+#> beta3 0.017414360 0.36292196  0.04798376 9.617292e-01
 
 # \donttest{
 # -- Parametric survival with Kaplan-Meier overlay -----------------
